@@ -235,6 +235,33 @@ const tests = [
     assert(/^2[45]\d,/.test(px), `Khung xem trước phải có màu đỏ, ra ${px}`);
     assert.strictEqual(await js(`document.fonts.load("20px 'CapSub 01'",'Aắ').then((f)=>f.length)`), 1, 'Phông phụ đề phải nạp được');
   }],
+  ['Cài đặt mở được từ Trang chủ và trình dựng', async () => {
+    const press = async (id) => {
+      const p = await js(`(()=>{const r=document.getElementById('${id}').getBoundingClientRect();return{x:Math.round(r.left+r.width/2),y:Math.round(r.top+r.height/2)}})()`);
+      for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, ...p, button: 'left', clickCount: 1 });
+      await sleep(500);
+    };
+    const open = () => js(`document.getElementById('settingsModal').classList.contains('open')`);
+    for (const [id, home] of [['btnSettingsTop', false], ['btnShortcutsTop', false], ['btnHomeSettings', true]]) {
+      if (home) { await menu('go-home'); await sleep(600); }
+      await press(id);
+      assert.strictEqual(await open(), true, `${id} không mở được Cài đặt`);
+      assert(await js(`document.querySelectorAll('#settingsShortcutsList .shortcut-row').length`) > 5, 'Danh sách phím tắt trống');
+      assert.match(await js(`document.getElementById('appVersionLabel').textContent`), /^CapCap v\d+\.\d+\.\d+$/);
+      await js(`document.querySelector('[data-close-modal="settingsModal"]').click();0`);
+    }
+  }],
+  ['Thanh trình phát không chồng lên nhau ở mọi cỡ cửa sổ', async () => {
+    await openProject(makeProject('K', [video], media));
+    await js(`document.querySelectorAll('[data-update-btn]').forEach((b)=>{b.hidden=false;b.textContent='Mở lại để cập nhật'})`);
+    for (const w of [1120, 1280, 1440, 1900]) {
+      win.setSize(w, 760);
+      await sleep(400);
+      const bad = await js(`(()=>{const out=[];const col=document.getElementById('playerColumn').getBoundingClientRect();for(const sel of ['.player-footer','.player-column .panel-header','.topbar']){const els=[...document.querySelectorAll(sel+' button,'+sel+' select,'+sel+' .timecode,'+sel+' #playerHeaderTitle')].filter((e)=>e.offsetParent&&!e.closest('.social-preview-menu,.dropdown-menu'));const rs=els.map((e)=>[e.id||e.className,e.getBoundingClientRect()]);for(let i=0;i<rs.length;i++){if(rs[i][1].right>(sel==='.topbar'?innerWidth:col.right)+1||(sel!=='.topbar'&&rs[i][1].left<col.left-1))out.push(rs[i][0]+' tràn');for(let j=i+1;j<rs.length;j++){const a=rs[i][1],b=rs[j][1];if(a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1)out.push(rs[i][0]+' đè '+rs[j][0])}}}return out})()`);
+      assert.deepStrictEqual(bad, [], `Rộng ${w}`);
+    }
+    await js(`document.querySelectorAll('[data-update-btn]').forEach((b)=>{b.hidden=true})`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

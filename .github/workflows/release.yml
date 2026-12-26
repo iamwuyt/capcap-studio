@@ -1,0 +1,50 @@
+name: Phát hành
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', LICENSE, .gitignore]
+  workflow_dispatch:
+
+concurrency: phat-hanh
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Chọn số phiên bản
+        # Số trong package.json đã phát hành rồi thì tăng số cuối của bản mới nhất
+        run: |
+          LATEST=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // ""')
+          VERSION=$(LATEST="$LATEST" node -e "
+            const { compareSemver, parseSemver } = require('./electron/updater-service');
+            const pkg = require('./package.json').version;
+            const last = process.env.LATEST.replace(/^v/, '');
+            const [a, b, c] = parseSemver(last);
+            console.log(!last || compareSemver(pkg, last) > 0 ? pkg : [a, b, c + 1].join('.'));
+          ")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Phiên bản $VERSION"
+      - run: npx electron-builder --win --x64 --publish never -c.extraMetadata.version=$VERSION
+      - name: Tạo bản phát hành
+        run: |
+          ls -la dist
+          gh release create "v$VERSION" "dist/CapCap-Setup-$VERSION.exe" "dist/CapCap-Setup-$VERSION.exe.blockmap" dist/CapCap.exe dist/latest.yml \
+            --target "$GITHUB_SHA" --title "CapCap Studio v$VERSION" --generate-notes --latest

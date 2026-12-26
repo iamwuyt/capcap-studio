@@ -21,4 +21,8 @@ Hoặc chạy trực tiếp 1 dòng không cần gọi file script:
 npm install; if ($LASTEXITCODE -eq 0) { npm test }; if ($LASTEXITCODE -eq 0) { $env:CSC_IDENTITY_AUTO_DISCOVERY="false"; npx electron-builder --win --x64 }
 ```
 
-File cài đặt `CapCap-Setup-1.7.1.exe` và bản chạy ngay `CapCap.exe` sẽ nằm trong thư mục `dist`.
+File cài đặt `CapCap-Setup-<phiên bản>.exe` và bản chạy ngay `CapCap.exe` sẽ nằm trong thư mục `dist`.
+
+## Tải bản cài và cập nhật
+- Tải bản mới nhất tại [Releases](https://github.com/iamwuyt/capcap-studio/releases/latest).
+- Mỗi lần nhánh `main` có thay đổi, GitHub tự kiểm thử, đóng gói `.exe` và phát hành bản mới. Ứng dụng tự báo, bấm **Cập nhật** rồi thoát ra vào lại.

@@ -20,11 +20,12 @@
         <span class="brand-name">CapCap</span>
       </div>
       <div class="topbar-right">
+        <button type="button" class="update-pill" data-update-btn hidden></button>
         <button id="btnHomeAi" class="ai-status-pill" title="Cấu hình AI Gemini và Groq">
           <span class="status-dot" id="homeAiDot"></span>
           <span id="homeAiLabel">AI Gemini và Groq</span>
         </button>
-        <button id="btnHomeSettings" class="topbar-btn" title="Cài đặt hệ thống">⚙ Cài đặt</button>
+        <button id="btnHomeSettings" class="topbar-btn" title="Cài đặt hệ thống"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.91-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.08-2.91l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.91 1.08l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Cài đặt</span></button>
         <div class="win-controls">
           <button id="homeWinMin" class="win-btn" title="Thu nhỏ">—</button>
           <button id="homeWinMax" class="win-btn" title="Phóng to">□</button>
@@ -115,6 +116,7 @@
     </div>
 
     <div class="topbar-right">
+      <button type="button" class="update-pill" data-update-btn hidden></button>
       <button id="btnToggleLayout" class="topbar-btn icon-only" title="Chuyển bố cục dọc và ngang">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
       </button>
@@ -134,7 +136,7 @@
         <span id="aiStatusLabel">AI: Chưa gắn key</span>
       </button>
       <button id="btnGoHomeTop" class="topbar-btn" title="Lưu và quay về Trang chủ dự án">Trang chủ</button>
-      <button id="btnSettingsTop" class="topbar-btn icon-only" title="Cài đặt hệ thống">⚙</button>
+      <button id="btnSettingsTop" class="topbar-btn" title="Cài đặt hệ thống"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-2.91-1.08l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.08-2.91l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 2.91 1.08l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg><span>Cài đặt</span></button>
       <button id="btnExportTop" class="btn-export">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <span>Xuất</span>
@@ -360,14 +362,31 @@
     <aside class="player-column" id="playerColumn">
       <div class="panel-header">
         <div style="display:flex;align-items:center;gap:8px;min-width:0;">
-          <span id="playerHeaderTitle" style="font-weight: 500; color: var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Trình phát - Dòng thời gian 01</span>
+          <span id="playerHeaderTitle" style="font-weight: 500; color: var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Trình phát</span>
           <button class="btn-secondary" id="btnExitSourcePreview" style="display:none;padding:2px 8px;font-size:10.5px;" title="Quay lại xem dòng thời gian">↩ Dòng thời gian</button>
         </div>
         <div class="player-header-actions">
-          <button class="topbar-btn icon-only" id="btnSocialPreview" title="Xem trước hiển thị mạng xã hội">
+          <select id="ratioSelect" class="ratio-select player-pill-select" title="Tỷ lệ khung hình">
+            <option value="9:16" selected>9:16</option>
+            <option value="16:9">16:9</option>
+            <option value="1:1">1:1</option>
+            <option value="4:5">4:5</option>
+          </select>
+          <select id="previewQualSelect" class="ratio-select player-pill-select" title="Chất lượng xem trước">
+            <option value="1" selected>HD</option>
+            <option value="0.5">1/2</option>
+            <option value="0.25">1/4</option>
+          </select>
+          <button class="tl-btn player-icon-btn" id="btnSplitCompare" title="So sánh Trước và Sau">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+          </button>
+          <button class="tl-btn player-icon-btn" id="btnSafeZone" title="Khung an toàn TikTok và Reels">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1" stroke-dasharray="2.5 2"/></svg>
+          </button>
+          <button class="tl-btn player-icon-btn" id="btnSocialPreview" title="Xem trước hiển thị mạng xã hội">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><polygon points="10 8 16.5 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
           </button>
-          <button class="topbar-btn icon-only" id="btnPlayerGrid" title="Bật hoặc tắt lưới căn khung">
+          <button class="tl-btn player-icon-btn" id="btnPlayerGrid" title="Bật hoặc tắt lưới căn khung">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
           <div class="social-preview-menu" id="socialPreviewMenu">
@@ -416,23 +435,6 @@
           </button>
         </div>
         <div class="player-controls">
-          <select id="ratioSelect" class="ratio-select player-pill-select" title="Tỷ lệ khung hình">
-            <option value="9:16" selected>9:16</option>
-            <option value="16:9">16:9</option>
-            <option value="1:1">1:1</option>
-            <option value="4:5">4:5</option>
-          </select>
-          <select id="previewQualSelect" class="ratio-select player-pill-select" title="Chất lượng xem trước">
-            <option value="1" selected>HD</option>
-            <option value="0.5">1/2</option>
-            <option value="0.25">1/4</option>
-          </select>
-          <button class="tl-btn player-icon-btn" id="btnSplitCompare" title="So sánh Trước và Sau">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
-          </button>
-          <button class="tl-btn player-icon-btn" id="btnSafeZone" title="Khung an toàn TikTok và Reels">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1" stroke-dasharray="2.5 2"/></svg>
-          </button>
           <button class="tl-btn player-icon-btn" id="btnPreviewZoom" title="Thu phóng khung xem trước">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
           </button>
@@ -699,7 +701,7 @@
 
   <!-- MODAL: CÀI ĐẶT 4 TAB (BẢN NHÁP, CHỈNH SỬA, HIỆU SUẤT, CHUNG) -->
   <div class="modal-backdrop" id="settingsModal">
-    <div class="modal-card" style="width: 560px;">
+    <div class="modal-card" style="width: 620px;">
       <div class="modal-header">
         <span class="modal-title">Cài đặt</span>
         <button class="win-btn" data-close-modal="settingsModal">✕</button>
@@ -1007,10 +1009,15 @@
           <div class="cc-row">
             <span class="cc-label" style="min-width:140px;">Phiên bản</span>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <span style="color:var(--cyan);font-weight:600;">CapCap Desktop v1.7.1</span>
+              <span id="appVersionLabel" style="color:var(--cyan);font-weight:600;"></span>
               <button class="btn-secondary" id="btnCheckUpdate" type="button" style="padding:3px 9px;font-size:11px;">Kiểm tra cập nhật</button>
+              <button type="button" class="update-pill" data-update-btn hidden></button>
               <span id="updateStatusLabel" style="font-size:11px;color:var(--text-muted);"></span>
             </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Tự kiểm tra cập nhật</span>
+            <input type="checkbox" id="setAutoUpdate" checked style="accent-color:var(--cyan);" />
+          </div>
           </div>
         </div>
       </div>
@@ -1114,7 +1121,7 @@
 
   <!-- MODAL: THIẾT KẾ ẢNH BÌA NHANH -->
   <div class="modal-backdrop" id="coverDesignerModal">
-    <div class="modal-card" style="width: 560px;">
+    <div class="modal-card" style="width: 620px;">
       <div class="modal-header">
         <span class="modal-title">Ảnh bìa</span>
         <button class="win-btn" data-close-modal="coverDesignerModal">✕</button>

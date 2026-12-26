@@ -153,8 +153,10 @@ app.on('second-instance', () => {
   mainWindow.focus();
 });
 
-app.whenReady().then(() => {
+app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
+  // Bản mới đã tải từ lần trước: cài rồi mở lại, không hiện cửa sổ cũ
+  if (await applyPendingUpdate()) return;
   // Chuyển khóa API đang lưu dạng chữ sang dạng mã hóa ngay lần mở đầu
   if (canEncrypt() && SECRET_KEYS.some((k) => readRawConfig()[k])) saveConfig({});
   const cfg = loadConfig();
@@ -1054,17 +1056,89 @@ ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) =>
 // ================= CHẶNG 6: CẬP NHẬT TỰ ĐỘNG CỤC BỘ & GITHUB RELEASES =================
 const updaterService = require('./updater-service');
 
+const updateDir = () => path.join(app.getPath('userData'), 'updates');
+const portableExe = () => process.env.PORTABLE_EXECUTABLE_FILE || '';
+// Chỉ bản đã đóng gói trên Windows mới tự thay tệp được
+const canSelfInstall = () => process.platform === 'win32' && app.isPackaged;
+let latestUpdate = null;
+
 ipcMain.handle('app:check-updates', async () => {
   // electron-builder xóa khóa "build" khỏi package.json khi đóng gói, nên đọc từ "updateRepo"
-  const updateRepo = String(require('../package.json').updateRepo || '');
-  const ghRepo = updateRepo.startsWith('YOUR_GITHUB_USERNAME/') ? '' : updateRepo;
-  const localUpdatesDir = path.join(getDefaultProjectDir(), '_updates');
-  return updaterService.checkForUpdates({
+  const res = await updaterService.checkForUpdates({
     currentVersion: app.getVersion(),
-    localUpdatesDir,
-    githubRepo: ghRepo
+    localUpdatesDir: path.join(getDefaultProjectDir(), '_updates'),
+    githubRepo: String(require('../package.json').updateRepo || ''),
+    portable: Boolean(portableExe())
   });
+  if (res.hasUpdate && res.source === 'github') {
+    latestUpdate = res.asset ? { ...res.asset, version: res.latestVersion, portable: Boolean(portableExe()) } : null;
+    const pending = updaterService.readPending(updateDir());
+    res.canInstall = Boolean(canSelfInstall() && latestUpdate);
+    res.ready = Boolean(res.canInstall && pending && pending.version === res.latestVersion);
+  }
+  return res;
 });
+
+ipcMain.handle('app:download-update', async () => {
+  if (!canSelfInstall() || !latestUpdate) return { ok: false };
+  let last = -1;
+  try {
+    await updaterService.downloadUpdate(latestUpdate, updateDir(), (pct) => {
+      if (pct === last) return;
+      last = pct;
+      mainWindow?.webContents.send('app:update-progress', pct);
+    });
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+
+// Bản cài đặt: chạy bộ cài im lặng rồi tự mở lại. Bản portable: đổi tên tệp đang chạy, đặt tệp mới vào chỗ cũ
+async function applyPendingUpdate() {
+  if (!canSelfInstall()) return false;
+  const dir = updateDir();
+  const exe = portableExe();
+  if (exe) fs.rm(`${exe}.old`, { force: true }, () => {});
+  const pending = updaterService.readPending(dir);
+  if (!pending) return false;
+  if (updaterService.compareSemver(pending.version, app.getVersion()) <= 0
+    || pending.portable !== Boolean(exe) || (pending.attempts || 0) >= 2
+    || !(await updaterService.verifyPending(pending))) {
+    updaterService.clearPending(dir);
+    return false;
+  }
+  updaterService.markAttempt(dir, pending);
+  try {
+    let target = pending.file;
+    // Lần đầu cài im lặng; nếu chưa thành công thì lần sau hiện bộ cài để người dùng thấy
+    let args = pending.attempts ? ['--updated'] : ['--updated', '/S', '--force-run'];
+    if (exe) {
+      fs.copyFileSync(pending.file, `${exe}.new`);
+      fs.renameSync(exe, `${exe}.old`);
+      try {
+        fs.renameSync(`${exe}.new`, exe);
+      } catch (err) {
+        fs.renameSync(`${exe}.old`, exe);
+        throw err;
+      }
+      target = exe;
+      args = [];
+    }
+    app.releaseSingleInstanceLock();
+    const child = require('child_process').spawn(target, args, { detached: true, stdio: 'ignore' });
+    await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
+    child.unref();
+    app.quit();
+    return true;
+  } catch (err) {
+    console.error('Không cài được bản cập nhật:', err);
+    app.requestSingleInstanceLock();
+    return false;
+  }
+}
+
+ipcMain.handle('app:install-update', async () => ({ ok: await applyPendingUpdate() }));
 
 ipcMain.handle('app:open-update', async (_e, target) => {
   if (!target) return { ok: false };

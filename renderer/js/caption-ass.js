@@ -175,6 +175,23 @@
     };
   }
 
+  // Chia từ Karaoke thành nhiều dòng để không tràn khung; trả về vị trí từ đầu, từ cuối và bề rộng từng dòng
+  function wrapKaraokeWords(words, maxW) {
+    const rows = [];
+    let row = null;
+    words.forEach((w, i) => {
+      if (row && row.x + w.w <= maxW) {
+        row.to = i;
+        row.w = row.x + w.w;
+        row.x += w.adv;
+      } else {
+        row = { from: i, to: i, w: w.w, x: w.adv };
+        rows.push(row);
+      }
+    });
+    return rows;
+  }
+
   function estimateLayout(tc, canvasW) {
     const fs = Number(tc.fontSize) || 42;
     const width = (s) => rnd(s.length * fs * 0.5);
@@ -269,33 +286,40 @@
       const words = getTimedWords(tc);
       const accent = karaokeAccent(tc);
       const an = 5;
+      const rows = wrapKaraokeWords(lay.words, canvasW * 0.9);
+      const rowY = (n) => (n - (rows.length - 1) / 2) * st.lineStep;
       if (st.meta.mode === 'karaoke' && st.meta.style === 'box') {
         // Kiểu hộp: khung màu nhảy theo từng từ, đúng như xem trước
-        let cursor = -lay.full / 2;
+        const baseCol = assColor(parseColor(st.color));
+        const hitCol = assColor(parseColor(st.meta.activeColor || '#111111'));
         words.forEach((w, i) => {
-          const adv = (lay.words[i] || { adv: 0 }).adv;
           const to = i === words.length - 1 ? start + dur : w.end;
-          emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, -st.fontSize * 0.62), accent), rectText(adv, st.fontSize * 1.25));
-          const baseCol = assColor(parseColor(st.color));
-          const hitCol = assColor(parseColor(st.meta.activeColor || '#111111'));
-          const body = words.map((x, j) => (j === i ? `{\\1c${hitCol}}${assEscape(x.word)}{\\1c${baseCol}}` : assEscape(x.word))).join(' ');
-          emit(3, w.start, to, textTags(s, place(st, s, 0, dy), an), body);
-          cursor += adv;
+          rows.forEach((row, n) => {
+            let cursor = -row.w / 2;
+            const body = [];
+            for (let j = row.from; j <= row.to; j++) {
+              const adv = lay.words[j].adv;
+              if (j === i) emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, rowY(n) - st.fontSize * 0.62), accent), rectText(adv, st.fontSize * 1.25));
+              body.push(j === i ? `{\\1c${hitCol}}${assEscape(words[j].word)}{\\1c${baseCol}}` : assEscape(words[j].word));
+              cursor += adv;
+            }
+            emit(3, w.start, to, textTags(s, place(st, s, 0, rowY(n) + dy), an), body.join(' '));
+          });
         });
         return out;
       }
-      let doneCs = 0;
-      const lead = Math.max(0, Math.round((words[0].start - start) * 100));
-      let body = lead > 0 ? `{\\k${lead}}` : '';
-      doneCs = lead;
-      body += words.map((w) => {
-        const endCs = Math.round((w.end - start) * 100);
-        const cs = Math.max(1, endCs - doneCs);
-        doneCs += cs;
-        return `{\\kf${cs}}${assEscape(w.word)}`;
-      }).join(' ');
-      const tags = `${textTags(s, place(st, s, 0, dy), an, { color: accent })}\\2c${assColor(parseColor(st.color))}\\2a${assAlpha(st.opacity)}`;
-      emit(3, start, start + dur, tags, body);
+      rows.forEach((row, n) => {
+        const lead = Math.max(0, Math.round((words[row.from].start - start) * 100));
+        let doneCs = lead;
+        const body = [];
+        for (let j = row.from; j <= row.to; j++) {
+          const cs = Math.max(1, Math.round((words[j].end - start) * 100) - doneCs);
+          doneCs += cs;
+          body.push(`{\\kf${cs}}${assEscape(words[j].word)}`);
+        }
+        const tags = `${textTags(s, place(st, s, 0, rowY(n) + dy), an, { color: accent })}\\2c${assColor(parseColor(st.color))}\\2a${assAlpha(st.opacity)}`;
+        emit(3, start, start + dur, tags, (lead > 0 ? `{\\k${lead}}` : '') + body.join(' '));
+      });
       return out;
     }
 
@@ -378,5 +402,5 @@
     ].join('\n');
   }
 
-  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeAccent, displayTextOf, getTimedWords, getAnimState, getStaticStyle, measureLayout, parseColor, buildCaptionAss };
+  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeAccent, displayTextOf, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
 });

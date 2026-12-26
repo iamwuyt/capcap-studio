@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const crypto = require('crypto');
+const { pipeline } = require('stream/promises');
 
 function parseSemver(ver) {
   const clean = String(ver || '0.0.0').replace(/^v/i, '').split('-')[0];
@@ -43,7 +44,7 @@ function verifyLocalInstaller(updatesDir, exePath) {
   }
 }
 
-function fetchGithubLatestRelease(repoSlug) {
+function fetchGithubLatestRelease(repoSlug, portable = false) {
   return new Promise((resolve) => {
     if (!repoSlug || !/^[^/\s]+\/[^/\s]+$/.test(repoSlug)) {
       return resolve({ ok: false, reason: 'no-repo' });
@@ -58,17 +59,21 @@ function fetchGithubLatestRelease(repoSlug) {
       }
     }, (res) => {
       let body = '';
-      res.on('data', (c) => { body += c.toString(); });
+      res.setEncoding('utf8');
+      res.on('data', (c) => { body += c; });
       res.on('end', () => {
         if (res.statusCode !== 200) return resolve({ ok: false, status: res.statusCode });
         try {
           const json = JSON.parse(body);
           const tag = String(json.tag_name || '').replace(/^v/i, '');
-          const exeAsset = (json.assets || []).find((a) => /\.exe$/i.test(a.name || ''));
+          const wanted = portable ? /^CapCap\.exe$/i : /^CapCap-Setup-[\d.]+\.exe$/i;
+          const exeAsset = (json.assets || []).find((a) => wanted.test(a.name || ''));
+          const sha = /^sha256:([0-9a-f]{64})$/i.exec((exeAsset && exeAsset.digest) || '');
           resolve({
             ok: true,
             version: tag,
-            downloadUrl: (exeAsset && exeAsset.browser_download_url) || json.html_url || '',
+            downloadUrl: json.html_url || '',
+            asset: sha ? { name: exeAsset.name, url: exeAsset.browser_download_url, size: exeAsset.size, sha256: sha[1].toLowerCase() } : null,
             releaseNotes: String(json.body || '').slice(0, 300)
           });
         } catch (_) {
@@ -81,7 +86,87 @@ function fetchGithubLatestRelease(repoSlug) {
   });
 }
 
-async function checkForUpdates({ currentVersion = '1.7.1', localUpdatesDir = '', githubRepo = '' } = {}) {
+// Chỉ tải từ GitHub, kể cả sau khi chuyển hướng
+function isGithubHost(url) {
+  try {
+    const u = new URL(url);
+    return u.protocol === 'https:' && /(^|\.)(github\.com|githubusercontent\.com)$/i.test(u.hostname);
+  } catch (_) {
+    return false;
+  }
+}
+
+function openDownload(url, hops = 0) {
+  return new Promise((resolve, reject) => {
+    if (!isGithubHost(url) || hops > 5) return reject(new Error('Địa chỉ tải không hợp lệ'));
+    const req = https.get(url, { timeout: 30000, headers: { 'User-Agent': 'CapCap-Studio-Updater' } }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
+        res.resume();
+        return resolve(openDownload(new URL(res.headers.location, url).href, hops + 1));
+      }
+      if (res.statusCode !== 200) {
+        res.resume();
+        return reject(new Error(`HTTP ${res.statusCode}`));
+      }
+      resolve(res);
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Hết thời gian chờ')));
+  });
+}
+
+const pendingPath = (dir) => path.join(dir, 'pending.json');
+
+function readPending(dir) {
+  try {
+    const p = JSON.parse(fs.readFileSync(pendingPath(dir), 'utf8'));
+    return p && path.dirname(path.resolve(p.file)) === path.resolve(dir) && fs.existsSync(p.file) ? p : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function markAttempt(dir, pending) {
+  fs.writeFileSync(pendingPath(dir), JSON.stringify({ ...pending, attempts: (pending.attempts || 0) + 1 }));
+}
+
+function clearPending(dir) {
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {}
+}
+
+function sha256File(file) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256');
+    fs.createReadStream(file).on('data', (c) => hash.update(c)).on('end', () => resolve(hash.digest('hex'))).on('error', reject);
+  });
+}
+
+async function verifyPending(pending) {
+  return (await sha256File(pending.file).catch(() => '')) === pending.sha256;
+}
+
+// Tải về, đối chiếu sha256 do GitHub công bố rồi mới ghi nhận là sẵn sàng cài
+async function downloadUpdate(asset, dir, onProgress = () => {}, open = openDownload) {
+  clearPending(dir);
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, path.basename(asset.name));
+  const res = await open(asset.url);
+  let got = 0;
+  res.on('data', (c) => {
+    got += c.length;
+    onProgress(Math.min(100, Math.floor((got / asset.size) * 100)));
+  });
+  await pipeline(res, fs.createWriteStream(file));
+  const pending = { version: asset.version, file, sha256: asset.sha256, portable: Boolean(asset.portable), attempts: 0 };
+  if (!(await verifyPending(pending))) {
+    clearPending(dir);
+    throw new Error('Tệp tải về không khớp mã kiểm tra');
+  }
+  fs.writeFileSync(pendingPath(dir), JSON.stringify(pending));
+  return pending;
+}
+
+async function checkForUpdates({ currentVersion = '0.0.0', localUpdatesDir = '', githubRepo = '', portable = false } = {}) {
   // 1. Local update folder check (D:\CapCap\_updates\latest.yml)
   if (localUpdatesDir) {
     try {
@@ -106,7 +191,7 @@ async function checkForUpdates({ currentVersion = '1.7.1', localUpdatesDir = '',
 
   // 2. GitHub Releases API check (Public Release Repo)
   if (githubRepo) {
-    const gh = await fetchGithubLatestRelease(githubRepo);
+    const gh = await fetchGithubLatestRelease(githubRepo, portable);
     if (gh.ok && gh.version) {
       return {
         ok: true,
@@ -115,9 +200,12 @@ async function checkForUpdates({ currentVersion = '1.7.1', localUpdatesDir = '',
         latestVersion: gh.version,
         hasUpdate: compareSemver(gh.version, currentVersion) > 0,
         downloadUrl: gh.downloadUrl || '',
+        asset: gh.asset || null,
         releaseNotes: gh.releaseNotes || ''
       };
     }
+    // 404: repo chưa có bản phát hành nào
+    if (gh.status !== 404) return { ok: false, offline: true, source: 'github', currentVersion, latestVersion: currentVersion, hasUpdate: false };
   }
 
   return {
@@ -134,5 +222,11 @@ module.exports = {
   compareSemver,
   parseLatestYml,
   verifyLocalInstaller,
+  isGithubHost,
+  readPending,
+  markAttempt,
+  clearPending,
+  verifyPending,
+  downloadUpdate,
   checkForUpdates
 };

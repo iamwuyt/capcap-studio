@@ -85,5 +85,8 @@ contextBridge.exposeInMainWorld('capcapAPI', {
 
   // Chặng 6: Local & GitHub Releases Auto-Updater
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  downloadUpdate: () => ipcRenderer.invoke('app:download-update'),
+  installUpdate: () => ipcRenderer.invoke('app:install-update'),
+  onUpdateProgress: (cb) => ipcRenderer.on('app:update-progress', (_e, pct) => cb(pct)),
   openUpdateTarget: (target) => ipcRenderer.invoke('app:open-update', target)
 });

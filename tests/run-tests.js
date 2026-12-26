@@ -48,9 +48,9 @@ for (const rel of jsFiles) {
   console.log(`  OK syntax: ${rel}`);
 }
 
-console.log('--- 2. Kiem tra thuong hieu CapCap v1.7.1, CapCap.exe, anh mau va don sach text prompt ---');
+console.log('--- 2. Kiem tra thuong hieu CapCap, CapCap.exe, anh mau va don sach text prompt ---');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-assert.strictEqual(pkg.version, '1.7.1');
+assert(/^\d+\.\d+\.\d+$/.test(pkg.version));
 assert.strictEqual(pkg.build.productName, 'CapCap');
 assert.strictEqual(pkg.build.portable.artifactName, 'CapCap.exe', 'Ban Portable phai ten la CapCap.exe');
 assert.strictEqual(pkg.build.win.artifactName, undefined, 'Khong duoc dung macro ${target}');
@@ -68,7 +68,7 @@ const geminiBridgeJs = fs.readFileSync(path.join(rootDir, 'renderer/js/gemini-br
 const catJs = fs.readFileSync(path.join(rootDir, 'renderer/js/catalog.js'), 'utf8');
 const mainJs = fs.readFileSync(path.join(rootDir, 'electron/main.js'), 'utf8');
 
-assert(html.includes('CapCap Desktop v1.7.1'));
+assert(html.includes('id="appVersionLabel"') && !/v\d+\.\d+\.\d+<\/span>/.test(html), 'So phien ban phai lay tu ung dung, khong ghi cung');
 assert(html.includes('js/pro-engine.js') && html.indexOf('js/pro-engine.js') < html.indexOf('js/ai-editor.js') && html.indexOf('js/ai-editor.js') < html.indexOf('js/app.js'));
 assert(html.includes('homeScreen') && html.includes('settingsModal') && html.includes('data-stab="shortcuts"') && html.includes('btnHomeTrash'));
 assert(html.includes('btnTrackEyeT1') && html.includes('btnTrackEyeV1') && html.includes('btnTrackMuteV1') && html.includes('btnTrackMuteA1') && html.includes('btnTimelineCover'));
@@ -471,7 +471,7 @@ const singleImgCmd = ffmpegEngine.buildExportCommand({
 assert(Array.isArray(singleImgCmd) && singleImgCmd.includes('cover.png'), 'Xuat 1 anh tinh don le phai tao lenh FFmpeg hop le');
 console.log('  OK 8A-8C: Chong nhan ban keo tha, dedupe filePath, dong bo Da them, khoa ghi man hinh, bien toan hoc & FFmpeg');
 
-assert(css.includes('grid-template-columns: 1fr auto 1fr') && css.includes('white-space: nowrap'), 'Thanh dieu khien trinh phat phai dung luoi 3 cot va timecode khong xuong dong');
+assert(css.includes('grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr)') && css.includes('white-space: nowrap'), 'Thanh dieu khien trinh phat phai dung luoi 3 cot va timecode khong xuong dong');
 assert(!html.includes('>🔍<') && !html.includes('>♪<'), 'Thanh dieu khien trinh phat phai dung icon SVG toi gian thay vi emoji');
 assert(html.includes('id="btnSocialPreview"') && html.includes('id="socialPreviewMenu"'), 'Phai co nut va menu xem truoc hien thi mang xa hoi');
 ['tiktok', 'youtube', 'instagram', 'facebook', 'none'].forEach((m) => {
@@ -954,7 +954,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert(html.includes('id="btnCheckUpdate"') && mainJs.includes('app:check-updates') && preloadJs.includes('checkForUpdates'), 'UI va IPC cap nhat phai duoc noi day du');
   console.log('  OK Chang 6 (15A-15D): .gitignore + Local/GitHub Auto-Updater + package.json GitHub Releases');
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
-  console.log('=== TAT CA KIEM THU CAPCAP v1.7.1 DAT 100% ===');
+  console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
 })().catch((err) => {
   console.error('LOI KIEM THU:', err);
   process.exit(1);

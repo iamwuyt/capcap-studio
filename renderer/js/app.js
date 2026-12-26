@@ -391,7 +391,7 @@
     stopSourcePreviewPlayback();
     state.previewMediaId = null;
     const hdr = $('playerHeaderTitle');
-    if (hdr) hdr.textContent = 'Trình phát - Dòng thời gian 01';
+    if (hdr) hdr.textContent = 'Trình phát';
     const exitBtn = $('btnExitSourcePreview');
     if (exitBtn) exitBtn.style.display = 'none';
     if (!silent) {
@@ -2936,35 +2936,44 @@
       const words = CaptionAss.getTimedWords(tc);
       const isBox = meta.mode === 'karaoke' && meta.style === 'box';
       const accent = CaptionAss.karaokeAccent(tc);
-      const fullW = ctx.measureText(words.map((w) => w.word).join(' ')).width;
-      let cursorX = -fullW / 2;
+      const sizes = words.map((w) => ({ w: ctx.measureText(w.word).width, adv: ctx.measureText(`${w.word} `).width }));
+      const rows = CaptionAss.wrapKaraokeWords(sizes, canvas.width * 0.9);
+      const fullW = Math.max(...rows.map((row) => row.w));
+      let rowIdx = 0;
+      let cursorX = -rows[0].w / 2;
+      const rowY = (n) => (n - (rows.length - 1) / 2) * st.lineStep;
       ctx.textAlign = 'left';
       words.forEach((w, i) => {
-        const ww = ctx.measureText(`${w.word} `).width;
+        if (i > rows[rowIdx].to) {
+          rowIdx += 1;
+          cursorX = -rows[rowIdx].w / 2;
+        }
+        const ly = rowY(rowIdx);
+        const ww = sizes[i].adv;
         const last = i === words.length - 1;
         const active = t >= w.start && (t < w.end || last);
         if (isBox && active) {
           ctx.fillStyle = accent;
-          ctx.fillRect(cursorX - 4, -fontSize * 0.62, ww, fontSize * 1.25);
+          ctx.fillRect(cursorX - 4, ly - fontSize * 0.62, ww, fontSize * 1.25);
         }
-        if (st.strokeW > 0) ctx.strokeText(w.word, cursorX, 0);
+        if (st.strokeW > 0) ctx.strokeText(w.word, cursorX, ly);
         ctx.fillStyle = isBox && active ? (meta.activeColor || '#111111') : st.color;
-        ctx.fillText(w.word, cursorX, 0);
+        ctx.fillText(w.word, cursorX, ly);
         // Tô dần từ trái sang phải, giống thẻ \kf trong tệp xuất
         const p = isBox ? 0 : Math.max(0, Math.min(1, (t - w.start) / Math.max(0.01, w.end - w.start)));
         if (p > 0) {
           ctx.save();
           ctx.beginPath();
-          ctx.rect(cursorX - 2, -fontSize * 1.5, (ctx.measureText(w.word).width + 2) * p + (p >= 1 ? 4 : 0), fontSize * 3);
+          ctx.rect(cursorX - 2, ly - fontSize * 1.5, (sizes[i].w + 2) * p + (p >= 1 ? 4 : 0), fontSize * 3);
           ctx.clip();
           ctx.fillStyle = accent;
-          ctx.fillText(w.word, cursorX, 0);
+          ctx.fillText(w.word, cursorX, ly);
           ctx.restore();
         }
         cursorX += ww;
       });
       ctx.restore();
-      return box(Math.max(60, fullW) + 24, fontSize * 1.4 + 16);
+      return box(Math.max(60, fullW) + 24, fontSize * 1.4 + (rows.length - 1) * st.lineStep + 16);
     }
 
     const lines = Pro.wrapLines(ctx, s.text, canvas.width * 0.9);
@@ -5614,6 +5623,64 @@
     await renderHomeProjects();
   }
 
+  // ===== CẬP NHẬT ỨNG DỤNG =====
+  const appUpdate = { phase: 'idle', info: null, percent: 0 };
+
+  function paintUpdateButtons() {
+    const label = {
+      available: () => `Cập nhật v${appUpdate.info.latestVersion}`,
+      downloading: () => `Đang tải ${appUpdate.percent}%`,
+      ready: () => 'Mở lại để cập nhật'
+    }[appUpdate.phase];
+    document.querySelectorAll('[data-update-btn]').forEach((b) => {
+      b.hidden = !label;
+      b.disabled = appUpdate.phase === 'downloading';
+      if (label) b.textContent = label();
+    });
+  }
+
+  async function checkAppUpdate(manual = false) {
+    if (!api || !api.checkForUpdates || appUpdate.phase === 'downloading') return;
+    const lbl = $('updateStatusLabel');
+    if (manual) lbl.textContent = 'Đang kiểm tra...';
+    const res = await api.checkForUpdates().catch(() => null);
+    lbl.textContent = '';
+    if (res && res.hasUpdate) {
+      appUpdate.info = res;
+      appUpdate.phase = res.ready ? 'ready' : 'available';
+    } else {
+      if (appUpdate.phase !== 'ready') appUpdate.phase = 'idle';
+      if (manual) lbl.textContent = !res || res.offline ? 'Không kiểm tra được' : 'Đang ở bản mới nhất';
+    }
+    paintUpdateButtons();
+  }
+
+  async function runAppUpdate() {
+    const info = appUpdate.info;
+    if (!info) return;
+    if (appUpdate.phase === 'ready') {
+      await flushAutosave().catch(() => {});
+      const res = await api.installUpdate().catch(() => null);
+      if (!res || !res.ok) showToast('Không cài được bản mới');
+      return;
+    }
+    if (info.source === 'local' || !info.canInstall) {
+      const target = info.installerPath || info.downloadUrl;
+      if (target) await api.openUpdateTarget(target);
+      return;
+    }
+    appUpdate.phase = 'downloading';
+    appUpdate.percent = 0;
+    paintUpdateButtons();
+    const res = await api.downloadUpdate().catch(() => null);
+    appUpdate.phase = res && res.ok ? 'ready' : 'available';
+    paintUpdateButtons();
+    showToast(res && res.ok ? 'Đã tải xong, thoát ra vào lại để dùng bản mới' : 'Tải bản mới không thành công');
+  }
+
+  // Gán khi khởi tạo xong phần phím tắt
+  let refreshShortcutList = () => {};
+
   async function openSettingsModal(initialTab = 'draft') {
     const s = state.settings;
     $('setDraftDir').value = s.draftDir || '';
@@ -5643,22 +5710,24 @@
     if ($('setScreenRecMinOnRec')) $('setScreenRecMinOnRec').checked = s.screenRecMinOnRec !== false;
     if ($('setScreenRecAutoTimeline')) $('setScreenRecAutoTimeline').checked = s.screenRecAutoTimeline !== false;
     if ($('setThemeSelect')) $('setThemeSelect').value = s.theme === 'light' ? 'light' : 'dark';
+    $('setAutoUpdate').checked = s.autoUpdate !== false;
     $('setFfmpegPath').value = $('pmFfmpegPath')?.value || '';
     if ($('agentBridgePathInput')) {
       const bDir = (geminiBridgeCtrl && geminiBridgeCtrl.getBridgeDir && geminiBridgeCtrl.getBridgeDir()) || `${s.draftDir || 'D:\\CapCap'}\\_gemini_bridge`;
       $('agentBridgePathInput').value = bDir;
     }
-    renderCustomizableShortcuts();
+    refreshShortcutList();
 
+    $('settingsTabsBar').querySelectorAll('.settings-tab').forEach((b) => b.classList.toggle('active', b.dataset.stab === initialTab));
+    document.querySelectorAll('.settings-pane').forEach((pEl) => pEl.classList.toggle('active', pEl.dataset.spane === initialTab));
+    openModal('settingsModal');
+
+    // Đo bộ nhớ đệm sau khi đã mở, thư mục lớn không làm cửa sổ chậm hiện
     if (api && api.getCacheInfo) {
       const ci = await api.getCacheInfo().catch(() => ({ cacheBytes: 0, proxyBytes: 0 }));
       $('setCacheSizeLabel').textContent = formatBytes(ci.cacheBytes);
       $('setProxySizeLabel').textContent = formatBytes(ci.proxyBytes);
     }
-
-    $('settingsTabsBar').querySelectorAll('.settings-tab').forEach((b) => b.classList.toggle('active', b.dataset.stab === initialTab));
-    document.querySelectorAll('.settings-pane').forEach((pEl) => pEl.classList.toggle('active', pEl.dataset.spane === initialTab));
-    openModal('settingsModal');
   }
 
   async function init() {
@@ -5666,6 +5735,7 @@
 
     if (api) {
       const cfg = await api.getConfig();
+      $('appVersionLabel').textContent = `CapCap v${cfg.appVersion}`;
       state.aiConfig.geminiKey = cfg.geminiKey || '';
       state.aiConfig.groqKey = cfg.groqKey || '';
       state.aiConfig.freeOnly = cfg.freeOnly !== undefined ? Boolean(cfg.freeOnly) : true;
@@ -5946,24 +6016,12 @@
       closeModal('settingsModal');
       openModal('aiModal');
     });
-    $('btnCheckUpdate')?.addEventListener('click', async () => {
-      if (!api || !api.checkForUpdates) return;
-      const lbl = $('updateStatusLabel');
-      if (lbl) lbl.textContent = 'Đang kiểm tra...';
-      try {
-        const res = await api.checkForUpdates();
-        if (res && res.hasUpdate) {
-          if (lbl) lbl.textContent = `Có bản mới v${res.latestVersion}`;
-          const target = res.installerPath || res.downloadUrl;
-          if (target && api.openUpdateTarget) await api.openUpdateTarget(target);
-          showToast(`Có phiên bản mới v${res.latestVersion}`);
-        } else {
-          if (lbl) lbl.textContent = `Đang ở bản mới nhất v${(res && res.currentVersion) || '1.7.1'}`;
-        }
-      } catch (_) {
-        if (lbl) lbl.textContent = 'Không kiểm tra được';
-      }
-    });
+    $('btnCheckUpdate')?.addEventListener('click', () => checkAppUpdate(true));
+    if (api && api.onUpdateProgress) api.onUpdateProgress((pct) => { appUpdate.percent = pct; paintUpdateButtons(); });
+    const autoCheck = () => { if (state.settings.autoUpdate !== false) checkAppUpdate(); };
+    setTimeout(autoCheck, 4000);
+    setInterval(autoCheck, 3 * 3600 * 1000);
+    document.querySelectorAll('[data-update-btn]').forEach((b) => b.addEventListener('click', runAppUpdate));
     $('btnSaveSettings')?.addEventListener('click', async () => {
       state.settings = {
         draftDir: $('setDraftDir').value.trim(),
@@ -5992,6 +6050,7 @@
         screenRecMinOnRec: $('setScreenRecMinOnRec') ? $('setScreenRecMinOnRec').checked : true,
         screenRecAutoTimeline: $('setScreenRecAutoTimeline') ? $('setScreenRecAutoTimeline').checked : true,
         theme: $('setThemeSelect')?.value === 'light' ? 'light' : 'dark',
+        autoUpdate: $('setAutoUpdate').checked,
         customShortcuts: (state.settings && state.settings.customShortcuts) || {}
       };
       document.documentElement.setAttribute('data-theme', state.settings.theme);
@@ -6975,6 +7034,8 @@
         });
       });
     }
+
+    refreshShortcutList = () => renderCustomizableShortcuts();
 
     window.addEventListener('keydown', async (e) => {
       if (recordingShortcutId) {

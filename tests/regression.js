@@ -81,6 +81,9 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const normal = mixed.filter((l) => l.startsWith('Dialogue: 1'));
     assert(normal.length > 0 && normal.every((l) => !l.includes('\\kf') && l.includes('\\1c&H332211&') && l.includes('\\3c&H665544&') && l.includes('\\an4')), 'Câu thường phải giữ màu, viền, căn lề riêng');
     assert.strictEqual(new Set(mixed.map((l) => /\\fn([^\\]+)/.exec(l)[1])).size, 2, 'Mỗi clip phải giữ phông riêng');
+    const long = CaptionAss.buildCaptionAss([cap({ karaoke: true, text: 'Sẵn sàng xuất sắc nét ngay lập tức' })], {}).split('\n').filter((l) => l.startsWith('Dialogue'));
+    assert(long.length > 1 && long.every((l) => l.includes('\\kf')), 'Karaoke dài phải xuống dòng');
+    assert.strictEqual(new Set(long.map((l) => /\\pos\([^,]+,([^)]+)\)/.exec(l)[1])).size, long.length, 'Mỗi dòng Karaoke phải có chỗ riêng');
     const count = (file2, test) => {
       const buf = run(['-ss', '0.5', '-i', file2, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
       let c = 0;
@@ -121,7 +124,22 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(tmp, 'doc.exe')), false, 'Đường dẫn .. phải bị chặn');
     const esc = await updater.checkForUpdates({ currentVersion: '1.7.1', localUpdatesDir: upd });
     assert(!esc.installerPath || path.dirname(path.resolve(esc.installerPath)) === path.resolve(upd), 'latest.yml không được trỏ ra ngoài');
-    console.log('  OK 17A: cap nhat kiem sha512 va chan duong dan ..');
+    const { Readable } = require('stream');
+    const updDir = path.join(tmp, 'capnhat');
+    const sha256 = crypto.createHash('sha256').update(exe).digest('hex');
+    const asset = { name: '../CapCap-Setup-1.8.0.exe', url: 'x', size: exe.length, version: '1.8.0', sha256 };
+    const pct = [];
+    const pending = await updater.downloadUpdate(asset, updDir, (p) => pct.push(p), async () => Readable.from([exe]));
+    assert.strictEqual(path.dirname(pending.file), updDir, 'Tệp tải về không được ra ngoài thư mục cập nhật');
+    assert.strictEqual(pct.pop(), 100);
+    assert.strictEqual(updater.readPending(updDir).version, '1.8.0');
+    fs.appendFileSync(pending.file, 'x');
+    assert.strictEqual(await updater.verifyPending(updater.readPending(updDir)), false, 'Tệp bị sửa sau khi tải phải bị chặn');
+    await assert.rejects(updater.downloadUpdate({ ...asset, sha256: '0'.repeat(64) }, updDir, () => {}, async () => Readable.from([exe])));
+    assert.strictEqual(updater.readPending(updDir), null, 'Tệp sai mã kiểm tra không được giữ lại');
+    assert(updater.isGithubHost('https://release-assets.githubusercontent.com/a') && updater.isGithubHost('https://github.com/a'));
+    assert(!updater.isGithubHost('https://github.com.evil.com/a') && !updater.isGithubHost('http://github.com/a') && !updater.isGithubHost('https://evilgithub.com/a'));
+    console.log('  OK 17A: cap nhat kiem sha512 va sha256, chan duong dan .. va may chu la');
 
     const used = [];
     const fake = { edge: async (_t, v) => { used.push(`edge:${v}`); return { ok: true, buffer: Buffer.from('mp3') }; }, google: async () => { used.push('google'); return Buffer.from('mp3'); } };
@@ -160,7 +178,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     for (const need of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) assert(fs.existsSync(path.join(rootDir, need)) && pkg.build.files.includes(need), `Thiếu ${need}`);
     for (const { file: face } of Object.values(CaptionAss.FONTS).map((v) => ({ file: `capsub-${v.face.slice(-2)}.ttf` }))) assert(fs.existsSync(path.join(rootDir, 'assets', 'fonts', face)), `Thiếu ${face}`);
     const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
-    assert(readme.includes('CapCap-Setup-1.7.1.exe') && readme.includes('CapCap.exe'));
+    assert(readme.includes('CapCap-Setup-') && readme.includes('CapCap.exe'));
     console.log('  OK 17D: package.json, giay phep, phong chu, README');
 
     console.log('--- 18. Kiem thu giao dien that trong Electron ---');
