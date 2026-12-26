@@ -157,6 +157,7 @@ app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
   // Bản mới đã tải từ lần trước: cài rồi mở lại, không hiện cửa sổ cũ
   if (await applyPendingUpdate()) return;
+  finishPortableSwap();
   // Chuyển khóa API đang lưu dạng chữ sang dạng mã hóa ngay lần mở đầu
   if (canEncrypt() && SECRET_KEYS.some((k) => readRawConfig()[k])) saveConfig({});
   const cfg = loadConfig();
@@ -1057,7 +1058,8 @@ ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) =>
 const updaterService = require('./updater-service');
 
 const updateDir = () => path.join(app.getPath('userData'), 'updates');
-const portableExe = () => process.env.PORTABLE_EXECUTABLE_FILE || '';
+// Tệp portable người dùng vẫn bấm mở, kể cả khi đang chạy từ bản vừa tải
+const portableExe = () => process.env.CAPCAP_SWAP_TARGET || process.env.PORTABLE_EXECUTABLE_FILE || '';
 // Chỉ bản đã đóng gói trên Windows mới tự thay tệp được
 const canSelfInstall = () => process.platform === 'win32' && app.isPackaged;
 let latestUpdate = null;
@@ -1094,12 +1096,29 @@ ipcMain.handle('app:download-update', async () => {
   }
 });
 
-// Bản cài đặt: chạy bộ cài im lặng rồi tự mở lại. Bản portable: đổi tên tệp đang chạy, đặt tệp mới vào chỗ cũ
+// Windows khóa tệp portable đang chạy, nên bản mới tự chép mình đè lên tệp cũ sau khi bản cũ thoát hẳn
+async function finishPortableSwap() {
+  const target = process.env.CAPCAP_SWAP_TARGET;
+  const self = process.env.PORTABLE_EXECUTABLE_FILE;
+  if (!target || !self || path.resolve(target) === path.resolve(self) || !/\.exe$/i.test(target)) return;
+  const tmp = `${target}.new`;
+  for (let i = 0; i < 60; i++) {
+    try {
+      await fs.promises.copyFile(self, tmp);
+      await fs.promises.rename(tmp, target);
+      return;
+    } catch (_) {
+      await new Promise((resolve) => setTimeout(resolve, 1000));
+    }
+  }
+  await fs.promises.rm(tmp, { force: true }).catch(() => {});
+}
+
+// Bản cài đặt: chạy bộ cài im lặng rồi tự mở lại. Bản portable: mở bản mới, bản mới tự thay tệp cũ
 async function applyPendingUpdate() {
   if (!canSelfInstall()) return false;
   const dir = updateDir();
   const exe = portableExe();
-  if (exe) fs.rm(`${exe}.old`, { force: true }, () => {});
   const pending = updaterService.readPending(dir);
   if (!pending) return false;
   if (updaterService.compareSemver(pending.version, app.getVersion()) <= 0
@@ -1110,23 +1129,12 @@ async function applyPendingUpdate() {
   }
   updaterService.markAttempt(dir, pending);
   try {
-    let target = pending.file;
     // Lần đầu cài im lặng; nếu chưa thành công thì lần sau hiện bộ cài để người dùng thấy
-    let args = pending.attempts ? ['--updated'] : ['--updated', '/S', '--force-run'];
-    if (exe) {
-      fs.copyFileSync(pending.file, `${exe}.new`);
-      fs.renameSync(exe, `${exe}.old`);
-      try {
-        fs.renameSync(`${exe}.new`, exe);
-      } catch (err) {
-        fs.renameSync(`${exe}.old`, exe);
-        throw err;
-      }
-      target = exe;
-      args = [];
-    }
+    const args = exe ? [] : (pending.attempts ? ['--updated'] : ['--updated', '/S', '--force-run']);
+    const env = { ...process.env };
+    if (exe) env.CAPCAP_SWAP_TARGET = exe;
     app.releaseSingleInstanceLock();
-    const child = require('child_process').spawn(target, args, { detached: true, stdio: 'ignore' });
+    const child = require('child_process').spawn(pending.file, args, { detached: true, stdio: 'ignore', env });
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });
     child.unref();
     app.quit();
