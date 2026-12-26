@@ -1,0 +1,89 @@
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
+
+contextBridge.exposeInMainWorld('capcapAPI', {
+  // Window controls
+  minimize: () => ipcRenderer.send('window:minimize'),
+  toggleMaximize: () => ipcRenderer.send('window:maximize-toggle'),
+  closeWindow: () => ipcRenderer.send('window:close'),
+  onMaximizedChange: (cb) => ipcRenderer.on('window:maximized', (_e, isMax) => cb(isMax)),
+
+  // Config & Project
+  getConfig: () => ipcRenderer.invoke('config:get'),
+  saveConfig: (partial) => ipcRenderer.invoke('config:save', partial),
+  openMediaDialog: () => ipcRenderer.invoke('dialog:open-media'),
+  listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),
+  getPathForFile: (file) => {
+    try { return webUtils && webUtils.getPathForFile ? webUtils.getPathForFile(file) : ((file && file.path) || ''); }
+    catch (_) { return (file && file.path) || ''; }
+  },
+  pickFfmpegPath: () => ipcRenderer.invoke('dialog:pick-ffmpeg'),
+  pickExportPath: (defaultName) => ipcRenderer.invoke('dialog:save-export', defaultName),
+  saveProject: (projectData, targetPath) => ipcRenderer.invoke('project:save', projectData, targetPath),
+  openProject: () => ipcRenderer.invoke('project:open'),
+  openInExplorer: (targetPath) => ipcRenderer.invoke('shell:open-path', targetPath),
+  saveMediaBuffer: (payload) => ipcRenderer.invoke('media:save-buffer', payload),
+  listRecentProjects: () => ipcRenderer.invoke('project:list-recent'),
+  openProjectByPath: (filePath) => ipcRenderer.invoke('project:open-path', filePath),
+  deleteProject: (dirPath) => ipcRenderer.invoke('project:delete', dirPath),
+  trashProject: (dirPath) => ipcRenderer.invoke('project:trash', dirPath),
+  listTrashProjects: () => ipcRenderer.invoke('project:list-trash'),
+  restoreProject: (dirPath) => ipcRenderer.invoke('project:restore', dirPath),
+  emptyTrash: () => ipcRenderer.invoke('project:empty-trash'),
+  pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pick-folder', defaultPath),
+  getCacheInfo: () => ipcRenderer.invoke('app:get-cache-info'),
+  clearCache: (target) => ipcRenderer.invoke('app:clear-cache', target),
+
+  // FFmpeg Engine
+  checkFfmpeg: () => ipcRenderer.invoke('ffmpeg:check'),
+  benchmarkGpu: () => ipcRenderer.invoke('ffmpeg:benchmark-gpu'),
+  generateProxy: (payload) => ipcRenderer.invoke('ffmpeg:generate-proxy', payload),
+  detectScenes: (payload) => ipcRenderer.invoke('ffmpeg:detect-scenes', payload),
+  probeMedia: (filePath) => ipcRenderer.invoke('ffmpeg:probe', filePath),
+  extractAudio: (payload) => ipcRenderer.invoke('ffmpeg:extract-audio', payload),
+  exportTimeline: (job) => ipcRenderer.invoke('ffmpeg:export', job),
+  cancelExport: () => ipcRenderer.invoke('ffmpeg:cancel-export'),
+  onExportProgress: (cb) => ipcRenderer.on('ffmpeg:export-progress', (_e, data) => cb(data)),
+
+  // Shared Assets Library (D:\CapCap\_shared_assets)
+  listSharedAssets: () => ipcRenderer.invoke('shared-assets:list'),
+  saveToSharedAssets: (payload) => ipcRenderer.invoke('shared-assets:save', payload),
+  deleteSharedAsset: (filePath) => ipcRenderer.invoke('shared-assets:delete', filePath),
+  openSharedAssetsDir: () => ipcRenderer.invoke('shared-assets:open-dir'),
+
+  // AI Services (Gemini & Groq)
+  testGemini: (apiKey) => ipcRenderer.invoke('ai:test-gemini', apiKey),
+  testGroq: (apiKey) => ipcRenderer.invoke('ai:test-groq', apiKey),
+  generateText: (payload) => ipcRenderer.invoke('ai:generate-text', payload),
+  transcribeAudio: (payload) => ipcRenderer.invoke('ai:transcribe-audio', payload),
+  analyzeFrame: (payload) => ipcRenderer.invoke('ai:analyze-frame', payload),
+  generateImage: (payload) => ipcRenderer.invoke('ai:generate-image', payload),
+  textToSpeech: (payload) => ipcRenderer.invoke('ai:text-to-speech', payload),
+  freeTextToSpeech: (payload) => ipcRenderer.invoke('tts:free-speak', payload),
+  openLutDialog: () => ipcRenderer.invoke('dialog:open-lut'),
+  readLut: (filePath) => ipcRenderer.invoke('lut:read', filePath),
+  saveCoverPng: (payload) => ipcRenderer.invoke('cover:save-png', payload),
+
+  // Gemini Task Folder Bridge (Live Co-Editing)
+  bridgeStart: () => ipcRenderer.invoke('bridge:start'),
+  bridgeStop: () => ipcRenderer.invoke('bridge:stop'),
+  bridgeStatus: () => ipcRenderer.invoke('bridge:status'),
+  bridgePublishState: (stateObj) => ipcRenderer.invoke('bridge:publish-state', stateObj),
+  bridgeWriteResult: (cmdId, resultObj) => ipcRenderer.invoke('bridge:write-result', { cmdId, resultObj }),
+  bridgeSaveSnapshot: (payload) => ipcRenderer.invoke('bridge:save-snapshot', payload),
+  bridgeSaveVisionFeedback: (payload) => ipcRenderer.invoke('bridge:save-vision-feedback', payload),
+  bridgeProbeFile: (filePath) => ipcRenderer.invoke('bridge:probe-file', filePath),
+  onBridgeCommand: (cb) => ipcRenderer.on('bridge:command', (_e, data) => cb(data)),
+
+  // Chặng 5: JSON Templates, Macros & Batch Render Queue
+  listJsonTemplates: () => ipcRenderer.invoke('templates:list'),
+  saveJsonTemplate: (tplObj) => ipcRenderer.invoke('templates:save', tplObj),
+  listMacros: () => ipcRenderer.invoke('macros:list'),
+  saveMacro: (macroObj) => ipcRenderer.invoke('macros:save', macroObj),
+  listBatchQueue: () => ipcRenderer.invoke('batch:list'),
+  enqueueBatchJob: (job) => ipcRenderer.invoke('batch:enqueue', job),
+  runBatchQueue: () => ipcRenderer.invoke('batch:run'),
+
+  // Chặng 6: Local & GitHub Releases Auto-Updater
+  checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),
+  openUpdateTarget: (target) => ipcRenderer.invoke('app:open-update', target)
+});

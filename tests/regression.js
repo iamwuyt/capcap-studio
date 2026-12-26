@@ -1,0 +1,189 @@
+// Kiểm thử hồi quy bằng tệp thật: xuất FFmpeg thật, đọc lại màu điểm ảnh và thời lượng
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const crypto = require('crypto');
+const { execFileSync, spawnSync } = require('child_process');
+
+module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService, aiRouter, updater }) {
+  const CaptionAss = require('../renderer/js/caption-ass');
+  const Html = require('../renderer/js/html-safe');
+  const ff = ffmpegEngine.resolveBinary('ffmpeg');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap_reg_'));
+  const M = path.join(tmp, 'media');
+  fs.mkdirSync(M);
+  const run = (args) => execFileSync(ff, ['-y', '-hide_banner', '-loglevel', 'error', ...args], { timeout: 60000, windowsHide: true });
+  const file = (n) => path.join(M, n);
+  const src = (name, color) => run(['-f', 'lavfi', '-i', `color=c=${color}:s=360x640:r=30:d=3`, '-f', 'lavfi', '-i', 'sine=440:r=48000:d=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file(name)]);
+  src('red.mp4', 'red');
+  src('green.mp4', '0x00ff00');
+  run(['-f', 'lavfi', '-i', 'color=c=blue:s=360x640', '-frames:v', '1', file('blue.png')]);
+  run(['-f', 'lavfi', '-i', 'color=c=white:s=360x640:r=30:d=3', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', file('silent.mp4')]);
+  run(['-f', 'lavfi', '-i', 'sine=440:r=44100:d=1', file('tone.wav')]);
+  run(['-f', 'lavfi', '-i', 'color=c=red:s=360x640:r=30:d=6', '-f', 'lavfi', '-i', 'sine=440:r=48000:d=6', '-af', "volume=0:enable='between(t,2,4)'", '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', file('lang.mp4')]);
+  const invert = ['LUT_3D_SIZE 2', '1 1 1', '0 1 1', '1 0 1', '0 0 1', '1 1 0', '0 1 0', '1 0 0', '0 0 0'].join('\n');
+
+  const clip = (name, o = {}) => ({ filePath: file(name), type: 'video', track: 'V1', start: 0, trimStart: 0, duration: 1, speed: 1, volume: 100, scale: 100, opacity: 100, ...o });
+  let n = 0;
+  const exportVideo = async (job) => {
+    const outputPath = path.join(tmp, `out_${++n}.mp4`);
+    const r = await ffmpegEngine.exportTimeline({ width: 180, height: 320, fps: 30, codec: 'libx264', crf: 14, preset: 'ultrafast', audioClips: [], ...job, outputPath });
+    assert(r && r.ok !== false && fs.existsSync(outputPath), `Xuất lỗi: ${JSON.stringify(r).slice(0, 400)}`);
+    return outputPath;
+  };
+  const rgb = (f, t, x, y) => [...run(['-ss', String(t), '-i', f, '-frames:v', '1', '-vf', `format=rgb24,crop=1:1:${x}:${y}:exact=1`, '-f', 'rawvideo', '-'])];
+  const near = (got, want, msg, tol = 14) => assert(got.length === 3 && got.every((v, i) => Math.abs(v - want[i]) <= tol), `${msg}: ra ${got}, cần ${want}`);
+  const volume = (f, ss, d) => Number(/mean_volume: ([-\d.]+)/.exec(spawnSync(ff, ['-ss', String(ss), '-t', String(d), '-i', f, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1]);
+  const RED = [253, 0, 0];
+  const BLACK = [0, 0, 0];
+  const dur = async (f) => Number((await ffmpegEngine.probeMedia(f)).duration);
+
+  try {
+    console.log('--- 16. Kiem thu hoi quy: xuat FFmpeg that va doc lai diem anh ---');
+    let f = await exportVideo({ videoClips: [clip('red.mp4', { mask: { shape: 'circle', scale: 60 } })] });
+    near(rgb(f, 0.5, 90, 160), RED, 'Giữa mặt nạ tròn');
+    near(rgb(f, 0.5, 4, 4), BLACK, 'Ngoài mặt nạ tròn');
+    f = await exportVideo({ videoClips: [clip('red.mp4')], overlayClips: [clip('green.mp4', { track: 'V2', chromaKey: { enabled: true, color: '#00ff00' } })] });
+    near(rgb(f, 0.5, 90, 160), RED, 'Tách nền V2 phải lộ V1');
+    f = await exportVideo({ videoClips: [clip('red.mp4', { scale: 50, posX: 0, opacity: 50 })] });
+    near(rgb(f, 0.5, 4, 160), BLACK, 'Thu nhỏ V1 phải lộ nền đen');
+    near(rgb(f, 0.5, 90, 160), [126, 0, 0], 'Độ mờ V1 50%');
+    f = await exportVideo({ videoClips: [clip('red.mp4', { duration: 2, scale: 40, keyframes: [{ t: 0, posX: 0, posY: -300, scale: 40, opacity: 100 }, { t: 2, posX: 0, posY: 300, scale: 40, opacity: 100 }] })] });
+    near(rgb(f, 0.1, 90, 70), RED, 'Keyframe lúc đầu ở phía trên');
+    near(rgb(f, 1.85, 90, 70), BLACK, 'Keyframe lúc cuối đã rời đi');
+    near(rgb(f, 1.85, 90, 250), RED, 'Keyframe lúc cuối ở phía dưới');
+    f = await exportVideo({ videoClips: [clip('silent.mp4', { duration: 2 })], overlayClips: [clip('red.mp4', { track: 'V2', start: 1, scale: 50 })] });
+    assert(volume(f, 0, 0.8) < -80 && volume(f, 1.15, 0.7) > -40, 'Tiếng của V2 phải vào đúng lúc');
+    f = await exportVideo({ videoClips: [clip('red.mp4'), clip('blue.png', { type: 'image', start: 3, hasAudio: false })] });
+    near(rgb(f, 2, 90, 160), BLACK, 'Khoảng trống trên V1');
+    assert(Math.abs((await dur(f)) - 4) < 0.05, 'Thời lượng phải giữ khoảng trống');
+    f = await exportVideo({ videoClips: [clip('red.mp4', { duration: 2, speedRamp: 'montage' }), clip('red.mp4', { start: 2, duration: 1, speed: 2 })] });
+    assert(Math.abs((await dur(f)) - 3) < 0.05, 'Đổi tốc độ không được lệch thời lượng');
+    console.log('  OK 16A: mat na, tach nen, thu phong, do mo, keyframe, tieng V2, khoang trong, toc do');
+
+    const weird = path.join(tmp, "Thư mục O'Brien, [1];100%");
+    fs.mkdirSync(weird);
+    const cube = path.join(weird, "mau d'or.cube");
+    fs.writeFileSync(cube, invert);
+    fs.copyFileSync(file('red.mp4'), path.join(weird, "clip's.mp4"));
+    for (const [q, want] of [[0, RED], [50, [126, 126, 126]], [100, [0, 255, 255]]]) {
+      f = await exportVideo({ videoClips: [clip('red.mp4', { filePath: path.join(weird, "clip's.mp4"), lutPath: cube, lutIntensity: q })] });
+      near(rgb(f, 0.5, 90, 160), want, `LUT ${q}% với đường dẫn có dấu nháy`);
+    }
+    console.log('  OK 16B: duong dan co dau nhay don, cuong do LUT 0/50/100');
+
+    const cap = (o) => ({ type: 'text', track: 'T1', text: 'HHHHHH', start: 0, duration: 1, fontFamily: 'Anton', fontSize: 90, color: '#ffffff', strokeWidth: 0, ...o });
+    const plain = CaptionAss.buildCaptionAss([cap({})], {});
+    const kara = CaptionAss.buildCaptionAss([cap({ track: 'T2', karaoke: true })], {});
+    assert(!plain.includes('\\kf') && kara.includes('\\kf'), 'Thẻ \\kf chỉ dành cho clip Karaoke');
+    const mixed = CaptionAss.buildCaptionAss([cap({ color: '#112233', strokeColor: '#445566', alignH: 'left', fontFamily: 'Lobster' }), cap({ track: 'T2', karaoke: true })], {}).split('\n').filter((l) => l.startsWith('Dialogue'));
+    const normal = mixed.filter((l) => l.startsWith('Dialogue: 1'));
+    assert(normal.length > 0 && normal.every((l) => !l.includes('\\kf') && l.includes('\\1c&H332211&') && l.includes('\\3c&H665544&') && l.includes('\\an4')), 'Câu thường phải giữ màu, viền, căn lề riêng');
+    assert.strictEqual(new Set(mixed.map((l) => /\\fn([^\\]+)/.exec(l)[1])).size, 2, 'Mỗi clip phải giữ phông riêng');
+    const count = (file2, test) => {
+      const buf = run(['-ss', '0.5', '-i', file2, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      let c = 0;
+      let sumY = 0;
+      for (let i = 0; i < buf.length; i += 3) if (test(buf[i], buf[i + 1], buf[i + 2])) { c++; sumY += Math.floor(i / 3 / 180); }
+      return { c, y: c ? sumY / c : 0 };
+    };
+    const yellow = (r, g, b) => r > 180 && g > 180 && b < 90;
+    f = await exportVideo({ videoClips: [clip('red.mp4')], captions: [cap({ color: '#ffff00', posY: -500 })] });
+    const top = count(f, yellow);
+    f = await exportVideo({ videoClips: [clip('red.mp4')], captions: [cap({ color: '#ffff00', posY: 0 })] });
+    const low = count(f, yellow);
+    assert(top.c > 200 && low.c > 200, `Chữ phải hiện đúng màu (${top.c}, ${low.c})`);
+    assert(low.y - top.y > 120, 'Chữ phải theo đúng vị trí đã đặt');
+    console.log('  OK 16C: phu de ASS theo tung clip, \\kf chi cho Karaoke');
+
+    const cuts = path.join(M, 'canh.mp4');
+    run(['-i', file('red.mp4'), '-i', file('green.mp4'), '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0', cuts]);
+    const inside = await ffmpegEngine.detectScenes(cuts, 0.3, 2, 2);
+    assert(inside.cuts.length === 1 && Math.abs(inside.cuts[0] - 3) < 0.15, `Mốc cảnh phải tính theo tệp gốc, ra ${inside.cuts}`);
+    assert.deepStrictEqual((await ffmpegEngine.detectScenes(cuts, 0.3, 0, 2)).cuts, [], 'Không quét ngoài đoạn clip dùng');
+    assert.strictEqual((await ffmpegEngine.detectScenes(cuts, 0.3, 0, 6, 1)).timedOut, true, 'Hết giờ phải được báo rõ');
+    console.log('  OK 16D: quet canh gioi han theo doan va bao het gio');
+
+    console.log('--- 17. Kiem thu hoi quy: cap nhat, giong doc, AI, HTML, dong goi ---');
+    const upd = path.join(tmp, 'upd');
+    fs.mkdirSync(upd);
+    const exe = Buffer.from('bo cai gia');
+    const sha = crypto.createHash('sha512').update(exe).digest('base64');
+    fs.writeFileSync(path.join(upd, 'CapCap-Setup-1.8.0.exe'), exe);
+    const yml = (name, sum) => fs.writeFileSync(path.join(upd, 'latest.yml'), `version: 1.8.0\npath: ${name}\nsha512: ${sum}\n`);
+    yml('CapCap-Setup-1.8.0.exe', sha);
+    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'CapCap-Setup-1.8.0.exe')), true, 'sha512 đúng phải qua');
+    yml('CapCap-Setup-1.8.0.exe', crypto.createHash('sha512').update('khac').digest('base64'));
+    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'CapCap-Setup-1.8.0.exe')), false, 'sha512 sai phải bị chặn');
+    fs.writeFileSync(path.join(tmp, 'doc.exe'), exe);
+    yml('../doc.exe', sha);
+    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(tmp, 'doc.exe')), false, 'Đường dẫn .. phải bị chặn');
+    const esc = await updater.checkForUpdates({ currentVersion: '1.7.1', localUpdatesDir: upd });
+    assert(!esc.installerPath || path.dirname(path.resolve(esc.installerPath)) === path.resolve(upd), 'latest.yml không được trỏ ra ngoài');
+    console.log('  OK 17A: cap nhat kiem sha512 va chan duong dan ..');
+
+    const used = [];
+    const fake = { edge: async (_t, v) => { used.push(`edge:${v}`); return { ok: true, buffer: Buffer.from('mp3') }; }, google: async () => { used.push('google'); return Buffer.from('mp3'); } };
+    const { FREE_TTS_VOICES } = require('../renderer/js/color-voice-tts');
+    const neural = FREE_TTS_VOICES.filter((v) => /Neural$/i.test(v.id));
+    assert(neural.length > 0, 'Danh sách phải có giọng Neural');
+    for (const v of neural) assert.strictEqual((await aiService.freeTextToSpeech({ text: 'xin chào', voice: v.id }, fake)).provider, 'edge-tts', v.id);
+    assert.deepStrictEqual(used, neural.map((v) => `edge:${v.id}`), 'Giọng Neural phải đi qua Edge TTS');
+    assert.strictEqual((await aiService.freeTextToSpeech({ text: 'xin chào', voice: 'gtts-vi' }, fake)).provider, 'google-free-tts');
+
+    const e429 = aiService.apiError({ status: 429, headers: { 'retry-after': '30' }, json: { error: { message: 'het luot' } } }, 'Gemini');
+    assert.strictEqual(e429.status, 429);
+    assert.strictEqual(e429.retryAfter, 30);
+    const res = await aiService.toResult(() => { throw aiService.apiError({ status: 503, json: null }, 'Groq'); });
+    assert.deepStrictEqual([res.ok, res.status], [false, 503]);
+    assert.deepStrictEqual([400, 401, 429, 500, 503].filter(aiRouter.isRotatableStatus), [429, 503], 'Chỉ 429 và 503 được xoay model');
+    const counts = {};
+    const models = ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].map((id) => ({ id, provider: 'gemini', methods: ['generateContent'] }));
+    const first = aiRouter.getCandidatesForFeature('script', models, { usageMap: counts })[0].id;
+    aiRouter.markModelBlocked(counts, 'gemini', first, e429);
+    assert.notStrictEqual(aiRouter.getCandidatesForFeature('script', models, { usageMap: counts })[0].id, first, 'Model hết lượt phải nhường chỗ');
+    console.log('  OK 17B: Edge TTS Neural, ma loi HTTP, danh dau model het luot');
+
+    const x = '"><img src=x onerror=alert(1)>';
+    assert(!/[<>"]/.test(Html.escapeHtml(x)));
+    const clean = Html.sanitizeProjectData({ project: { name: x, ratio: x }, clips: [{ id: x, start: 'NaN', duration: x, color: x, track: x, text: x }], mediaLibrary: [{ id: x, objectUrl: 'javascript:1' }] });
+    assert(!/[<>"]/.test(clean.clips[0].id + clean.clips[0].color + clean.clips[0].track + clean.project.ratio) && clean.mediaLibrary[0].objectUrl === '');
+    assert.strictEqual(clean.clips[0].text, x, 'Nội dung chữ phải giữ nguyên');
+    console.log('  OK 17C: thoat HTML va lam sach du lieu du an');
+
+    const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
+    assert.strictEqual(pkg.updateRepo, 'iamwuyt/capcap-studio');
+    assert.strictEqual(pkg.devDependencies.electron, '^32.2.5');
+    assert.strictEqual(pkg.devDependencies['electron-builder'], '^25.1.8');
+    assert(pkg.build.asarUnpack.includes('assets/fonts/**/*'), 'libass cần đọc phông ngoài app.asar');
+    for (const need of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) assert(fs.existsSync(path.join(rootDir, need)) && pkg.build.files.includes(need), `Thiếu ${need}`);
+    for (const { file: face } of Object.values(CaptionAss.FONTS).map((v) => ({ file: `capsub-${v.face.slice(-2)}.ttf` }))) assert(fs.existsSync(path.join(rootDir, 'assets', 'fonts', face)), `Thiếu ${face}`);
+    const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
+    assert(readme.includes('CapCap-Setup-1.7.1.exe') && readme.includes('CapCap.exe'));
+    console.log('  OK 17D: package.json, giay phep, phong chu, README');
+
+    console.log('--- 18. Kiem thu giao dien that trong Electron ---');
+    let electronBin = '';
+    try { electronBin = require('electron'); } catch (_) {}
+    const headless = process.platform === 'linux' && !process.env.DISPLAY;
+    const hasXvfb = headless && spawnSync('which', ['xvfb-run']).status === 0;
+    if (!electronBin || !fs.existsSync(electronBin) || (headless && !hasXvfb)) {
+      console.log('  BO QUA: may nay khong co Electron hoac man hinh, 13 ca giao dien CHUA duoc chay');
+      return;
+    }
+    const env = { ...process.env, CAPCAP_TEST_DIR: tmp };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const args = [path.join(__dirname, 'ui')];
+    if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');
+    const r = hasXvfb ? spawnSync('xvfb-run', ['-a', electronBin, ...args], { env, encoding: 'utf8', timeout: 240000 }) : spawnSync(electronBin, args, { env, encoding: 'utf8', timeout: 240000 });
+    const lines = String(r.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('UI_'));
+    lines.forEach((l) => console.log(`  ${l.replace('UI_OK', 'OK').replace('UI_LOI', 'LOI')}`));
+    assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
+    near(rgb(path.join(tmp, 'nhom.mp4'), 1, 90, 160), RED, 'Clip nhóm: nửa đầu');
+    near(rgb(path.join(tmp, 'nhom.mp4'), 3, 90, 160), [0, 0, 253], 'Clip nhóm: nửa sau');
+    console.log('  OK Clip nhom xuat dung mau tung phan');
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (_) {}
+  }
+};

@@ -1,0 +1,57 @@
+/* CapCap Studio - Thoát HTML và làm sạch dữ liệu dự án nạp từ ngoài */
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) module.exports = factory();
+  else root.CapCapHtml = factory();
+})(typeof self !== 'undefined' ? self : this, function () {
+  const RATIOS = ['9:16', '16:9', '1:1', '4:5'];
+  const ID_KEYS = new Set(['id', 'mediaId', 'bgmTrackId']);
+  const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor']);
+  const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow']);
+
+  function escapeHtml(v) {
+    return String(v == null ? '' : v).replace(/[&<>"'`]/g, (ch) => `&#${ch.charCodeAt(0)};`);
+  }
+
+  function cleanValue(key, v) {
+    if (v === null || typeof v === 'boolean') return v;
+    if (typeof v === 'number') return Number.isFinite(v) ? v : 0;
+    if (Array.isArray(v)) return v.map((x) => cleanValue(key, x));
+    if (typeof v === 'object') return cleanObject(v);
+    const s = String(v);
+    if (ID_KEYS.has(key)) return s.replace(/[^\w.-]/g, '_');
+    if (COLOR_KEYS.has(key)) return /^(#[0-9a-f]{3,8}|rgba?\([\d\s.,%/]+\)|transparent)?$/i.test(s) ? s : '#ffffff';
+    if (key === 'objectUrl') return /^data:(image|audio|video)\/[\w.+-]+[;,]/i.test(s) ? s : '';
+    if (TEXT_KEYS.has(key)) return s;
+    return s.replace(/[<>"'`&]/g, '');
+  }
+
+  function cleanObject(obj) {
+    const out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      if (k === '__proto__' || v === undefined) continue;
+      out[k] = cleanValue(k, v);
+    }
+    return out;
+  }
+
+  // Dữ liệu .capcap có thể do người khác gửi: chuẩn hóa trước khi đưa vào giao diện
+  function sanitizeProjectData(data) {
+    const d = data && typeof data === 'object' ? data : {};
+    const finite = (v, min) => Math.max(min, Number(v) || 0);
+    const project = d.project && typeof d.project === 'object' ? cleanObject(d.project) : null;
+    if (project) {
+      project.name = String((d.project.name ?? '') || 'CapCap');
+      project.path = String(d.project.path || '');
+      project.ratio = RATIOS.includes(project.ratio) ? project.ratio : '9:16';
+      project.fps = Math.min(120, finite(project.fps, 0)) || 30;
+    }
+    const list = (x) => (Array.isArray(x) ? x : []).filter((c) => c && typeof c === 'object').map(cleanObject);
+    return {
+      project,
+      mediaLibrary: list(d.mediaLibrary).map((m) => ({ ...m, duration: finite(m.duration, 0) })),
+      clips: list(d.clips).map((c) => ({ ...c, start: finite(c.start, 0), duration: finite(c.duration, 0.1) }))
+    };
+  }
+
+  return { escapeHtml, sanitizeProjectData };
+});

@@ -1,0 +1,743 @@
+// CapCap AI Editor v1.6.0
+// Minimalist floating draggable mini chat with 20 Vietnamese prompt guides,
+// automatic free-tier model rotation (Gemini Flash Lite -> Flash -> Groq -> Gemma),
+// and direct timeline execution with 1-click Undo.
+
+(function (global) {
+  const PROMPT_GUIDES = [
+    { cat: 'cut', text: 'Cắt bỏ toàn bộ khoảng lặng dài hơn 0.4 giây và dồn khít các đoạn trên V1' },
+    { cat: 'cut', text: 'Chọn 3 đoạn nói hay nhất rút gọn video thành bản ngắn 30 giây chuẩn TikTok' },
+    { cat: 'cut', text: 'Tách đoạn mở đầu 3 giây đầu tiên làm hook giữ chân người xem' },
+    { cat: 'cut', text: 'Loại bỏ các đoạn thừa và giữ lại phần nội dung chính súc tích nhất' },
+    { cat: 'cut', text: 'Tăng tốc độ toàn bộ clip V1 lên 1.15x cho tiết tấu gọn gàng hơn' },
+    { cat: 'text', text: 'Áp dụng kiểu chữ Anton Pop từng từ cho toàn bộ phụ đề trên lớp T1' },
+    { cat: 'text', text: 'Thêm tiêu đề mở đầu 3 giây bằng Oswald Trượt lên căn giữa khung hình' },
+    { cat: 'text', text: 'Thêm câu kết kêu gọi hành động bằng Oswald Đánh máy ở cuối video' },
+    { cat: 'text', text: 'Dịch toàn bộ phụ đề trên T1 sang tiếng Anh và giữ nguyên mốc thời gian' },
+    { cat: 'text', text: 'Tạo phụ đề tự động cho video hiện tại trên dòng thời gian' },
+    { cat: 'audio', text: 'Thêm nhạc nền sôi động từ kho vào A1 ở mức -18 dB và rõ dần 1 giây' },
+    { cat: 'audio', text: 'Bật lọc ồn thời gian thực và cải thiện giọng nói chế độ Podcast cho clip V1' },
+    { cat: 'audio', text: 'Giảm âm lượng toàn bộ nhạc nền trên A1 xuống -22 dB để rõ lời thoại' },
+    { cat: 'audio', text: 'Bật chuẩn hóa âm lượng -16 LUFS cho toàn bộ clip có tiếng trên dòng thời gian' },
+    { cat: 'audio', text: 'Chạy lọc ồn chuyên sâu Spectral AI cho clip đang chọn và tách ra tệp sạch trên A1' },
+    { cat: 'fx', text: 'Áp bộ lọc màu điện ảnh ấm áp cho toàn bộ video trên lớp V1' },
+    { cat: 'fx', text: 'Chèn hiệu ứng chuyển tiếp mờ dần vào giữa tất cả các clip trên lớp V1' },
+    { cat: 'fx', text: 'Thêm hiệu ứng phóng chậm mượt mà cho các ảnh hoặc clip trên lớp V1' },
+    { cat: 'fx', text: 'Đặt lại toàn bộ bộ lọc màu và hiệu ứng về nguyên bản cho lớp V1' },
+    { cat: 'fx', text: 'Chụp khung hình hiện tại làm ảnh bìa dự án' }
+  ];
+
+  function getUsedCount(usageCounts, key) {
+    if (!usageCounts || !key) return 0;
+    const entry = usageCounts[key];
+    if (typeof entry === 'object' && entry !== null) return Number(entry.used || 0);
+    return Number(entry || 0);
+  }
+
+  function buildRotationQueue(aiConfig, Router, mode = 'auto') {
+    const freeOnly = aiConfig.freeOnly !== false;
+    const usageCounts = (aiConfig.dailyUsage && aiConfig.dailyUsage.counts) || {};
+    const candidates = [];
+
+    const addList = (provider, list) => {
+      const key = provider === 'gemini' ? aiConfig.geminiKey : aiConfig.groqKey;
+      if (!key) return;
+      (list || []).forEach((m) => {
+        const id = typeof m === 'string' ? m : m.id;
+        if (!id) return;
+        const low = id.toLowerCase();
+        if (low.includes('whisper') || low.includes('tts') || low.includes('orpheus') || low.includes('imagen') || low.includes('veo') || low.includes('embedding') || low.includes('live') || low.includes('transcribe')) {
+          return;
+        }
+        const q = Router.getModelQuotaInfo(provider, id);
+        if (freeOnly && !q.isFree) return;
+        const rec = usageCounts[Router.usageKey(provider, id)] || {};
+        const used = getUsedCount(usageCounts, Router.usageKey(provider, id));
+        const limit = rec.limit !== undefined ? rec.limit : q.rpd;
+        if (limit && used >= limit) return;
+        if (Number(rec.blockedUntil) > Date.now()) return;
+
+        let score = 10;
+        if (provider === 'gemini') {
+          if (/3\.[15]-flash-lite/i.test(id)) score = mode === 'deep' ? 75 : 100;
+          else if (/2\.0-flash/i.test(id)) score = 88;
+          else if (/3\.[068]-flash|2\.5-flash(?!-lite)/i.test(id)) score = mode === 'deep' ? 105 : 80;
+          else if (/flash-lite/i.test(id)) score = 78;
+          else if (/gemma/i.test(id)) score = 55;
+          else score = 60;
+        } else if (provider === 'groq') {
+          if (/llama-3\.3-70b|qwen|gpt-oss-120b|llama-4/i.test(id)) score = mode === 'groq' ? 105 : 72;
+          else score = mode === 'groq' ? 92 : 62;
+        }
+
+        candidates.push({
+          provider,
+          apiKey: key,
+          model: id,
+          used,
+          rpd: q.rpd,
+          score
+        });
+      });
+    };
+
+    addList('gemini', aiConfig.discoveredModels && aiConfig.discoveredModels.gemini);
+    addList('groq', aiConfig.discoveredModels && aiConfig.discoveredModels.groq);
+
+    // Fallback default models if user has key but hasn't clicked Test yet
+    if (candidates.length === 0) {
+      if (aiConfig.geminiKey) {
+        ['gemini-3.5-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-flash'].forEach((id, idx) => {
+          const q = Router.getModelQuotaInfo('gemini', id);
+          const used = getUsedCount(usageCounts, Router.usageKey('gemini', id));
+          candidates.push({ provider: 'gemini', apiKey: aiConfig.geminiKey, model: id, used, rpd: q.rpd, score: 90 - idx * 5 });
+        });
+      }
+      if (aiConfig.groqKey) {
+        const q = Router.getModelQuotaInfo('groq', 'llama-3.3-70b-versatile');
+        const used = getUsedCount(usageCounts, Router.usageKey('groq', 'llama-3.3-70b-versatile'));
+        candidates.push({ provider: 'groq', apiKey: aiConfig.groqKey, model: 'llama-3.3-70b-versatile', used, rpd: q.rpd, score: mode === 'groq' ? 105 : 70 });
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    return candidates;
+  }
+
+  function isRateLimitError(err) {
+    const status = Number(err && err.status);
+    return status === 429 || status === 503;
+  }
+
+  function shortModelName(modelId) {
+    return String(modelId || 'Chưa kết nối')
+      .replace(/^models\//i, '')
+      .replace(/^gemini-/i, '')
+      .replace(/-versatile$/i, '')
+      .slice(0, 22);
+  }
+
+  function makeDraggable(targetEl, handleEl, onClickWithoutDrag) {
+    if (!targetEl || !handleEl) return;
+    let dragging = false;
+    let moved = false;
+    let startX = 0;
+    let startY = 0;
+    let origLeft = 0;
+    let origTop = 0;
+
+    handleEl.addEventListener('pointerdown', (e) => {
+      const hit = e.target.closest('button, select, input');
+      if (hit && hit !== handleEl) return;
+      dragging = true;
+      moved = false;
+      const rect = targetEl.getBoundingClientRect();
+      targetEl.style.left = `${rect.left}px`;
+      targetEl.style.top = `${rect.top}px`;
+      targetEl.style.right = 'auto';
+      targetEl.style.bottom = 'auto';
+      startX = e.clientX;
+      startY = e.clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      try { handleEl.setPointerCapture(e.pointerId); } catch (_) {}
+    });
+
+    handleEl.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.abs(dx) > 4 || Math.abs(dy) > 4) moved = true;
+      const maxLeft = Math.max(8, window.innerWidth - targetEl.offsetWidth - 8);
+      const maxTop = Math.max(8, window.innerHeight - targetEl.offsetHeight - 8);
+      targetEl.style.left = `${Math.max(8, Math.min(maxLeft, origLeft + dx))}px`;
+      targetEl.style.top = `${Math.max(8, Math.min(maxTop, origTop + dy))}px`;
+    });
+
+    handleEl.addEventListener('pointerup', (e) => {
+      if (!dragging) return;
+      dragging = false;
+      try { handleEl.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (!moved && typeof onClickWithoutDrag === 'function') {
+        onClickWithoutDrag();
+      }
+    });
+  }
+
+  // Deterministic local silence detector & trimmer using ProEngine PCM
+  async function trimSilenceOnTimeline(bridge, minSilenceSec = 0.45) {
+    const { state, Pro, pushHistory, renderTimeline, renderInspector, renderPreview, showToast } = bridge;
+    const vClip = state.clips.find((c) => c.track === 'V1' && c.type === 'video' && !c.disabled)
+      || state.clips.find((c) => c.track === 'A1' && !c.disabled);
+    if (!vClip) return { ok: false, msg: 'Chưa có clip video hoặc âm thanh trên dòng thời gian để cắt khoảng lặng.' };
+    const mediaItem = state.mediaLibrary.find((m) => m.id === vClip.mediaId);
+    const srcUrl = bridge.getMediaSrc(mediaItem);
+    if (!srcUrl) return { ok: false, msg: 'Không tìm thấy nguồn âm thanh của clip để quét khoảng lặng.' };
+
+    const decoded = await Pro.decodeUrlToMonoPCM(srcUrl, 8000);
+    const sampleRate = decoded.sampleRate;
+    const clipSpeed = Number(vClip.speed) || 1;
+    // Chỉ quét đúng đoạn nguồn mà clip đang dùng
+    const srcDur = vClip.duration * clipSpeed;
+    const fromIdx = Math.floor((Number(vClip.trimStart) || 0) * sampleRate);
+    const pcm = decoded.pcm.subarray(fromIdx, Math.min(decoded.pcm.length, fromIdx + Math.ceil(srcDur * sampleRate)));
+    const winSec = 0.05;
+    const step = Math.max(64, Math.floor(sampleRate * winSec));
+    const rmsArr = [];
+    let maxRms = 0.001;
+    for (let i = 0; i + step <= pcm.length; i += step) {
+      let s = 0;
+      for (let j = 0; j < step; j++) s += pcm[i + j] * pcm[i + j];
+      const r = Math.sqrt(s / step);
+      rmsArr.push(r);
+      if (r > maxRms) maxRms = r;
+    }
+    const thresh = Math.max(0.008, maxRms * 0.09);
+    const keepSegments = [];
+    let segStart = null;
+    let silentCount = 0;
+    const minSilentFrames = Math.max(2, Math.ceil(minSilenceSec / winSec));
+
+    for (let i = 0; i < rmsArr.length; i++) {
+      if (rmsArr[i] >= thresh) {
+        if (segStart === null) segStart = Math.max(0, (i - 1) * winSec);
+        silentCount = 0;
+      } else if (segStart !== null) {
+        silentCount++;
+        if (silentCount >= minSilentFrames) {
+          const segEnd = Math.min(srcDur, (i - silentCount + 2) * winSec);
+          if (segEnd - segStart >= 0.35) keepSegments.push([segStart, segEnd]);
+          segStart = null;
+          silentCount = 0;
+        }
+      }
+    }
+    if (segStart !== null) {
+      const segEnd = Math.min(srcDur, rmsArr.length * winSec);
+      if (segEnd - segStart >= 0.35) keepSegments.push([segStart, segEnd]);
+    }
+
+    if (keepSegments.length === 0 || (keepSegments.length === 1 && keepSegments[0][1] - keepSegments[0][0] >= srcDur - 0.3)) {
+      return { ok: true, msg: 'Âm thanh của clip đã gọn, không phát hiện khoảng lặng dài cần cắt.' };
+    }
+
+    pushHistory();
+    const baseTrim = vClip.trimStart || 0;
+    const speed = clipSpeed;
+    const oldEnd = vClip.start + vClip.duration;
+    state.clips = state.clips.filter((c) => c.id !== vClip.id);
+    let cursor = vClip.start;
+    keepSegments.forEach(([sSec, eSec], idx) => {
+      const dur = Number(((eSec - sSec) / speed).toFixed(3));
+      state.clips.push({
+        ...vClip,
+        id: `clip_ns_${Date.now()}_${idx}`,
+        name: `${vClip.name} #${idx + 1}`,
+        start: Number(cursor.toFixed(3)),
+        duration: Math.max(0.25, dur),
+        trimStart: Number((baseTrim + sSec).toFixed(3))
+      });
+      cursor += Math.max(0.25, dur);
+    });
+    // Dồn các clip phía sau trên cùng lớp để không để lại khe đen
+    const shift = oldEnd - cursor;
+    if (shift > 0) {
+      state.clips.forEach((c) => {
+        if (c.track === vClip.track && c.start >= oldEnd - 0.02) c.start = Math.max(0, Number((c.start - shift).toFixed(3)));
+      });
+    }
+    renderTimeline();
+    renderInspector();
+    renderPreview();
+    showToast(`AI Editor đã cắt khoảng lặng còn ${keepSegments.length} đoạn`);
+    return { ok: true, msg: `Đã quét sóng âm và cắt bỏ khoảng lặng, giữ lại ${keepSegments.length} đoạn nói liền mạch trên ${vClip.track}.` };
+  }
+
+  async function executeActions(bridge, actions) {
+    const {
+      state, Catalog, Pro,
+      pushHistory, addTextClip, addBgmTrackToTimeline,
+      cutRangeOnTimeline, runAutoCaptions, runBatchTranslateCaptions,
+      runSpectralDenoiseClip, captureExportCover,
+      renderTimeline, renderMediaPanel, renderInspector, renderPreview, showToast
+    } = bridge;
+
+    if (!Array.isArray(actions) || actions.length === 0) return [];
+    const logs = [];
+    let historySaved = false;
+    const ensureHistory = () => {
+      if (!historySaved) {
+        pushHistory();
+        historySaved = true;
+      }
+    };
+
+    for (const act of actions) {
+      if (!act || !act.type) continue;
+      const t = String(act.type).toLowerCase();
+
+      if (t === 'trim_silence') {
+        const res = await trimSilenceOnTimeline(bridge, Number(act.minSilenceSec) || 0.45);
+        logs.push(res.msg);
+      } else if (t === 'add_text') {
+        ensureHistory();
+        const presetId = act.preset || '';
+        const preset = Pro.QUICK_TEXT_PRESETS.find((p) => p.id === presetId);
+        const fontId = act.fontFamily || (preset && preset.fontFamily) || 'Anton';
+        const dur = Math.max(0.8, Number(act.duration) || (preset && preset.duration) || 3);
+        const startSec = act.start !== undefined && act.start !== null ? Math.max(0, Number(act.start)) : state.currentTime;
+        addTextClip(String(act.text || 'Tiêu đề CapCap'), startSec, dur, fontId);
+        const added = state.clips.find((c) => c.id === state.selectedClipId);
+        if (added) {
+          added.captionAnim = act.captionAnim || (preset && preset.captionAnim) || added.captionAnim;
+          if (act.fontSize || (preset && preset.fontSize)) added.fontSize = Number(act.fontSize || preset.fontSize);
+          if (act.color) added.color = act.color;
+          if (act.yPos !== undefined) added.yPos = Number(act.yPos);
+          if (preset) {
+            added.strokeWidth = preset.strokeWidth;
+            added.strokeColor = preset.strokeColor;
+          }
+        }
+        logs.push(`Đã thêm thẻ chữ "${String(act.text || '').slice(0, 24)}" lên T1`);
+      } else if (t === 'style_all_text') {
+        const t1 = state.clips.filter((c) => c.track === 'T1');
+        if (t1.length === 0) {
+          ensureHistory();
+          addTextClip('Nội dung nổi bật từng từ', state.currentTime, 3, act.fontFamily || 'Anton');
+        }
+        ensureHistory();
+        const preset = Pro.QUICK_TEXT_PRESETS.find((p) => p.id === act.preset);
+        state.clips.filter((c) => c.track === 'T1').forEach((c) => {
+          if (act.fontFamily || (preset && preset.fontFamily)) c.fontFamily = act.fontFamily || preset.fontFamily;
+          if (act.captionAnim || (preset && preset.captionAnim)) {
+            c.captionAnim = act.captionAnim || preset.captionAnim;
+            c.karaoke = c.captionAnim === 'karaoke';
+          }
+          if (act.fontSize || (preset && preset.fontSize)) c.fontSize = Number(act.fontSize || preset.fontSize);
+          if (act.color) c.color = act.color;
+        });
+        logs.push(`Đã áp dụng kiểu chữ cho toàn bộ lớp T1`);
+      } else if (t === 'add_bgm') {
+        const genre = String(act.genre || '').toLowerCase();
+        const matchTrack = Catalog.BGM_TRACKS.find((b) =>
+          (act.trackId && b.id === act.trackId) ||
+          (genre && b.genre.toLowerCase().includes(genre))
+        ) || Catalog.BGM_TRACKS[0];
+        await addBgmTrackToTimeline(matchTrack);
+        const latestA1 = state.clips.filter((c) => c.track === 'A1').slice(-1)[0];
+        if (latestA1) {
+          const db = Number(act.volumeDb ?? -18);
+          latestA1.volumeDb = Math.max(-60, Math.min(20, db));
+          latestA1.volume = db <= -59.5 ? 0 : Math.round(Math.pow(10, db / 20) * 100);
+          if (act.fadeIn !== undefined) latestA1.fadeIn = Math.max(0, Number(act.fadeIn));
+          if (act.fadeOut !== undefined) latestA1.fadeOut = Math.max(0, Number(act.fadeOut));
+        }
+        logs.push(`Đã chèn nhạc nền "${matchTrack.name}" lên A1 ở mức ${act.volumeDb ?? -18} dB`);
+      } else if (t === 'update_audio') {
+        const targetTrack = act.track || 'all';
+        const targets = state.clips.filter((c) => (targetTrack === 'all' ? (c.track === 'V1' || c.track === 'A1') : c.track === targetTrack));
+        if (targets.length > 0) {
+          ensureHistory();
+          targets.forEach((c) => {
+            if (act.volumeDb !== undefined) {
+              const db = Math.max(-60, Math.min(20, Number(act.volumeDb)));
+              c.volumeDb = db;
+              c.volume = db <= -59.5 ? 0 : Math.round(Math.pow(10, db / 20) * 100);
+            }
+            if (act.denoise !== undefined) c.denoise = Boolean(act.denoise);
+            if (act.voiceEnhance !== undefined) c.voiceEnhance = Boolean(act.voiceEnhance);
+            if (act.voiceMode) c.voiceMode = act.voiceMode;
+            if (act.normalizeLoudness !== undefined) c.normalizeLoudness = Boolean(act.normalizeLoudness);
+            if (act.fadeIn !== undefined) c.fadeIn = Math.max(0, Number(act.fadeIn));
+            if (act.fadeOut !== undefined) c.fadeOut = Math.max(0, Number(act.fadeOut));
+            const el = state.mediaElements.get(c.mediaId);
+            if (el) Pro.applyClipAudioFX(el, c);
+          });
+          logs.push(`Đã cập nhật thông số âm thanh cho ${targets.length} clip`);
+        }
+      } else if (t === 'apply_filter') {
+        const vClips = state.clips.filter((c) => c.track === 'V1');
+        if (vClips.length > 0) {
+          ensureHistory();
+          const fObj = Catalog.COLOR_FILTERS.find((x) => x.id === act.filterId) || (act.filterName && Catalog.COLOR_FILTERS.find((x) => x.name.toLowerCase().includes(String(act.filterName).toLowerCase()))) || Catalog.COLOR_FILTERS[1];
+          vClips.forEach((c) => { c.filterPreset = act.filterId === 'none' ? 'none' : fObj.id; });
+          logs.push(`Đã áp bộ lọc màu "${act.filterId === 'none' ? 'Không bộ lọc' : fObj.name}" lên V1`);
+        }
+      } else if (t === 'apply_effect') {
+        const vClips = state.clips.filter((c) => c.track === 'V1');
+        if (vClips.length > 0) {
+          ensureHistory();
+          const eObj = Catalog.VIDEO_EFFECTS.find((x) => x.id === act.effectId) || (act.effectName && Catalog.VIDEO_EFFECTS.find((x) => x.name.toLowerCase().includes(String(act.effectName).toLowerCase()))) || Catalog.VIDEO_EFFECTS[7];
+          vClips.forEach((c) => { c.effect = act.effectId === 'none' ? 'none' : eObj.id; });
+          logs.push(`Đã áp hiệu ứng "${act.effectId === 'none' ? 'Không hiệu ứng' : eObj.name}" lên V1`);
+        }
+      } else if (t === 'apply_transition') {
+        const vClips = state.clips.filter((c) => c.track === 'V1').sort((a, b) => a.start - b.start);
+        if (vClips.length > 0) {
+          ensureHistory();
+          const trId = act.transitionId || 'fade';
+          vClips.forEach((c, idx) => { if (idx > 0 || vClips.length === 1) c.transition = trId; });
+          logs.push(`Đã gắn hiệu ứng chuyển tiếp "${trId}" cho lớp V1`);
+        }
+      } else if (t === 'set_speed') {
+        const vClips = state.clips.filter((c) => c.track === 'V1');
+        const spd = Math.max(0.2, Math.min(5, Number(act.speed) || 1));
+        if (vClips.length > 0) {
+          ensureHistory();
+          let shift = 0;
+          vClips.sort((a, b) => a.start - b.start).forEach((c) => {
+            const oldDur = c.duration;
+            c.duration = Math.max(0.25, Number(((oldDur * (Number(c.speed) || 1)) / spd).toFixed(3)));
+            c.speed = Number(spd.toFixed(2));
+            c.start = Math.max(0, Number((c.start + shift).toFixed(3)));
+            shift += c.duration - oldDur;
+          });
+          logs.push(`Đã chỉnh tốc độ lớp V1 thành ${spd.toFixed(2)}x`);
+        }
+      } else if (t === 'cut_range') {
+        cutRangeOnTimeline(Number(act.start) || 0, Number(act.end) || 3);
+        logs.push(`Đã cắt đoạn ${Number(act.start || 0).toFixed(1)}s - ${Number(act.end || 3).toFixed(1)}s`);
+      } else if (t === 'auto_captions') {
+        await runAutoCaptions();
+        logs.push('Đã chạy tạo phụ đề tự động bằng AI');
+      } else if (t === 'translate_captions') {
+        await runBatchTranslateCaptions();
+        logs.push('Đã chạy dịch phụ đề hàng loạt trên T1');
+      } else if (t === 'spectral_denoise') {
+        const target = state.clips.find((c) => c.id === state.selectedClipId) || state.clips.find((c) => c.track === 'V1' || c.track === 'A1');
+        if (target) {
+          await runSpectralDenoiseClip(target);
+          logs.push('Đã lọc ồn chuyên sâu Spectral AI và đưa bản sạch lên A1');
+        }
+      } else if (t === 'capture_cover') {
+        captureExportCover();
+        logs.push('Đã chụp khung hình hiện tại làm ảnh bìa dự án');
+      } else if (t === 'set_ratio') {
+        const nextRatio = ['9:16', '16:9', '1:1', '4:5'].includes(act.ratio) ? act.ratio : '9:16';
+        state.project.ratio = nextRatio;
+        const sel = typeof document !== 'undefined' ? document.getElementById('ratioSelect') : null;
+        if (sel) {
+          sel.value = nextRatio;
+          sel.dispatchEvent(new Event('change'));
+        }
+        logs.push(`Đã đổi tỷ lệ khung hình sang ${nextRatio}`);
+      }
+    }
+
+    renderTimeline();
+    renderMediaPanel();
+    renderInspector();
+    renderPreview();
+    if (logs.length > 0) showToast(`AI Editor đã thực thi ${logs.length} thao tác`);
+    return logs;
+  }
+
+  function inferLocalQuickActions(promptText) {
+    const low = String(promptText || '').toLowerCase();
+    const ratioMatch = low.match(/\b(9:16|16:9|1:1|4:5)\b/);
+    if (ratioMatch && (low.includes('tỷ lệ') || low.includes('ty le') || low.includes('khung') || low.includes('ratio') || low.trim() === ratioMatch[1])) {
+      return {
+        reply: `Đã đổi tỷ lệ khung hình sang ${ratioMatch[1]}.`,
+        actions: [{ type: 'set_ratio', ratio: ratioMatch[1] }]
+      };
+    }
+    if (low.includes('khoảng lặng') || low.includes('cắt lặng')) {
+      return { reply: 'Đang quét sóng âm và cắt bỏ khoảng lặng trên dòng thời gian.', actions: [{ type: 'trim_silence', minSilenceSec: 0.45 }] };
+    }
+    if (low.includes('anton') && (low.includes('phụ đề') || low.includes('chữ') || low.includes('pop'))) {
+      return { reply: 'Đã áp dụng kiểu chữ Anton Pop từng từ lên lớp T1.', actions: [{ type: 'style_all_text', preset: 'anton_pop', fontFamily: 'Anton', captionAnim: 'word_pop' }] };
+    }
+    if (low.includes('oswald') && low.includes('trượt')) {
+      return { reply: 'Đã thêm tiêu đề Oswald Trượt lên vào lớp T1.', actions: [{ type: 'add_text', preset: 'oswald_slide', text: 'Tiêu đề nổi bật', duration: 3 }] };
+    }
+    if (low.includes('oswald') && low.includes('đánh máy')) {
+      return { reply: 'Đã thêm chữ kiểu Oswald Đánh máy vào lớp T1.', actions: [{ type: 'add_text', preset: 'oswald_type', text: 'Theo dõi ngay hôm nay', duration: 3 }] };
+    }
+    if ((low.includes('nhạc') || low.includes('bgm')) && (low.includes('-18') || low.includes('thêm nhạc') || low.includes('sôi động'))) {
+      return { reply: 'Đã chèn nhạc nền lên lớp A1 ở mức -18 dB và rõ dần 1 giây.', actions: [{ type: 'add_bgm', genre: 'Quảng cáo', volumeDb: -18, fadeIn: 1, fadeOut: 1.2 }] };
+    }
+    if (low.includes('spectral')) {
+      return { reply: 'Đang chạy lọc ồn chuyên sâu Spectral AI bằng FFT.', actions: [{ type: 'spectral_denoise' }] };
+    }
+    if (low.includes('ảnh bìa')) {
+      return { reply: 'Đã chụp khung hình hiện tại làm ảnh bìa dự án.', actions: [{ type: 'capture_cover' }] };
+    }
+    if (low.includes('đặt lại') && (low.includes('bộ lọc') || low.includes('hiệu ứng'))) {
+      return { reply: 'Đã đặt lại bộ lọc màu và hiệu ứng của lớp V1 về nguyên bản.', actions: [{ type: 'apply_filter', filterId: 'none' }, { type: 'apply_effect', effectId: 'none' }] };
+    }
+    return null;
+  }
+
+  function init(bridge) {
+    const { $, state, api, Router, showToast } = bridge;
+    const winEl = $('aiEditorFloat');
+    if (!winEl) return;
+
+    let selectedMode = 'auto';
+    let activePromptCat = 'all';
+    let lastUsedModel = null;
+    let isBusy = false;
+
+    function refreshModelPill() {
+      const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
+      const top = lastUsedModel || queue[0] || null;
+      const el = $('aiEdModelShort');
+      if (!el) return;
+      if (!top) {
+        el.textContent = 'Chưa gắn API key';
+        return;
+      }
+      const counts = (state.aiConfig.dailyUsage && state.aiConfig.dailyUsage.counts) || {};
+      const used = getUsedCount(counts, Router.usageKey(top.provider, top.model)) || top.used || 0;
+      const limitStr = top.rpd ? String(top.rpd) : '∞';
+      el.textContent = `${shortModelName(top.model)} · ${used}/${limitStr}`;
+    }
+
+    function appendMessage(role, text, meta = '', allowUndo = false) {
+      const box = $('aiEdMessages');
+      if (!box) return;
+      const div = document.createElement('div');
+      div.className = `ai-ed-msg ${role}`;
+      const esc = global.CapCapHtml.escapeHtml;
+      div.innerHTML = `${meta ? `<div class="ai-ed-meta">${esc(meta)}</div>` : ''}<div>${esc(text)}</div>${allowUndo ? `<div class="ai-ed-actions"><button class="ai-ed-undo-btn" data-ed-undo="1">↺ Hoàn tác</button></div>` : ''}`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+      const uBtn = div.querySelector('[data-ed-undo]');
+      if (uBtn) {
+        uBtn.addEventListener('click', () => {
+          const btnUndo = $('btnUndo');
+          if (btnUndo) btnUndo.click();
+          showToast('Đã hoàn tác thao tác của AI Editor');
+        });
+      }
+    }
+
+    function renderPromptGuides() {
+      const list = $('aiEdPromptList');
+      if (!list) return;
+      const items = activePromptCat === 'all' ? PROMPT_GUIDES : PROMPT_GUIDES.filter((p) => p.cat === activePromptCat);
+      list.innerHTML = items.map((p) => {
+        const num = PROMPT_GUIDES.indexOf(p) + 1;
+        return `<button class="ai-ed-prompt-item" data-ed-pidx="${num - 1}"><span class="ai-ed-pnum">${String(num).padStart(2, '0')}</span><span>${p.text}</span></button>`;
+      }).join('');
+      list.querySelectorAll('[data-ed-pidx]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const item = PROMPT_GUIDES[Number(btn.dataset.edPidx)];
+          if (!item) return;
+          $('aiEdPromptDrawer')?.classList.remove('open');
+          const inp = $('aiEdInput');
+          if (inp) {
+            inp.value = item.text;
+            inp.focus();
+          }
+        });
+      });
+    }
+
+    async function callWithAutoRotate(promptText) {
+      const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
+      if (queue.length === 0) return { noKey: true };
+
+      const timelineSummary = {
+        ratio: state.project.ratio,
+        totalDuration: Number(bridge.getTotalDuration().toFixed(2)),
+        currentTime: Number(state.currentTime.toFixed(2)),
+        clips: state.clips.map((c) => ({
+          id: c.id, track: c.track, type: c.type, name: c.name,
+          start: Number(c.start.toFixed(2)), duration: Number(c.duration.toFixed(2)),
+          text: c.text || undefined, volumeDb: c.volumeDb, speed: c.speed
+        }))
+      };
+
+      const systemInstruction = `Bạn là AI Editor điều khiển trực tiếp dòng thời gian CapCap. Trả về DUY NHẤT JSON hợp lệ không markdown theo mẫu:
+{"reply":"Câu giải thích ngắn gọn bằng tiếng Việt","actions":[{"type":"..."}]}
+Các loại action hỗ trợ:
+- {"type":"trim_silence","minSilenceSec":0.45}
+- {"type":"add_text","text":"...","start":0,"duration":3,"preset":"anton_pop"|"oswald_slide"|"oswald_type","fontFamily":"Anton","captionAnim":"word_pop"}
+- {"type":"style_all_text","preset":"anton_pop"|"oswald_slide"|"oswald_type","fontFamily":"Anton","captionAnim":"word_pop"}
+- {"type":"add_bgm","genre":"Quảng cáo"|"Điện tử"|"Thư giãn","volumeDb":-18,"fadeIn":1,"fadeOut":1.2}
+- {"type":"update_audio","track":"V1"|"A1"|"all","volumeDb":-18,"denoise":true,"voiceEnhance":true,"voiceMode":"podcast"|"bright"|"warm"|"auto","normalizeLoudness":true}
+- {"type":"apply_filter","filterId":"none"|"cinematic"|"warm_sun"|...,"filterName":"..."}
+- {"type":"apply_effect","effectId":"none"|"zoom_in"|...,"effectName":"..."}
+- {"type":"apply_transition","transitionId":"fade"|"wipeleft"|"dissolve"}
+- {"type":"set_speed","speed":1.15}
+- {"type":"cut_range","start":0,"end":10}
+- {"type":"auto_captions"}
+- {"type":"translate_captions"}
+- {"type":"spectral_denoise"}
+- {"type":"capture_cover"}`;
+
+      const fullPrompt = `Trạng thái dòng thời gian hiện tại:\n${JSON.stringify(timelineSummary)}\n\nYêu cầu của người dùng:\n${promptText}`;
+
+      let lastErr = null;
+      for (let i = 0; i < queue.length; i++) {
+        const cand = queue[i];
+        try {
+          const res = await api.generateText({
+            provider: cand.provider,
+            apiKey: cand.apiKey,
+            model: cand.model,
+            prompt: fullPrompt,
+            systemInstruction
+          });
+          if (!res || res.ok === false) throw Object.assign(new Error((res && res.error) || 'Không gọi được AI'), { status: res && res.status, retryAfter: res && res.retryAfter });
+          await bridge.recordAiUsage(cand.provider, cand.model, res.rateLimit);
+          lastUsedModel = cand;
+          refreshModelPill();
+          const raw = String(res.text || '').replace(/```json|```/g, '').trim();
+          const match = raw.match(/\{[\s\S]*\}/);
+          const parsed = JSON.parse(match ? match[0] : raw);
+          return { parsed, usedModel: cand, rotated: i > 0 };
+        } catch (err) {
+          lastErr = err;
+          if (isRateLimitError(err) && bridge.markAiBlocked) await bridge.markAiBlocked(cand.provider, cand.model, err);
+          if (isRateLimitError(err) && i < queue.length - 1) {
+            appendMessage('ai', `${shortModelName(cand.model)} chạm giới hạn, tự động xoay sang ${shortModelName(queue[i + 1].model)}...`, 'Tự xoay model miễn phí');
+            continue;
+          }
+          break;
+        }
+      }
+      throw lastErr || new Error('Không thể gọi AI Editor');
+    }
+
+    async function handleSendPrompt(text) {
+      const clean = String(text || '').trim();
+      if (!clean || isBusy) return;
+      isBusy = true;
+      appendMessage('user', clean);
+
+      try {
+        const localPlan = inferLocalQuickActions(clean);
+        const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
+
+        // If no API key or exact deterministic quick command, execute locally right away
+        if (localPlan && (queue.length === 0 || clean.length <= 28)) {
+          const logs = await executeActions(bridge, localPlan.actions);
+          appendMessage('ai', logs.join(' · ') || localPlan.reply, 'Thực thi trực tiếp cục bộ', true);
+          return;
+        }
+
+        if (!api || queue.length === 0) {
+          appendMessage('ai', 'Chưa có khóa API Gemini hoặc Groq miễn phí. Bạn mở cài đặt AI để nhập khóa, hoặc dùng các lệnh nhanh cục bộ như Cắt lặng, Phụ đề Anton, Nhạc -18 dB.');
+          return;
+        }
+
+        const out = await callWithAutoRotate(clean);
+        if (out && out.parsed) {
+          const logs = await executeActions(bridge, out.parsed.actions || []);
+          const msgText = out.parsed.reply || (logs.length ? logs.join(' · ') : 'Đã hoàn tất yêu cầu.');
+          const meta = `${shortModelName(out.usedModel.model)}${out.rotated ? ' · Đã tự xoay' : ''}`;
+          appendMessage('ai', msgText, meta, logs.length > 0);
+        }
+      } catch (err) {
+        const fallback = inferLocalQuickActions(clean);
+        if (fallback) {
+          const logs = await executeActions(bridge, fallback.actions);
+          appendMessage('ai', logs.join(' · ') || fallback.reply, 'Thực thi dự phòng cục bộ', true);
+        } else {
+          appendMessage('ai', `Không thể xử lý lệnh lúc này: ${err.message}`);
+        }
+      } finally {
+        isBusy = false;
+        refreshModelPill();
+      }
+    }
+
+    function openWindow() {
+      winEl.classList.add('open');
+      $('btnToggleAiEditor')?.classList.add('active');
+      refreshModelPill();
+    }
+    function minimizeToFab() {
+      winEl.classList.remove('open');
+      $('btnToggleAiEditor')?.classList.remove('active');
+    }
+    function hideAll() {
+      winEl.classList.remove('open');
+      $('btnToggleAiEditor')?.classList.remove('active');
+    }
+
+    $('btnToggleAiEditor')?.addEventListener('click', () => {
+      if (winEl.classList.contains('open')) minimizeToFab();
+      else openWindow();
+    });
+    $('btnAiEdMin')?.addEventListener('click', minimizeToFab);
+    $('btnAiEdResize')?.addEventListener('click', (e) => {
+      winEl.classList.toggle('expanded');
+      e.currentTarget.classList.toggle('active', winEl.classList.contains('expanded'));
+    });
+    $('btnAiModelPill')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      $('aiEdModelPop')?.classList.toggle('open');
+    });
+    document.addEventListener('click', (e) => {
+      const pop = $('aiEdModelPop');
+      if (pop && pop.classList.contains('open') && !e.target.closest('#aiEdModelPop') && !e.target.closest('#btnAiModelPill')) {
+        pop.classList.remove('open');
+      }
+    });
+    $('aiEdModelMode')?.addEventListener('change', (e) => {
+      selectedMode = e.target.value;
+      lastUsedModel = null;
+      refreshModelPill();
+      $('aiEdModelPop')?.classList.remove('open');
+      showToast('Đã cập nhật chế độ xoay model AI Editor');
+    });
+    $('btnAiEdPrompts')?.addEventListener('click', () => {
+      $('aiEdPromptDrawer')?.classList.toggle('open');
+      if ($('aiEdPromptDrawer')?.classList.contains('open')) renderPromptGuides();
+    });
+    $('btnAiEdClosePrompts')?.addEventListener('click', () => {
+      $('aiEdPromptDrawer')?.classList.remove('open');
+    });
+    $('aiEdPromptCats')?.querySelectorAll('[data-ed-pcat]').forEach((b) => {
+      b.addEventListener('click', () => {
+        activePromptCat = b.dataset.edPcat;
+        $('aiEdPromptCats').querySelectorAll('[data-ed-pcat]').forEach((x) => x.classList.remove('active'));
+        b.classList.add('active');
+        renderPromptGuides();
+      });
+    });
+
+    winEl.querySelectorAll('[data-ed-quick]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const k = btn.dataset.edQuick;
+        if (k === 'silence') handleSendPrompt('Cắt khoảng lặng');
+        else if (k === 'caption') handleSendPrompt('Phụ đề Anton Pop');
+        else if (k === 'bgm') handleSendPrompt('Thêm nhạc nền -18 dB');
+      });
+    });
+
+    $('aiEdForm')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const inp = $('aiEdInput');
+      if (!inp) return;
+      const val = inp.value;
+      inp.value = '';
+      handleSendPrompt(val);
+    });
+
+    makeDraggable(winEl, $('aiEdDragHandle'));
+
+    renderPromptGuides();
+    refreshModelPill();
+
+    return {
+      openWindow,
+      minimizeToFab,
+      hideAll,
+      refreshModelPill
+    };
+  }
+
+  global.CapCapAIEditor = {
+    PROMPT_GUIDES,
+    buildRotationQueue,
+    isRateLimitError,
+    shortModelName,
+    inferLocalQuickActions,
+    executeActions,
+    init
+  };
+})(typeof window !== 'undefined' ? window : globalThis);

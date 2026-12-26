@@ -1,0 +1,1087 @@
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage } = require('electron');
+const path = require('path');
+const fs = require('fs');
+const os = require('os');
+const ffmpegEngine = require('./ffmpeg-engine');
+const aiService = require('./ai-service');
+
+let mainWindow = null;
+
+function getConfigPath() {
+  return path.join(app.getPath('userData'), 'capcap-config.json');
+}
+
+// D:\CapCap khi máy có ổ D ghi được, ngược lại Documents\CapCap
+function getDefaultProjectDir() {
+  const cfg = loadConfig();
+  const candidates = [
+    cfg && cfg.settings && cfg.settings.draftDir,
+    process.platform === 'win32' && fs.existsSync('D:\\') ? 'D:\\CapCap' : '',
+    path.join(app.getPath('documents'), 'CapCap')
+  ].filter(Boolean);
+  for (const dir of candidates) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch (_) {}
+  }
+  return candidates[candidates.length - 1];
+}
+
+function isInside(rootDir, target) {
+  const rel = path.relative(path.resolve(rootDir), path.resolve(String(target || '')));
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
+}
+
+// Chỉ cho phép thao tác phá hủy trên đúng thư mục dự án có project.capcap
+function isProjectDir(dirPath) {
+  return typeof dirPath === 'string' && isInside(getDefaultProjectDir(), dirPath)
+    && fs.existsSync(path.join(dirPath, 'project.capcap'));
+}
+
+function getDirSizeBytes(dirPath) {
+  if (!fs.existsSync(dirPath)) return 0;
+  let total = 0;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, entry.name);
+    try {
+      if (entry.isDirectory()) total += getDirSizeBytes(full);
+      else total += fs.statSync(full).size;
+    } catch (_) {}
+  }
+  return total;
+}
+
+const SECRET_KEYS = ['geminiKey', 'groqKey'];
+
+function canEncrypt() {
+  try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
+}
+
+function readRawConfig() {
+  try {
+    const p = getConfigPath();
+    if (fs.existsSync(p)) return JSON.parse(fs.readFileSync(p, 'utf8'));
+  } catch (err) {
+    console.error('Lỗi đọc cấu hình:', err);
+  }
+  return {
+    geminiKey: '',
+    groqKey: '',
+    customFfmpegPath: '',
+    customFfprobePath: '',
+    aiAssignments: {},
+    discoveredModels: { gemini: [], groq: [] }
+  };
+}
+
+// Cấu hình cũ lưu khóa dạng chữ vẫn đọc được; bản mã hóa nằm ở secureKeys
+function loadConfig() {
+  const { secureKeys = {}, ...cfg } = readRawConfig();
+  for (const k of SECRET_KEYS) {
+    if (!secureKeys[k]) continue;
+    try { cfg[k] = safeStorage.decryptString(Buffer.from(secureKeys[k], 'base64')); } catch (_) { cfg[k] = cfg[k] || ''; }
+  }
+  return cfg;
+}
+
+function saveConfig(partial) {
+  const raw = readRawConfig();
+  const merged = { ...raw, ...partial };
+  const secure = { ...(raw.secureKeys || {}) };
+  if (canEncrypt()) {
+    for (const k of SECRET_KEYS) {
+      if (merged[k]) secure[k] = safeStorage.encryptString(String(merged[k])).toString('base64');
+      else if (partial && partial[k] === '') delete secure[k];
+      merged[k] = '';
+    }
+  } else if (partial) {
+    for (const k of SECRET_KEYS) if (partial[k] !== undefined) delete secure[k];
+  }
+  merged.secureKeys = secure;
+  const p = getConfigPath();
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  writeJsonAtomic(p, merged);
+  return loadConfig();
+}
+
+function createWindow() {
+  const iconPath = path.join(__dirname, '..', 'assets', 'icon.ico');
+  const pngIconPath = path.join(__dirname, '..', 'assets', 'capcap.png');
+
+  mainWindow = new BrowserWindow({
+    width: 1440,
+    height: 860,
+    minWidth: 1120,
+    minHeight: 680,
+    frame: false,
+    backgroundColor: '#121214',
+    title: 'CapCap',
+    icon: fs.existsSync(iconPath) ? iconPath : pngIconPath,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: false
+    }
+  });
+
+  mainWindow.webContents.on('will-navigate', (e) => e.preventDefault());
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+
+  mainWindow.on('maximize', () => {
+    mainWindow?.webContents.send('window:maximized', true);
+  });
+  mainWindow.on('unmaximize', () => {
+    mainWindow?.webContents.send('window:maximized', false);
+  });
+  mainWindow.on('closed', () => {
+    stopGeminiBridgeWatcher();
+    mainWindow = null;
+  });
+}
+
+// Chỉ một cửa sổ CapCap được đọc thư mục commands
+const hasInstanceLock = app.requestSingleInstanceLock();
+if (!hasInstanceLock) app.quit();
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
+
+app.whenReady().then(() => {
+  if (!hasInstanceLock) return;
+  // Chuyển khóa API đang lưu dạng chữ sang dạng mã hóa ngay lần mở đầu
+  if (canEncrypt() && SECRET_KEYS.some((k) => readRawConfig()[k])) saveConfig({});
+  const cfg = loadConfig();
+  if (cfg.customFfmpegPath) ffmpegEngine.setCustomPaths(cfg.customFfmpegPath, cfg.customFfprobePath);
+  if (session && session.defaultSession) {
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(permission === 'media' || permission === 'microphone' || permission === 'audioCapture' || permission === 'display-capture');
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
+      return permission === 'media' || permission === 'microphone' || permission === 'audioCapture' || permission === 'display-capture';
+    });
+  }
+  createWindow();
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  if (hasInstanceLock) stopGeminiBridgeWatcher();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+// Window controls
+ipcMain.on('window:minimize', () => mainWindow?.minimize());
+ipcMain.on('window:maximize-toggle', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMaximized()) mainWindow.unmaximize();
+  else mainWindow.maximize();
+});
+ipcMain.on('window:close', () => mainWindow?.close());
+
+// Config & System info
+ipcMain.handle('config:get', () => {
+  return {
+    ...loadConfig(),
+    defaultProjectDir: getDefaultProjectDir(),
+    platform: process.platform,
+    appVersion: app.getVersion()
+  };
+});
+
+ipcMain.handle('config:save', (_e, partial) => {
+  const updated = saveConfig(partial || {});
+  if (partial && (partial.customFfmpegPath !== undefined || partial.customFfprobePath !== undefined)) {
+    ffmpegEngine.setCustomPaths(updated.customFfmpegPath, updated.customFfprobePath);
+  }
+  return updated;
+});
+
+// Media & Project dialogs
+ipcMain.handle('screen:list-sources', async () => {
+  const sources = await desktopCapturer.getSources({
+    types: ['screen', 'window'],
+    thumbnailSize: { width: 320, height: 180 },
+    fetchWindowIcons: false
+  });
+  return sources.map((s) => ({
+    id: s.id,
+    name: s.name,
+    isScreen: s.id.startsWith('screen:'),
+    thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
+  }));
+});
+
+ipcMain.handle('dialog:open-media', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Nhập tệp phương tiện vào CapCap',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      {
+        name: 'Video, Ảnh và Âm thanh',
+        extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v', 'mp3', 'wav', 'aac', 'm4a', 'flac', 'ogg', 'png', 'jpg', 'jpeg', 'webp', 'gif']
+      },
+      { name: 'Tất cả tệp', extensions: ['*'] }
+    ]
+  });
+  if (res.canceled) return [];
+  const results = [];
+  for (const filePath of res.filePaths) {
+    const stat = fs.statSync(filePath);
+    const probe = await ffmpegEngine.probeMedia(filePath).catch(() => null);
+    results.push({
+      filePath,
+      name: path.basename(filePath),
+      size: stat.size,
+      probe
+    });
+  }
+  return results;
+});
+
+ipcMain.handle('dialog:pick-ffmpeg', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Chọn tệp thực thi FFmpeg',
+    properties: ['openFile'],
+    filters: [
+      { name: 'FFmpeg Executable', extensions: ['exe', '*'] }
+    ]
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return res.filePaths[0];
+});
+
+ipcMain.handle('dialog:save-export', async (_e, defaultName) => {
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Chọn nơi lưu video xuất ra',
+    defaultPath: path.join(getDefaultProjectDir(), defaultName || 'CapCap-Export.mp4'),
+    filters: [
+      { name: 'MP4 Video', extensions: ['mp4'] },
+      { name: 'MOV Video', extensions: ['mov'] },
+      { name: 'WebM Video', extensions: ['webm'] }
+    ]
+  });
+  if (res.canceled) return null;
+  return res.filePath;
+});
+
+ipcMain.handle('project:save', async (_e, projectData, targetPath) => {
+  let filePath = targetPath;
+  const projName = (projectData && projectData.project && projectData.project.name) || projectData.name || 'CapCap-Project';
+  if (!filePath) {
+    const safeName = projName.replace(/[\\/:*?"<>|]/g, '_').replace(/^[._]+|[. ]+$/g, '') || 'CapCap-Project';
+    const dir = path.join(getDefaultProjectDir(), safeName);
+    fs.mkdirSync(dir, { recursive: true });
+    filePath = path.join(dir, 'project.capcap');
+  } else {
+    if (!/\.(capcap|json)$/i.test(filePath)) throw new Error('Đường dẫn dự án không hợp lệ');
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  }
+  const payload = { ...projectData, updatedAt: Date.now() };
+  writeJsonAtomic(filePath, payload);
+  return { ok: true, filePath };
+});
+
+function scanProjectFolder(scanDir) {
+  if (!fs.existsSync(scanDir)) return [];
+  const items = [];
+  for (const entry of fs.readdirSync(scanDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
+    const dirPath = path.join(scanDir, entry.name);
+    const pFile = path.join(dirPath, 'project.capcap');
+    if (!fs.existsSync(pFile)) continue;
+    try {
+      const stat = fs.statSync(pFile);
+      const raw = JSON.parse(fs.readFileSync(pFile, 'utf8'));
+      const proj = raw.project || {};
+      const clips = Array.isArray(raw.clips) ? raw.clips : [];
+      let durationSec = 0;
+      let previewText = '';
+      for (const c of clips) {
+        const end = (Number(c.start) || 0) + (Number(c.duration) || 0);
+        if (end > durationSec) durationSec = end;
+        if (!previewText && c.track === 'T1' && c.text && String(c.text).trim()) {
+          previewText = String(c.text).trim().slice(0, 40);
+        }
+      }
+      let sizeBytes = stat.size;
+      try {
+        for (const f of fs.readdirSync(dirPath)) {
+          if (f === 'project.capcap') continue;
+          const st = fs.statSync(path.join(dirPath, f));
+          if (st.isFile()) sizeBytes += st.size;
+        }
+      } catch (_) {}
+      items.push({
+        filePath: pFile,
+        dirPath,
+        folderName: entry.name,
+        name: proj.name || entry.name,
+        ratio: proj.ratio || '9:16',
+        fps: proj.fps || 30,
+        clipCount: clips.length,
+        durationSec,
+        sizeBytes,
+        previewText,
+        coverDataUrl: raw.coverDataUrl || '',
+        updatedAt: raw.updatedAt || stat.mtimeMs
+      });
+    } catch (_) {}
+  }
+  return items.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+}
+
+ipcMain.handle('project:list-recent', () => {
+  return scanProjectFolder(getDefaultProjectDir());
+});
+
+ipcMain.handle('project:list-trash', () => {
+  return scanProjectFolder(path.join(getDefaultProjectDir(), '_trash'));
+});
+
+ipcMain.handle('project:trash', (_e, dirPath) => {
+  if (!isProjectDir(dirPath)) return { ok: false };
+  const trashDir = path.join(getDefaultProjectDir(), '_trash');
+  fs.mkdirSync(trashDir, { recursive: true });
+  const base = path.basename(dirPath);
+  const dest = path.join(trashDir, `${base}_${Date.now()}`);
+  fs.renameSync(dirPath, dest);
+  return { ok: true, trashPath: dest };
+});
+
+ipcMain.handle('project:restore', (_e, trashItemDir) => {
+  if (!isProjectDir(trashItemDir)) return { ok: false };
+  const baseDir = getDefaultProjectDir();
+  const rawBase = path.basename(trashItemDir).replace(/_\d{10,}$/, '');
+  let dest = path.join(baseDir, rawBase);
+  if (fs.existsSync(dest)) dest = path.join(baseDir, `${rawBase}_${Date.now().toString().slice(-4)}`);
+  fs.renameSync(trashItemDir, dest);
+  return { ok: true, restoredPath: dest };
+});
+
+ipcMain.handle('project:empty-trash', () => {
+  const trashDir = path.join(getDefaultProjectDir(), '_trash');
+  if (fs.existsSync(trashDir)) {
+    fs.rmSync(trashDir, { recursive: true, force: true });
+    fs.mkdirSync(trashDir, { recursive: true });
+  }
+  return { ok: true };
+});
+
+ipcMain.handle('project:open-path', (_e, filePath) => {
+  if (!filePath || !fs.existsSync(filePath)) return null;
+  const raw = fs.readFileSync(filePath, 'utf8');
+  return { filePath, data: JSON.parse(raw) };
+});
+
+ipcMain.handle('project:delete', (_e, dirPath) => {
+  if (!isProjectDir(dirPath)) return { ok: false };
+  fs.rmSync(dirPath, { recursive: true, force: true });
+  return { ok: true };
+});
+
+ipcMain.handle('dialog:pick-folder', async (_e, defaultPath) => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Chọn thư mục lưu trữ CapCap',
+    defaultPath: defaultPath || getDefaultProjectDir(),
+    properties: ['openDirectory', 'createDirectory']
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  return res.filePaths[0];
+});
+
+ipcMain.handle('app:get-cache-info', () => {
+  const baseDir = getDefaultProjectDir();
+  const cacheDir = path.join(baseDir, '_media_cache');
+  const proxyDir = path.join(baseDir, '_proxy');
+  return {
+    cacheBytes: getDirSizeBytes(cacheDir),
+    proxyBytes: getDirSizeBytes(proxyDir),
+    cacheDir,
+    proxyDir
+  };
+});
+
+function collectProjectText(baseDir) {
+  let text = '';
+  for (const root of [baseDir, path.join(baseDir, '_trash')]) {
+    if (!fs.existsSync(root)) continue;
+    for (const d of fs.readdirSync(root)) {
+      const p = path.join(root, d, 'project.capcap');
+      if (fs.existsSync(p)) text += fs.readFileSync(p, 'utf8');
+    }
+  }
+  return text;
+}
+
+ipcMain.handle('app:clear-cache', (_e, target = 'cache') => {
+  const baseDir = getDefaultProjectDir();
+  const dir = target === 'proxy' ? path.join(baseDir, '_proxy') : path.join(baseDir, '_media_cache');
+  const before = getDirSizeBytes(dir);
+  if (fs.existsSync(dir)) {
+    // _media_cache chứa giọng đọc, ghi âm, B-Roll đang dùng: giữ tệp còn được dự án nhắc tới hoặc mới tạo trong 24 giờ
+    const refs = target === 'proxy' ? '' : collectProjectText(baseDir);
+    for (const f of fs.readdirSync(dir)) {
+      const full = path.join(dir, f);
+      try {
+        if (target !== 'proxy' && (refs.includes(JSON.stringify(f).slice(1, -1)) || Date.now() - fs.statSync(full).mtimeMs < 86400000)) continue;
+        fs.rmSync(full, { recursive: true, force: true });
+      } catch (_) {}
+    }
+  }
+  return { ok: true, freedBytes: Math.max(0, before - getDirSizeBytes(dir)) };
+});
+
+ipcMain.handle('project:open', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Mở dự án CapCap',
+    defaultPath: getDefaultProjectDir(),
+    properties: ['openFile'],
+    filters: [{ name: 'Dự án CapCap', extensions: ['capcap', 'json'] }]
+  });
+  if (res.canceled || !res.filePaths[0]) return null;
+  const raw = fs.readFileSync(res.filePaths[0], 'utf8');
+  return { filePath: res.filePaths[0], data: JSON.parse(raw) };
+});
+
+ipcMain.handle('shell:open-path', async (_e, targetPath) => {
+  if (!targetPath) return false;
+  if (fs.existsSync(targetPath)) {
+    const stat = fs.statSync(targetPath);
+    if (stat.isDirectory()) await shell.openPath(targetPath);
+    else shell.showItemInFolder(targetPath);
+    return true;
+  }
+  return false;
+});
+
+ipcMain.handle('media:save-buffer', async (_e, { filename, base64 }) => {
+  const dir = path.join(getDefaultProjectDir(), '_media_cache');
+  fs.mkdirSync(dir, { recursive: true });
+  const safeName = String(filename || 'media.bin').replace(/[\\/:*?"<>|]/g, '_');
+  const filePath = path.join(dir, `${Date.now()}_${safeName}`);
+  fs.writeFileSync(filePath, Buffer.from(base64, 'base64'));
+  const probe = await ffmpegEngine.probeMedia(filePath).catch(() => null);
+  return { filePath, name: path.basename(filePath), probe };
+});
+
+// FFmpeg IPC
+ipcMain.handle('ffmpeg:check', async () => {
+  return ffmpegEngine.checkEnvironment();
+});
+
+ipcMain.handle('ffmpeg:probe', async (_e, filePath) => {
+  return ffmpegEngine.probeMedia(filePath);
+});
+
+ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, durationSec }) => {
+  const outPath = path.join(os.tmpdir(), `capcap_audio_${Date.now()}.mp3`);
+  await ffmpegEngine.extractAudio(inputPath, outPath, startSec, durationSec);
+  return { ok: true, audioPath: outPath };
+});
+
+ipcMain.handle('ffmpeg:export', async (_e, job) => {
+  return ffmpegEngine.exportTimeline(job, (progress) => {
+    mainWindow?.webContents.send('ffmpeg:export-progress', progress);
+  });
+});
+
+ipcMain.handle('ffmpeg:cancel-export', () => {
+  return ffmpegEngine.cancelCurrentExport();
+});
+
+// AI IPC (Gemini & Groq)
+ipcMain.handle('ai:test-gemini', async (_e, apiKey) => {
+  return aiService.testAndListGeminiModels(apiKey);
+});
+
+ipcMain.handle('ai:test-groq', async (_e, apiKey) => {
+  return aiService.testAndListGroqModels(apiKey);
+});
+
+ipcMain.handle('ai:generate-text', async (_e, payload) => {
+  return aiService.toResult(() => aiService.generateText(payload));
+});
+
+ipcMain.handle('ai:transcribe-audio', async (_e, payload) => {
+  return aiService.toResult(() => aiService.transcribeAudio(payload));
+});
+
+ipcMain.handle('ai:analyze-frame', async (_e, payload) => {
+  return aiService.toResult(() => aiService.analyzeFrame(payload));
+});
+
+ipcMain.handle('ai:generate-image', async (_e, payload) => {
+  return aiService.toResult(() => aiService.generateImage(payload));
+});
+
+ipcMain.handle('ai:text-to-speech', async (_e, payload) => {
+  return aiService.toResult(() => aiService.textToSpeech(payload));
+});
+
+// =========================================================================
+// GEMINI TASK FOLDER BRIDGE (Live Co-Editing via _gemini_bridge)
+// =========================================================================
+let bridgeWatcher = null;
+let bridgePollTimer = null;
+let bridgeActive = false;
+const bridgeProcessedFiles = new Set();
+
+function getGeminiBridgeDir() {
+  return path.join(getDefaultProjectDir(), '_gemini_bridge');
+}
+
+function ensureGeminiBridgeDirs() {
+  const root = getGeminiBridgeDir();
+  const subdirs = ['commands', 'done', 'results', 'snapshots', 'inbox_media', 'exports'];
+  fs.mkdirSync(root, { recursive: true });
+  for (const sub of subdirs) {
+    fs.mkdirSync(path.join(root, sub), { recursive: true });
+  }
+  return {
+    root,
+    commands: path.join(root, 'commands'),
+    done: path.join(root, 'done'),
+    results: path.join(root, 'results'),
+    snapshots: path.join(root, 'snapshots'),
+    inboxMedia: path.join(root, 'inbox_media'),
+    exports: path.join(root, 'exports')
+  };
+}
+
+function writeJsonAtomic(filePath, data) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const text = JSON.stringify(data, null, 2);
+  try {
+    fs.writeFileSync(tmpPath, text, 'utf8');
+    fs.renameSync(tmpPath, filePath);
+  } catch (_) {
+    try { if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath); } catch (__) {}
+    fs.writeFileSync(filePath, text, 'utf8');
+  }
+}
+
+const BRIDGE_KEEP = 50;
+const BRIDGE_WRITE_GRACE_MS = 5000;
+
+// Trả về null khi tệp còn đang được ghi dở; chỉ báo lỗi khi tệp hỏng và đã đứng yên đủ lâu
+function readCompleteCommand(fullPath) {
+  const before = fs.statSync(fullPath);
+  const raw = fs.readFileSync(fullPath, 'utf8').replace(/^\uFEFF/, '').trim();
+  try {
+    if (!raw) throw new Error('Tệp lệnh trống');
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') throw new Error('Lệnh phải là đối tượng JSON');
+    return parsed;
+  } catch (err) {
+    if (Date.now() - before.mtimeMs < BRIDGE_WRITE_GRACE_MS) return null;
+    throw err;
+  }
+}
+
+function pruneBridgeFolders() {
+  const dirs = ensureGeminiBridgeDirs();
+  for (const dir of [dirs.done, dirs.results, dirs.snapshots]) {
+    try {
+      fs.readdirSync(dir)
+        .filter((f) => f !== 'vision_latest.png')
+        .map((f) => ({ full: path.join(dir, f), st: fs.statSync(path.join(dir, f)) }))
+        .filter((x) => x.st.isFile())
+        .sort((a, b) => b.st.mtimeMs - a.st.mtimeMs)
+        .slice(BRIDGE_KEEP)
+        .forEach((x) => { try { fs.unlinkSync(x.full); } catch (_) {} });
+    } catch (_) {}
+  }
+}
+
+function scanAndDispatchBridgeCommands() {
+  if (!bridgeActive || !mainWindow || mainWindow.isDestroyed()) return;
+  const dirs = ensureGeminiBridgeDirs();
+  let entries = [];
+  try {
+    entries = fs.readdirSync(dirs.commands)
+      .filter((f) => /\.json$/i.test(f) && !f.startsWith('.'))
+      .sort();
+  } catch (_) {
+    return;
+  }
+
+  for (const filename of entries) {
+    if (bridgeProcessedFiles.has(filename)) continue;
+    const fullPath = path.join(dirs.commands, filename);
+    if (!fs.existsSync(fullPath)) continue;
+    let payload = null;
+    try {
+      payload = readCompleteCommand(fullPath);
+      if (!payload) continue;
+      bridgeProcessedFiles.add(filename);
+    } catch (err) {
+      if (err.code) continue; // tệp đang bị khóa hoặc vừa biến mất: thử lại ở nhịp sau
+      const errId = path.basename(filename, '.json');
+      try {
+        const destErr = path.join(dirs.done, `${Date.now()}_ERR_${filename}`);
+        fs.renameSync(fullPath, destErr);
+      } catch (_) {}
+      writeJsonAtomic(path.join(dirs.results, `res_${errId}.json`), {
+        ok: false,
+        cmdId: errId,
+        filename,
+        executedAt: Date.now(),
+        error: `Lỗi đọc JSON lệnh: ${err.message}`
+      });
+      continue;
+    }
+
+    const cmdId = String((payload && payload.id) || path.basename(filename, '.json')).replace(/[\\/:*?"<>|]/g, '_');
+    try {
+      const destDone = path.join(dirs.done, `${Date.now()}_${filename}`);
+      fs.renameSync(fullPath, destDone);
+    } catch (_) {
+      try { fs.unlinkSync(fullPath); } catch (__) {}
+    }
+    if (!fs.existsSync(fullPath)) bridgeProcessedFiles.delete(filename);
+    pruneBridgeFolders();
+
+    mainWindow.webContents.send('bridge:command', {
+      id: cmdId,
+      filename,
+      payload,
+      bridgeDir: dirs.root
+    });
+  }
+}
+
+function startGeminiBridgeWatcher() {
+  const dirs = ensureGeminiBridgeDirs();
+  stopGeminiBridgeWatcher();
+  bridgeActive = true;
+  bridgeProcessedFiles.clear();
+  pruneBridgeFolders();
+
+  writeJsonAtomic(path.join(dirs.root, 'bridge-info.json'), {
+    app: 'CapCap',
+    appVersion: app.getVersion(),
+    bridgeVersion: '1.0',
+    bridgeDir: dirs.root,
+    projectDir: getDefaultProjectDir(),
+    pid: process.pid,
+    startedAt: Date.now(),
+    active: true
+  });
+
+  try {
+    let debounceTimer = null;
+    bridgeWatcher = fs.watch(dirs.commands, { persistent: false }, (_eventType, filename) => {
+      if (!filename || !String(filename).toLowerCase().endsWith('.json')) return;
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(scanAndDispatchBridgeCommands, 100);
+    });
+    bridgeWatcher.on('error', () => {});
+  } catch (err) {
+    console.error('Gemini Bridge fs.watch fallback to polling:', err);
+  }
+
+  bridgePollTimer = setInterval(scanAndDispatchBridgeCommands, 500);
+  setTimeout(scanAndDispatchBridgeCommands, 250);
+  return { ok: true, active: true, bridgeDir: dirs.root };
+}
+
+function stopGeminiBridgeWatcher() {
+  bridgeActive = false;
+  if (bridgeWatcher) {
+    try { bridgeWatcher.close(); } catch (_) {}
+    bridgeWatcher = null;
+  }
+  if (bridgePollTimer) {
+    clearInterval(bridgePollTimer);
+    bridgePollTimer = null;
+  }
+  try {
+    const infoPath = path.join(getGeminiBridgeDir(), 'bridge-info.json');
+    if (fs.existsSync(infoPath)) {
+      const prev = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
+      writeJsonAtomic(infoPath, { ...prev, active: false, stoppedAt: Date.now() });
+    }
+  } catch (_) {}
+  return { ok: true, active: false, bridgeDir: getGeminiBridgeDir() };
+}
+
+ipcMain.handle('bridge:start', () => startGeminiBridgeWatcher());
+ipcMain.handle('bridge:stop', () => stopGeminiBridgeWatcher());
+ipcMain.handle('bridge:status', () => ({
+  active: bridgeActive,
+  bridgeDir: getGeminiBridgeDir()
+}));
+
+ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
+  const dirs = ensureGeminiBridgeDirs();
+  const statePath = path.join(dirs.root, 'state.json');
+  writeJsonAtomic(statePath, {
+    ...(stateObj || {}),
+    bridgeDir: dirs.root,
+    projectDir: getDefaultProjectDir(),
+    bridgeActive,
+    publishedAt: Date.now()
+  });
+  return { ok: true, statePath };
+});
+
+ipcMain.handle('bridge:write-result', (_e, { cmdId, resultObj }) => {
+  const dirs = ensureGeminiBridgeDirs();
+  const safeId = String(cmdId || Date.now()).replace(/[\\/:*?"<>|]/g, '_');
+  const resPath = path.join(dirs.results, `res_${safeId}.json`);
+  writeJsonAtomic(resPath, {
+    cmdId: safeId,
+    ...(resultObj || {}),
+    writtenAt: Date.now()
+  });
+  return { ok: true, resPath };
+});
+
+ipcMain.handle('bridge:save-snapshot', (_e, { dataUrl, filename }) => {
+  const dirs = ensureGeminiBridgeDirs();
+  const safeName = String(filename || `snap_${Date.now()}.jpg`).replace(/[\\/:*?"<>|]/g, '_');
+  const finalName = /\.(jpg|jpeg|png)$/i.test(safeName) ? safeName : `${safeName}.jpg`;
+  const outPath = path.join(dirs.snapshots, finalName);
+  const base64 = String(dataUrl || '').replace(/^data:image\/[a-z0-9+]+;base64,/i, '');
+  if (!base64) return { ok: false, error: 'Không có dữ liệu ảnh khung hình' };
+  fs.writeFileSync(outPath, Buffer.from(base64, 'base64'));
+  return { ok: true, filePath: outPath };
+});
+
+ipcMain.handle('bridge:probe-file', async (_e, filePath) => {
+  if (!filePath || !fs.existsSync(filePath)) {
+    return { ok: false, error: `Không tìm thấy tệp: ${filePath}` };
+  }
+  const stat = fs.statSync(filePath);
+  const probe = await ffmpegEngine.probeMedia(filePath).catch(() => null);
+  return {
+    ok: true,
+    filePath,
+    name: path.basename(filePath),
+    size: stat.size,
+    probe
+  };
+});
+
+// ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\_shared_assets) =================
+const SHARED_ASSET_CATS = ['audio', 'sfx', 'overlay', 'bg'];
+
+function getSharedAssetsDir() {
+  const root = path.join(getDefaultProjectDir(), '_shared_assets');
+  try {
+    fs.mkdirSync(root, { recursive: true });
+    SHARED_ASSET_CATS.forEach((c) => fs.mkdirSync(path.join(root, c), { recursive: true }));
+  } catch (_) {}
+  return root;
+}
+
+ipcMain.handle('ffmpeg:benchmark-gpu', async () => {
+  return ffmpegEngine.benchmarkHardwareEncoders();
+});
+
+ipcMain.handle('ffmpeg:generate-proxy', async (_e, { sourcePath, force }) => {
+  const proxyDir = path.join(getDefaultProjectDir(), '_proxy');
+  return ffmpegEngine.generateProxyVideo(sourcePath, proxyDir, { force: Boolean(force) });
+});
+
+ipcMain.handle('ffmpeg:detect-scenes', async (_e, { filePath, threshold, startSec, durationSec }) => {
+  return ffmpegEngine.detectScenes(filePath, threshold, startSec, durationSec);
+});
+
+ipcMain.handle('shared-assets:list', async () => {
+  const root = getSharedAssetsDir();
+  const items = [];
+  for (const cat of SHARED_ASSET_CATS) {
+    const dir = path.join(root, cat);
+    if (!fs.existsSync(dir)) continue;
+    for (const name of fs.readdirSync(dir)) {
+      const full = path.join(dir, name);
+      try {
+        const st = fs.statSync(full);
+        if (!st.isFile()) continue;
+        const ext = path.extname(name).toLowerCase();
+        const type = ['.mp3', '.wav', '.aac', '.m4a', '.flac', '.ogg'].includes(ext)
+          ? 'audio'
+          : (['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'].includes(ext) ? 'image' : 'video');
+        items.push({ name, filePath: full, category: cat, type, size: st.size, mtimeMs: st.mtimeMs });
+      } catch (_) {}
+    }
+  }
+  items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return { ok: true, rootDir: root, items };
+});
+
+ipcMain.handle('shared-assets:save', async (_e, { sourcePath, category }) => {
+  const root = getSharedAssetsDir();
+  const cat = SHARED_ASSET_CATS.includes(category) ? category : 'audio';
+  let src = sourcePath;
+  if (!src) {
+    const pick = await dialog.showOpenDialog(mainWindow, {
+      title: 'Thêm vào kho tài nguyên chung',
+      properties: ['openFile', 'multiSelections']
+    });
+    if (pick.canceled || !pick.filePaths || pick.filePaths.length === 0) return { ok: false, canceled: true };
+    const saved = [];
+    for (const fp of pick.filePaths) {
+      const dest = path.join(root, cat, path.basename(fp));
+      fs.copyFileSync(fp, dest);
+      saved.push(dest);
+    }
+    return { ok: true, saved, rootDir: root };
+  }
+  if (!fs.existsSync(src)) return { ok: false, error: 'Không tìm thấy tệp nguồn' };
+  const dest = path.join(root, cat, path.basename(src));
+  fs.copyFileSync(src, dest);
+  return { ok: true, saved: [dest], rootDir: root };
+});
+
+ipcMain.handle('shared-assets:delete', async (_e, filePath) => {
+  const root = getSharedAssetsDir();
+  if (!filePath || !isInside(root, filePath)) {
+    return { ok: false, error: 'Đường dẫn không hợp lệ' };
+  }
+  if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+  return { ok: true };
+});
+
+ipcMain.handle('shared-assets:open-dir', async () => {
+  const root = getSharedAssetsDir();
+  await shell.openPath(root);
+  return { ok: true, rootDir: root };
+});
+
+// ================= CHẶNG 4: LUT .CUBE, FREE TTS, COVER PNG =================
+ipcMain.handle('dialog:open-lut', async () => {
+  const res = await dialog.showOpenDialog(mainWindow, {
+    title: 'Chọn tệp màu 3D LUT (.cube)',
+    properties: ['openFile'],
+    filters: [{ name: '3D LUT (.cube)', extensions: ['cube'] }]
+  });
+  if (res.canceled || !res.filePaths || res.filePaths.length === 0) {
+    return { ok: false, canceled: true };
+  }
+  const filePath = res.filePaths[0];
+  const content = fs.readFileSync(filePath, 'utf8');
+  return { ok: true, filePath, name: path.basename(filePath), content };
+});
+
+// Nạp lại .cube khi mở dự án đã gắn LUT
+ipcMain.handle('lut:read', async (_e, filePath) => {
+  try {
+    if (!/\.cube$/i.test(String(filePath || '')) || fs.statSync(filePath).size > 40 * 1024 * 1024) return { ok: false };
+    return { ok: true, filePath, content: fs.readFileSync(filePath, 'utf8') };
+  } catch (_) {
+    return { ok: false };
+  }
+});
+
+ipcMain.handle('tts:free-speak', async (_e, payload) => {
+  return aiService.toResult(() => aiService.freeTextToSpeech(payload || {}));
+});
+
+ipcMain.handle('cover:save-png', async (_e, { dataUrl, defaultName }) => {
+  const base64 = String(dataUrl || '').replace(/^data:image\/[a-z0-9+]+;base64,/i, '');
+  if (!base64) return { ok: false, error: 'Không có dữ liệu ảnh bìa' };
+  const safeName = String(defaultName || 'CapCap_Thumbnail.png').replace(/[\\/:*?"<>|]/g, '_');
+  const res = await dialog.showSaveDialog(mainWindow, {
+    title: 'Xuất ảnh bìa PNG chất lượng cao',
+    defaultPath: path.join(getDefaultProjectDir(), safeName.endsWith('.png') ? safeName : `${safeName}.png`),
+    filters: [{ name: 'Ảnh PNG', extensions: ['png'] }]
+  });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+  return { ok: true, filePath: res.filePath };
+});
+
+// ================= CHẶNG 5: JSON TEMPLATES, MACROS, BATCH QUEUE, VISION FEEDBACK =================
+function getTemplatesDir() {
+  const dir = path.join(getSharedAssetsDir(), 'templates');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
+  return dir;
+}
+
+function getMacrosDir() {
+  const dir = path.join(getGeminiBridgeDir(), 'macros');
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
+  return dir;
+}
+
+function getBatchQueueDirs() {
+  const root = getGeminiBridgeDir();
+  const queue = path.join(root, 'batch_queue');
+  const done = path.join(root, 'batch_done');
+  try {
+    fs.mkdirSync(queue, { recursive: true });
+    fs.mkdirSync(done, { recursive: true });
+  } catch (_) {}
+  return { queue, done };
+}
+
+ipcMain.handle('templates:list', async () => {
+  const dir = getTemplatesDir();
+  const items = [];
+  if (fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.toLowerCase().endsWith('.json')) continue;
+      try {
+        const obj = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        items.push({ ...obj, filePath: path.join(dir, f) });
+      } catch (_) {}
+    }
+  }
+  return { ok: true, dir, items };
+});
+
+ipcMain.handle('templates:save', async (_e, tplObj) => {
+  const dir = getTemplatesDir();
+  const safeId = String((tplObj && tplObj.id) || `tpl_${Date.now()}`).replace(/[\\/:*?"<>|]/g, '_');
+  const outPath = path.join(dir, `${safeId}.json`);
+  writeJsonAtomic(outPath, tplObj || {});
+  return { ok: true, filePath: outPath };
+});
+
+ipcMain.handle('macros:list', async () => {
+  const dir = getMacrosDir();
+  const items = [];
+  if (fs.existsSync(dir)) {
+    for (const f of fs.readdirSync(dir)) {
+      if (!f.toLowerCase().endsWith('.json')) continue;
+      try {
+        const obj = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
+        items.push({ ...obj, filePath: path.join(dir, f) });
+      } catch (_) {}
+    }
+  }
+  items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+  return { ok: true, dir, items };
+});
+
+ipcMain.handle('macros:save', async (_e, macroObj) => {
+  const dir = getMacrosDir();
+  const safeId = String((macroObj && macroObj.id) || `macro_${Date.now()}`).replace(/[\\/:*?"<>|]/g, '_');
+  const outPath = path.join(dir, `${safeId}.json`);
+  writeJsonAtomic(outPath, macroObj || {});
+  return { ok: true, filePath: outPath };
+});
+
+ipcMain.handle('batch:list', async () => {
+  const { queue, done } = getBatchQueueDirs();
+  const readDir = (d) => fs.readdirSync(d).filter((f) => f.toLowerCase().endsWith('.json')).map((f) => {
+    try {
+      const obj = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'));
+      return { filename: f, filePath: path.join(d, f), ...obj };
+    } catch (_) {
+      return { filename: f, filePath: path.join(d, f), status: 'invalid' };
+    }
+  });
+  return { ok: true, queueDir: queue, pending: readDir(queue), done: readDir(done) };
+});
+
+ipcMain.handle('batch:enqueue', async (_e, job) => {
+  const { queue } = getBatchQueueDirs();
+  const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+  const filePath = path.join(queue, `${id}.json`);
+  writeJsonAtomic(filePath, { id, status: 'pending', createdAt: Date.now(), job });
+  return { ok: true, id, filePath };
+});
+
+let batchRunning = false;
+ipcMain.handle('batch:run', async () => {
+  if (batchRunning) return { ok: false, error: 'Hàng đợi đang chạy' };
+  batchRunning = true;
+  try {
+    return await runBatchQueue();
+  } finally {
+    batchRunning = false;
+  }
+});
+
+async function runBatchQueue() {
+  const { queue, done } = getBatchQueueDirs();
+  const files = fs.readdirSync(queue).filter((f) => f.toLowerCase().endsWith('.json')).sort();
+  const results = [];
+  for (const f of files) {
+    const srcPath = path.join(queue, f);
+    let item = null;
+    try {
+      item = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
+      const res = await ffmpegEngine.exportTimeline(item.job || item, (prog) => {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('ffmpeg:export-progress', { ...prog, batchFile: f });
+        }
+      });
+      const doneObj = { ...item, status: 'done', completedAt: Date.now(), outputPath: res.outputPath };
+      writeJsonAtomic(path.join(done, f), doneObj);
+      try { fs.unlinkSync(srcPath); } catch (_) {}
+      results.push({ filename: f, ok: true, outputPath: res.outputPath });
+    } catch (err) {
+      const errObj = { ...(item || {}), status: 'error', error: err.message, failedAt: Date.now() };
+      writeJsonAtomic(path.join(done, `ERR_${f}`), errObj);
+      try { fs.unlinkSync(srcPath); } catch (_) {}
+      results.push({ filename: f, ok: false, error: err.message });
+    }
+  }
+  return { ok: true, processed: results.length, results };
+}
+
+ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) => {
+  const dirs = ensureGeminiBridgeDirs();
+  const imgPath = path.join(dirs.snapshots, 'vision_latest.png');
+  const base64 = String(dataUrl || '').replace(/^data:image\/[a-z0-9+]+;base64,/i, '');
+  if (base64) {
+    fs.writeFileSync(imgPath, Buffer.from(base64, 'base64'));
+  }
+  const reportPath = path.join(dirs.root, 'vision-feedback.json');
+  writeJsonAtomic(reportPath, {
+    ...(report || {}),
+    imagePath: imgPath,
+    capturedAt: Date.now()
+  });
+  return { ok: true, imagePath: imgPath, reportPath };
+});
+
+// ================= CHẶNG 6: CẬP NHẬT TỰ ĐỘNG CỤC BỘ & GITHUB RELEASES =================
+const updaterService = require('./updater-service');
+
+ipcMain.handle('app:check-updates', async () => {
+  // electron-builder xóa khóa "build" khỏi package.json khi đóng gói, nên đọc từ "updateRepo"
+  const updateRepo = String(require('../package.json').updateRepo || '');
+  const ghRepo = updateRepo.startsWith('YOUR_GITHUB_USERNAME/') ? '' : updateRepo;
+  const localUpdatesDir = path.join(getDefaultProjectDir(), '_updates');
+  return updaterService.checkForUpdates({
+    currentVersion: app.getVersion(),
+    localUpdatesDir,
+    githubRepo: ghRepo
+  });
+});
+
+ipcMain.handle('app:open-update', async (_e, target) => {
+  if (!target) return { ok: false };
+  if (/^https:\/\/github\.com\//i.test(target)) {
+    await shell.openExternal(target);
+    return { ok: true };
+  }
+  const updatesDir = path.join(getDefaultProjectDir(), '_updates');
+  if (isInside(updatesDir, target) && /\.exe$/i.test(target) && fs.existsSync(target)
+    && updaterService.verifyLocalInstaller(updatesDir, target)) {
+    const ask = await dialog.showMessageBox(mainWindow, {
+      type: 'question', buttons: ['Cài đặt', 'Hủy'], defaultId: 1, cancelId: 1,
+      message: `Chạy ${path.basename(target)}?`
+    });
+    if (ask.response !== 0) return { ok: false, canceled: true };
+    await shell.openPath(target);
+    return { ok: true };
+  }
+  return { ok: false };
+});

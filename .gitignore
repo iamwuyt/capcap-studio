@@ -1,0 +1,41 @@
+# Dependencies & Build Output
+node_modules/
+dist/
+out/
+release/
+
+# Local Secrets & User Config (NEVER COMMIT)
+.env
+.env.*
+*.key
+*.pem
+capcap-config.json
+user-config.json
+secrets.json
+
+# CapCap Local Workspaces, Bridge & Caches
+_gemini_bridge/
+_proxy/
+_media_cache/
+_trash/
+*.capcap
+vision-feedback.json
+_shared_assets/
+_updates/
+CapCap Projects/
+
+# Logs & OS Junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Heavy Media & Temp Files
+*.mp4
+*.mov
+*.mkv
+*.avi
+*.wav
+*.mp3
+*.tmp

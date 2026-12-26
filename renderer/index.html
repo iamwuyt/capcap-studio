@@ -1,0 +1,1193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self'; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CapCap</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bangers&family=Barlow+Condensed:wght@600;700&family=Be+Vietnam+Pro:ital,wght@0,400;0,700;1,400&family=Bungee&family=Chakra+Petch:wght@500;700&family=Comfortaa:wght@500;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;700&family=JetBrains+Mono:wght@500;700&family=Lexend:wght@400;700&family=Lobster&family=Lora:ital,wght@0,500;0,700;1,500&family=Merriweather:wght@400;700&family=Montserrat:ital,wght@0,500;0,800;1,500&family=Mulish:wght@500;700&family=Nunito:wght@500;700&family=Oswald:wght@500;700&family=Pacifico&family=Paytone+One&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@500;700&family=Quicksand:wght@500;700&family=Roboto+Condensed:wght@500;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Rowdies:wght@400;700&family=Saira+Condensed:wght@600;700&family=Sigmar+One&family=Space+Grotesk:wght@500;700&display=swap" />
+  <link rel="stylesheet" href="css/caption-fonts.css" />
+  <link rel="stylesheet" href="css/capcap.css" />
+</head>
+<body>
+  <!-- MINIMALIST HOME / PROJECT HUB -->
+  <section id="homeScreen" class="home-screen open">
+    <header class="home-topbar">
+      <div class="brand-group">
+        <img src="../assets/capcap.png" alt="CapCap" class="brand-logo" />
+        <span class="brand-name">CapCap</span>
+      </div>
+      <div class="topbar-right">
+        <button id="btnHomeAi" class="ai-status-pill" title="Cấu hình AI Gemini và Groq">
+          <span class="status-dot" id="homeAiDot"></span>
+          <span id="homeAiLabel">AI Gemini và Groq</span>
+        </button>
+        <button id="btnHomeSettings" class="topbar-btn" title="Cài đặt hệ thống">⚙ Cài đặt</button>
+        <div class="win-controls">
+          <button id="homeWinMin" class="win-btn" title="Thu nhỏ">—</button>
+          <button id="homeWinMax" class="win-btn" title="Phóng to">□</button>
+          <button id="homeWinClose" class="win-btn close" title="Đóng">✕</button>
+        </div>
+      </div>
+    </header>
+
+    <div class="home-content">
+      <div class="home-hero">
+        <button id="btnCreateNewProject" class="home-create-btn">
+          <span class="home-create-plus">+</span>
+          <span class="home-create-title">Tạo dự án</span>
+        </button>
+      </div>
+
+      <div class="home-projects-section">
+        <div class="home-sec-header">
+          <div class="home-sec-left">
+            <h3 id="homeSecTitle">Dự án</h3>
+            <span id="homeProjectCount" class="home-count-badge">0</span>
+          </div>
+          <div class="home-sec-tools">
+            <div class="home-search-wrap" id="homeSearchWrap">
+              <input id="homeSearchInput" class="home-search-input" placeholder="Tìm dự án..." />
+              <button id="btnHomeSearch" class="home-tool-btn icon-only" title="Tìm kiếm dự án">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              </button>
+            </div>
+            <button id="btnHomeViewMode" class="home-tool-btn" title="Chuyển chế độ Lưới hoặc Danh sách">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+            </button>
+            <button id="btnHomeTrash" class="home-tool-btn" title="Xem thùng rác dự án">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+              <span>Thùng rác</span>
+              <span id="homeTrashCount" class="home-trash-badge" style="display:none;">0</span>
+            </button>
+            <button id="btnHomeOpenFile" class="home-tool-btn" title="Mở tệp dự án .capcap từ máy">Mở tệp...</button>
+          </div>
+        </div>
+        <div id="homeTrashBar" class="home-trash-bar" style="display:none;">
+          <button id="btnHomeBackActive" class="home-tool-btn">← Quay lại Dự án</button>
+          <button id="btnHomeEmptyTrash" class="home-tool-btn danger">Dọn sạch thùng rác</button>
+        </div>
+        <div id="homeProjectsGrid" class="home-projects-grid"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TOP TITLE BAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand-group">
+        <img src="../assets/capcap.png" alt="CapCap" class="brand-logo" />
+        <span class="brand-name">CapCap</span>
+      </div>
+
+      <div class="menu-wrap">
+        <button id="btnMenu" class="topbar-btn">
+          <span>Menu</span>
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="6 9 12 15 18 9"/></svg>
+        </button>
+        <div id="mainMenu" class="dropdown-menu">
+          <button class="dropdown-item" data-action="new-project"><span>Dự án mới</span><span class="kbd-hint">Ctrl+N</span></button>
+          <button class="dropdown-item" data-action="open-project"><span>Mở dự án CapCap...</span><span class="kbd-hint">Ctrl+O</span></button>
+          <button class="dropdown-item" data-action="save-project"><span>Lưu dự án</span><span class="kbd-hint">Ctrl+S</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="import-media"><span>Nhập tệp phương tiện...</span><span class="kbd-hint">Ctrl+I</span></button>
+          <button class="dropdown-item" data-action="open-export"><span>Xuất video FFmpeg...</span><span class="kbd-hint">Ctrl+E</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="go-home"><span>Về Trang chủ dự án</span></button>
+          <button class="dropdown-item" data-action="open-settings"><span>Cài đặt hệ thống...</span><span class="kbd-hint">Ctrl+,</span></button>
+          <button class="dropdown-item" data-action="open-ai-settings"><span>Cài đặt AI Gemini và Groq</span></button>
+          <button class="dropdown-item" data-action="open-shortcuts"><span>Phím tắt chỉnh sửa</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="quit-app"><span>Thoát CapCap</span></button>
+        </div>
+      </div>
+
+      <div class="autosave-badge" id="autosaveBadge">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><polyline points="8 12.5 10.8 15.2 16.5 9.5"/></svg>
+        <span id="autosaveText">Tự động lưu: --:--:--</span>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <input id="projectTitleInput" class="project-title-input" value="1225" title="Đổi tên dự án" />
+    </div>
+
+    <div class="topbar-right">
+      <button id="btnToggleLayout" class="topbar-btn icon-only" title="Chuyển bố cục dọc và ngang">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
+      </button>
+      <button id="btnShortcutsTop" class="topbar-btn icon-only" title="Phím tắt">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+      </button>
+      <button id="btnToggleAiEditor" class="ai-status-pill ai-editor-top-btn" title="Mở hoặc thu gọn AI Editor">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
+        <span>AI Editor</span>
+      </button>
+      <button id="btnGeminiBridgeTop" class="ai-status-pill gemini-bridge-pill state-idle" title="Agent Gemini Task: Xám là rảnh · Xanh lá là đang edit · Đỏ là tạm dừng. Bấm để dừng hoặc tiếp tục, chuột phải để mở thư mục cầu nối">
+        <span class="status-dot" id="geminiBridgeDot"></span>
+        <span id="geminiBridgeLabel">Agent</span>
+      </button>
+      <button id="btnAiSettingsTop" class="ai-status-pill" title="Cấu hình API Key Gemini và Groq cùng bộ đếm lượt dùng ngày">
+        <span class="status-dot" id="aiGlobalDot"></span>
+        <span id="aiStatusLabel">AI: Chưa gắn key</span>
+      </button>
+      <button id="btnGoHomeTop" class="topbar-btn" title="Lưu và quay về Trang chủ dự án">Trang chủ</button>
+      <button id="btnSettingsTop" class="topbar-btn icon-only" title="Cài đặt hệ thống">⚙</button>
+      <button id="btnExportTop" class="btn-export">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+        <span>Xuất</span>
+      </button>
+
+      <div class="win-controls">
+        <button id="winMin" class="win-btn" title="Thu nhỏ">—</button>
+        <button id="winMax" class="win-btn" title="Phóng to">□</button>
+        <button id="winClose" class="win-btn close" title="Đóng">✕</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main class="workspace" id="workspaceRoot">
+    <!-- LEFT + MIDDLE + TIMELINE STAGE -->
+    <section class="left-stage">
+      <!-- TOP PANELS: MEDIA + CHI TIẾT -->
+      <div class="top-panels">
+        <!-- LEFT MEDIA & 11 TOOLS -->
+        <section class="media-panel">
+          <nav class="tool-tabs" id="mainToolTabs">
+            <button class="tool-tab active" data-tab="media">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><polygon points="10 9 15 12 10 15 10 9"/></svg>
+              <span>Tệp phương tiện</span>
+            </button>
+            <button class="tool-tab" data-tab="audio">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+              <span>Âm thanh</span>
+            </button>
+            <button class="tool-tab" data-tab="text">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+              <span>Văn bản</span>
+            </button>
+            <button class="tool-tab" data-tab="stickers">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M8 14s1.5 2 4 2 4-2 4-2"/><line x1="9" y1="9" x2="9.01" y2="9"/><line x1="15" y1="9" x2="15.01" y2="9"/></svg>
+              <span>Nhãn dán</span>
+            </button>
+            <button class="tool-tab" data-tab="effects">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+              <span>Hiệu ứng</span>
+            </button>
+            <button class="tool-tab" data-tab="transitions">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polygon points="5 4 12 12 5 20 5 4"/><polygon points="19 4 12 12 19 20 19 4"/></svg>
+              <span>Chuyển tiếp</span>
+            </button>
+            <button class="tool-tab" data-tab="captions">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="6" y1="12" x2="12" y2="12"/><line x1="15" y1="12" x2="18" y2="12"/><line x1="6" y1="16" x2="18" y2="16"/></svg>
+              <span>Chú thích</span>
+            </button>
+            <button class="tool-tab" data-tab="filters">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="5"/><circle cx="8" cy="15" r="5"/><circle cx="16" cy="15" r="5"/></svg>
+              <span>Bộ lọc</span>
+            </button>
+            <button class="tool-tab" data-tab="adjust">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              <span>Điều chỉnh</span>
+            </button>
+          </nav>
+
+          <div class="media-body" id="mediaBody"></div>
+        </section>
+
+        <!-- MIDDLE PANEL: CHI TIẾT / INSPECTOR -->
+        <section class="inspector-panel">
+          <div class="panel-header">
+            <div class="panel-tabs" id="inspectorTabs">
+              <button class="panel-tab active" data-itab="details">Chi tiết</button>
+            </div>
+          </div>
+          <div class="inspector-body" id="inspectorBody"></div>
+          <div class="inspector-footer" id="inspectorFooter">
+            <button class="btn-secondary" id="btnEditProjectDetails">Sửa đổi</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- BOTTOM TIMELINE PANEL -->
+      <section class="timeline-panel">
+        <div class="timeline-toolbar">
+          <div class="tl-tools-left">
+            <button class="tl-btn" id="btnAddTrack" title="Thêm tệp vào dòng thời gian">+</button>
+            <button class="tl-btn" id="btnUndo" title="Hoàn tác - Ctrl+Z">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <button class="tl-btn" id="btnRedo" title="Làm lại - Ctrl+Y">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            </button>
+            <div class="tl-dropdown-wrap">
+              <button class="tl-btn" id="btnHistoryPanel" title="Lịch sử thao tác">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>
+              </button>
+              <div class="dropdown-menu history-popover" id="historyPopover">
+                <div class="history-pop-head"><span>Lịch sử</span><span id="historyCountBadge">0</span></div>
+                <div class="history-pop-list" id="historyListEl"></div>
+              </div>
+            </div>
+            <button class="tl-btn" id="btnMarkIn" title="Đặt điểm In - phím I">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 4H6v16h4"/></svg>
+            </button>
+            <button class="tl-btn" id="btnMarkOut" title="Đặt điểm Out - phím O">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M14 4h4v16h-4"/></svg>
+            </button>
+            <button class="tl-btn" id="btnClearInOut" title="Xóa vùng In–Out - Alt+X" style="display:none;">✕</button>
+            <button class="tl-btn" id="btnSplitClip" title="Tách clip tại đầu phát - Ctrl+B">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="3" x2="12" y2="21"/><polyline points="8 7 4 12 8 17"/><polyline points="16 7 20 12 16 17"/></svg>
+            </button>
+            <button class="tl-btn" id="btnTrimLeft" title="Cắt bỏ bên trái đầu phát - phím Q">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="4" x2="4" y2="20"/><polyline points="14 8 10 12 14 16"/><line x1="10" y1="12" x2="20" y2="12"/></svg>
+            </button>
+            <button class="tl-btn" id="btnTrimRight" title="Cắt bỏ bên phải đầu phát - phím W">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="20" y1="4" x2="20" y2="20"/><polyline points="10 8 14 12 10 16"/><line x1="14" y1="12" x2="4" y2="12"/></svg>
+            </button>
+            <button class="tl-btn" id="btnDeleteClip" title="Xóa clip đang chọn - Delete">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/></svg>
+            </button>
+            <div class="tl-dropdown-wrap">
+              <button class="tl-btn" id="btnQuickTransform" title="Dừng hình, Đảo ngược, Phản chiếu, Xoay">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="4 18 10 6 10 18 4 18"/><polygon points="20 18 14 6 14 18 20 18"/></svg>
+              </button>
+              <div class="dropdown-menu tl-quick-menu" id="quickTransformMenu">
+                <button class="dropdown-item" data-qtrans="freeze"><span>⏸ Dừng hình</span><span class="kbd-hint">3.0s</span></button>
+                <button class="dropdown-item" data-qtrans="reverse"><span>↺ Đảo ngược</span><span class="kbd-hint">FFmpeg</span></button>
+                <button class="dropdown-item" data-qtrans="mirror"><span>⇄ Phản chiếu</span><span class="kbd-hint">Lật ngang</span></button>
+                <button class="dropdown-item" data-qtrans="rotate90"><span>↻ Xoay</span><span class="kbd-hint">+90°</span></button>
+              </div>
+            </div>
+            <button class="tl-btn" id="btnAnalyzeFrame" title="Phân tích khung hình hiện tại bằng AI">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l2.4 7.4H22l-6.2 4.5 2.4 7.4L12 16.8 5.8 21.3l2.4-7.4L2 9.4h7.6L12 2z"/></svg>
+            </button>
+            <button class="tl-btn" id="btnDetectBeats" title="Bắt nhịp nhạc cắm mốc Marker">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12h3l2-6 4 12 3-8 2 2h6"/></svg>
+            </button>
+            <button class="tl-btn" id="btnDetectScenes" title="Tách cảnh tự động">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="12" y1="4" x2="12" y2="20" stroke-dasharray="3 2"/></svg>
+            </button>
+            <button class="tl-btn" id="btnAudioSync" title="Khớp âm thanh A1–V1 theo sóng âm">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 12v-2a8 8 0 0 1 14-5"/><polyline points="18 2 18 6 14 6"/><path d="M20 12v2a8 8 0 0 1-14 5"/><polyline points="6 22 6 18 10 18"/></svg>
+            </button>
+            <button class="tl-btn" id="btnCompoundToggle" title="Nhóm hoặc Tách Compound Clip - Ctrl+G">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 12 12 17 22 12"/><polyline points="2 17 12 22 22 17"/></svg>
+            </button>
+            <button class="tl-btn" id="btnAutoReframe" title="Bám khung hình khuôn mặt Auto Reframe">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><circle cx="12" cy="10" r="2.5"/><path d="M8.5 16.5a4 4 0 0 1 7 0"/></svg>
+            </button>
+            <button class="tl-btn" id="btnAutoBroll" title="Tự động tạo và chèn B-Roll theo lời thoại">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+            </button>
+            <button class="tl-btn" id="btnMacroRec" title="Ghi chuỗi thao tác Macro cho Gemini">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>
+            </button>
+          </div>
+
+          <div class="tl-tools-right">
+            <button class="tl-btn" id="btnRecordVoice" title="Ghi âm thuyết minh trực tiếp">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
+            </button>
+            <button class="tl-btn active" id="btnMagnet" title="Bật hoặc tắt hút nam châm timeline">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15V4h4v11a2 2 0 0 0 4 0V4h4v11a6 6 0 0 1-12 0z"/></svg>
+            </button>
+            <button class="tl-btn active" id="btnRipple" title="Tự động dồn clip khi xóa">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+            </button>
+            <button class="tl-btn" id="btnZoomOut" title="Thu nhỏ timeline">−</button>
+            <input type="range" id="tlZoomSlider" class="tl-zoom-slider" min="0" max="160" value="60" title="Kéo hết sang trái để thu nhỏ thấy toàn bộ dòng thời gian theo chiều ngang" />
+            <button class="tl-btn" id="btnZoomIn" title="Phóng to timeline">+</button>
+          </div>
+        </div>
+
+        <div class="timeline-body">
+          <div class="track-headers">
+            <div class="track-header-row track-row-t1" title="Văn bản và Phụ đề">
+              <div class="th-icons">
+                <button class="th-icon-btn" id="btnTrackEyeT1" title="Ẩn hoặc hiện lớp Văn bản T1">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+              </div>
+            </div>
+            <div class="track-header-row track-row-v1" title="Video và Ảnh chính">
+              <div class="th-icons">
+                <button class="th-icon-btn" id="btnTrackEyeV1" title="Ẩn hoặc hiện lớp Video V1">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <button class="th-icon-btn" id="btnTrackMuteV1" title="Tắt hoặc bật âm thanh lớp Video V1">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                </button>
+              </div>
+              <button class="tl-cover-btn" id="btnTimelineCover" title="Chọn hoặc chụp ảnh bìa dự án">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
+                <span>Ảnh bìa</span>
+              </button>
+            </div>
+            <div class="track-header-row track-row-a1" title="Âm thanh">
+              <div class="th-icons">
+                <button class="th-icon-btn" id="btnTrackMuteA1" title="Tắt hoặc bật âm thanh lớp A1">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
+                </button>
+              </div>
+            </div>
+          </div>
+          <div class="timeline-scroll" id="timelineScroll">
+            <div class="timeline-canvas" id="timelineCanvas">
+              <div class="time-ruler" id="timeRuler"></div>
+              <div class="tracks-container" id="tracksContainer">
+                <div class="track-lane" data-track="T1"></div>
+                <div class="track-lane" data-track="V1"></div>
+                <div class="track-lane" data-track="A1"></div>
+              </div>
+              <div class="tl-empty-hint" id="tlEmptyHint">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="8" y1="4" x2="8" y2="20"/></svg>
+                <span>Kéo tài liệu vào đây và bắt đầu tạo</span>
+              </div>
+              <div class="playhead" id="playhead" style="transform: translateX(0px);"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </section>
+
+    <div class="splitter-v" id="playerSplitter" title="Kéo để thay đổi chiều rộng Trình phát"></div>
+
+    <!-- RIGHT FULL-HEIGHT PLAYER COLUMN -->
+    <aside class="player-column" id="playerColumn">
+      <div class="panel-header">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+          <span id="playerHeaderTitle" style="font-weight: 500; color: var(--text-primary); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Trình phát - Dòng thời gian 01</span>
+          <button class="btn-secondary" id="btnExitSourcePreview" style="display:none;padding:2px 8px;font-size:10.5px;" title="Quay lại xem dòng thời gian">↩ Dòng thời gian</button>
+        </div>
+        <div class="player-header-actions">
+          <button class="topbar-btn icon-only" id="btnSocialPreview" title="Xem trước hiển thị mạng xã hội">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><polygon points="10 8 16.5 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
+          </button>
+          <button class="topbar-btn icon-only" id="btnPlayerGrid" title="Bật hoặc tắt lưới căn khung">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <div class="social-preview-menu" id="socialPreviewMenu">
+            <div class="sp-menu-head">
+              <div class="sp-menu-title">Xem trước hiển thị trên mạng xã hội</div>
+              <div class="sp-menu-sub">Mô phỏng vùng che khuất khi đăng video</div>
+            </div>
+            <button class="sp-menu-item" data-social-mode="tiktok">
+              <span class="sp-icon-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1 0-5.78c.3 0 .59.05.86.14V9.01a6.33 6.33 0 0 0-.86-.06 6.34 6.34 0 0 0 0 12.68 6.34 6.34 0 0 0 6.34-6.34V8.69a8.18 8.18 0 0 0 4.76 1.52V6.76a4.84 4.84 0 0 1-1-.07z"/></svg></span>
+              <span class="sp-label">TikTok</span>
+              <span class="sp-check">✓</span>
+            </button>
+            <button class="sp-menu-item" data-social-mode="youtube">
+              <span class="sp-icon-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M23.5 6.2a3 3 0 0 0-2.1-2.1C19.5 3.6 12 3.6 12 3.6s-7.5 0-9.4.5A3 3 0 0 0 .5 6.2 31.4 31.4 0 0 0 0 12a31.4 31.4 0 0 0 .5 5.8 3 3 0 0 0 2.1 2.1c1.9.5 9.4.5 9.4.5s7.5 0 9.4-.5a3 3 0 0 0 2.1-2.1A31.4 31.4 0 0 0 24 12a31.4 31.4 0 0 0-.5-5.8zM9.6 15.6V8.4l6.3 3.6-6.3 3.6z"/></svg></span>
+              <span class="sp-label">YouTube Shorts</span>
+              <span class="sp-check">✓</span>
+            </button>
+            <button class="sp-menu-item" data-social-mode="instagram">
+              <span class="sp-icon-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1.1" fill="currentColor" stroke="none"/></svg></span>
+              <span class="sp-label">Instagram Reels</span>
+              <span class="sp-check">✓</span>
+            </button>
+            <button class="sp-menu-item" data-social-mode="facebook">
+              <span class="sp-icon-badge"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M14 13.5h2.5l1-4H14v-2c0-1.03 0-2 2-2h1.5V2.14c-.326-.043-1.557-.14-2.857-.14C11.928 2 10 3.657 10 6.7v2.8H7v4h3V22h4v-8.5z"/></svg></span>
+              <span class="sp-label">Facebook Reels</span>
+              <span class="sp-check">✓</span>
+            </button>
+            <div class="sp-menu-sep"></div>
+            <button class="sp-menu-item active" data-social-mode="none">
+              <span class="sp-label">Không có</span>
+              <span class="sp-check">✓</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="player-stage" id="playerStage">
+        <canvas id="previewCanvas" width="540" height="960"></canvas>
+      </div>
+
+      <div class="player-footer">
+        <span class="timecode" id="timecodeDisplay"><span class="tc-cur">00:00:00:00</span> / <span class="tc-tot">00:00:00:00</span></span>
+        <div class="player-center-ctrl">
+          <button class="tl-btn player-play-btn" id="btnPlayPause" title="Phát hoặc Tạm dừng - Space">
+            <svg id="playIcon" width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+          </button>
+        </div>
+        <div class="player-controls">
+          <select id="ratioSelect" class="ratio-select player-pill-select" title="Tỷ lệ khung hình">
+            <option value="9:16" selected>9:16</option>
+            <option value="16:9">16:9</option>
+            <option value="1:1">1:1</option>
+            <option value="4:5">4:5</option>
+          </select>
+          <select id="previewQualSelect" class="ratio-select player-pill-select" title="Chất lượng xem trước">
+            <option value="1" selected>HD</option>
+            <option value="0.5">1/2</option>
+            <option value="0.25">1/4</option>
+          </select>
+          <button class="tl-btn player-icon-btn" id="btnSplitCompare" title="So sánh Trước và Sau">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="12" y1="2" x2="12" y2="22"/></svg>
+          </button>
+          <button class="tl-btn player-icon-btn" id="btnSafeZone" title="Khung an toàn TikTok và Reels">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="7" y="7" width="10" height="10" rx="1" stroke-dasharray="2.5 2"/></svg>
+          </button>
+          <button class="tl-btn player-icon-btn" id="btnPreviewZoom" title="Thu phóng khung xem trước">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          </button>
+          <button class="tl-btn player-icon-btn" id="btnFullscreenPreview" title="Toàn màn hình">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- MODAL: AI GEMINI & GROQ SETTINGS -->
+  <div class="modal-backdrop" id="aiModal">
+    <div class="modal-card" style="width: 780px;">
+      <div class="modal-header">
+        <span class="modal-title">Cài đặt AI Gemini và Groq</span>
+        <button class="win-btn" data-close-modal="aiModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="ai-free-bar">
+          <div>
+            <label class="free-toggle-label">
+              <input type="checkbox" id="chkFreeOnly" checked />
+              <span>Chỉ chọn AI miễn phí cho cả Gemini và Groq</span>
+            </label>
+            <div style="font-size:11px;color:var(--text-secondary);margin-top:2px;">
+              Tự lọc bỏ model trả phí và tự chuyển sang model miễn phí còn hạn mức khi chạm giới hạn ngày.
+            </div>
+          </div>
+          <button class="btn-secondary" id="btnResetDailyUsage">Đặt lại bộ đếm hôm nay</button>
+        </div>
+
+        <div class="usage-summary-grid">
+          <div class="usage-card">
+            <div class="usage-card-top">
+              <strong>Gemini hôm nay</strong>
+              <span class="usage-count-strong" id="geminiTodayTotal">0 lượt</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--text-muted);" id="geminiResetInfo">Tự làm mới lúc 15:00 giờ Việt Nam</div>
+          </div>
+          <div class="usage-card">
+            <div class="usage-card-top">
+              <strong>Groq hôm nay</strong>
+              <span class="usage-count-strong" id="groqTodayTotal">0 lượt</span>
+            </div>
+            <div style="font-size:10.5px;color:var(--text-muted);" id="groqResetInfo">Tự làm mới lúc 07:00 giờ Việt Nam · Đồng bộ header thật</div>
+          </div>
+        </div>
+
+        <div class="ai-provider-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Google Gemini API Key</strong>
+            <span id="geminiConnStatus" style="font-size:11.5px;color:var(--text-muted);">Chưa kiểm tra</span>
+          </div>
+          <div class="ai-row">
+            <input type="password" id="geminiKeyInput" class="text-input" placeholder="Dán Gemini API Key bắt đầu bằng AIza..." />
+            <button class="btn-secondary" id="btnToggleGeminiVis">Hiện</button>
+            <button class="btn-primary" id="btnTestGemini">Kiểm tra kết nối</button>
+          </div>
+        </div>
+
+        <div class="ai-provider-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Groq API Key</strong>
+            <span id="groqConnStatus" style="font-size:11.5px;color:var(--text-muted);">Chưa kiểm tra</span>
+          </div>
+          <div class="ai-row">
+            <input type="password" id="groqKeyInput" class="text-input" placeholder="Dán Groq API Key bắt đầu bằng gsk_..." />
+            <button class="btn-secondary" id="btnToggleGroqVis">Hiện</button>
+            <button class="btn-primary" id="btnTestGroq">Kiểm tra kết nối</button>
+          </div>
+        </div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>Bảng tự động gán Model cho từng tính năng AI</strong>
+          <button class="btn-secondary" id="btnAutoAssignAll">Tự động chọn tối ưu</button>
+        </div>
+
+        <table class="ai-assign-table">
+          <thead>
+            <tr>
+              <th>Tính năng AI</th>
+              <th>Model đang gán</th>
+              <th>Lượt dùng hôm nay</th>
+              <th>Trạng thái</th>
+            </tr>
+          </thead>
+          <tbody id="aiAssignTbody"></tbody>
+        </table>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="aiModal">Đóng</button>
+        <button class="btn-primary" id="btnSaveAiConfig">Lưu cấu hình AI</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: EXPORT VIDEO FFMPEG (CAPCUT 2-COLUMN STYLE) -->
+  <div class="modal-backdrop" id="exportModal">
+    <div class="modal-card" style="width: 720px;">
+      <div class="modal-header">
+        <span class="modal-title" id="exportModalTitle">Xuất - CapCap</span>
+        <button class="win-btn" data-close-modal="exportModal">✕</button>
+      </div>
+      <div class="modal-body export-two-col">
+        <div class="export-cover-col">
+          <div class="export-cover-frame">
+            <img id="exportCoverImg" alt="Ảnh bìa video" />
+            <button class="export-cover-btn" id="btnEditCover">✎ Sửa ảnh bìa</button>
+          </div>
+          <div class="export-ffmpeg-mini" id="exportFfmpegStatus">Đang kiểm tra FFmpeg...</div>
+        </div>
+        <div class="export-form-col">
+          <div class="cc-row"><span class="cc-label">Kiểm tra</span><div id="expPreflightBox" class="pf-strip"></div></div>
+          <div class="cc-row">
+            <span class="cc-label">Vùng xuất</span>
+            <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11.5px;">
+              <input type="checkbox" id="chkExportInOut" style="accent-color:var(--cyan);" />
+              <span id="expInOutRangeLabel">Toàn bộ</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Tên</span>
+            <input id="exportNameInput" class="text-input" value="CapCap_Video" />
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Xuất sang</span>
+            <div class="ai-row" style="flex:1;">
+              <input id="exportPathInput" class="text-input" placeholder="Chọn thư mục và tên tệp xuất..." readonly />
+              <button class="btn-secondary" id="btnPickExportDest" title="Chọn nơi lưu">📁</button>
+            </div>
+          </div>
+
+          <div class="detail-sep"></div>
+          <div class="cc-sec-head">
+            <label class="cc-sec-title"><input type="checkbox" checked style="accent-color:var(--cyan);" /><span>Video</span></label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Xóa hình mờ</span>
+            <label class="cc-switch"><input type="checkbox" id="chkRemoveWatermark" checked /><span class="cc-switch-slider"></span></label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Độ phân giải</span>
+            <select id="exportResSelect" class="select-input">
+              <option value="480">480P</option>
+              <option value="720">720P</option>
+              <option value="1080" selected>1080P</option>
+              <option value="1440">2K</option>
+              <option value="2160">4K</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Tốc độ bit</span>
+            <select id="exportBitrateSelect" class="select-input">
+              <option value="low">Thấp</option>
+              <option value="recommended" selected>Được đề xuất</option>
+              <option value="high">Cao</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Bộ mã hóa</span>
+            <select id="exportCodecSelect" class="select-input">
+              <option value="libx264">H.264 ổn định - libx264</option>
+              <option value="libx265">HEVC gọn nhẹ - libx265</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Định dạng</span>
+            <select id="exportFormatSelect" class="select-input">
+              <option value="mp4" selected>mp4</option>
+              <option value="mov">mov</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Tỷ lệ khung hình</span>
+            <select id="exportFpsSelect" class="select-input">
+              <option value="24">24fps</option>
+              <option value="25">25fps</option>
+              <option value="30" selected>30fps</option>
+              <option value="50">50fps</option>
+              <option value="60">60fps</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Không gian màu</span>
+            <span style="color:var(--text-muted);font-size:11.5px;">Rec. 709 SDR</span>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label">Tiêu đề AI</span>
+            <div style="display:flex;gap:6px;flex:1;">
+              <button class="btn-secondary" id="btnGenExportMeta" type="button">Tạo tiêu đề và mốc chương</button>
+              <button class="btn-secondary" id="btnCopyExportMeta" type="button" style="display:none;">Sao chép</button>
+            </div>
+          </div>
+          <textarea id="exportAiMetaBox" class="textarea-input" style="display:none;min-height:86px;font-size:11px;" readonly></textarea>
+          <div id="exportProgressBox" style="display:none;flex-direction:column;gap:6px;margin-top:6px;">
+            <div style="display:flex;justify-content:space-between;font-size:11.5px;">
+              <span id="exportProgressLabel">Đang xuất video...</span>
+              <span id="exportProgressPct">0%</span>
+            </div>
+            <div class="progress-bar-wrap"><div class="progress-bar-fill" id="exportProgressFill"></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="justify-content:space-between;align-items:center;">
+        <span id="exportEstimateText" style="font-size:11.5px;color:var(--text-secondary);">Khoảng thời gian: 0 giây | Kích thước: khoảng 0 MB</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn-secondary" id="btnAddBatchQueue" title="Thêm vào hàng đợi dựng hàng loạt">+ Hàng đợi</button>
+          <button class="btn-secondary" id="btnRunBatchQueue" title="Chạy toàn bộ hàng đợi">Chạy lô</button>
+          <button class="btn-primary" id="btnStartExport">Xuất</button>
+          <button class="btn-secondary" id="btnCancelExport">Hủy</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PROJECT DETAILS & FFMPEG SETTINGS -->
+  <div class="modal-backdrop" id="projectModal">
+    <div class="modal-card" style="width: 480px;">
+      <div class="modal-header">
+        <span class="modal-title">Sửa đổi Chi tiết dự án và FFmpeg</span>
+        <button class="win-btn" data-close-modal="projectModal">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="control-row">
+          <label>Tên dự án</label>
+          <input id="pmName" class="text-input" />
+        </div>
+        <div class="control-row">
+          <label>Tỷ lệ khung hình</label>
+          <select id="pmRatio" class="select-input">
+            <option value="9:16">9:16 Dọc</option>
+            <option value="16:9">16:9 Ngang</option>
+            <option value="1:1">1:1 Vuông</option>
+            <option value="4:5">4:5 Dọc ngắn</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label>Khung hình FPS</label>
+          <select id="pmFps" class="select-input">
+            <option value="30">30.00fps</option>
+            <option value="60">60.00fps</option>
+            <option value="24">24.00fps</option>
+          </select>
+        </div>
+        <div class="control-row">
+          <label>Đường dẫn FFmpeg</label>
+          <div class="ai-row" style="flex:1;">
+            <input id="pmFfmpegPath" class="text-input" placeholder="Tự động dùng FFmpeg tích hợp hoặc hệ thống" />
+            <button class="btn-secondary" id="btnBrowseFfmpeg">Chọn</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="projectModal">Đóng</button>
+        <button class="btn-primary" id="btnSaveProjectModal">Áp dụng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: SHORTCUTS -->
+  <!-- RIGHT-CLICK CONTEXT MENU FOR TIMELINE CLIPS -->
+  <div id="clipContextMenu" class="context-menu"></div>
+
+  <!-- MODAL: CÀI ĐẶT 4 TAB (BẢN NHÁP, CHỈNH SỬA, HIỆU SUẤT, CHUNG) -->
+  <div class="modal-backdrop" id="settingsModal">
+    <div class="modal-card" style="width: 560px;">
+      <div class="modal-header">
+        <span class="modal-title">Cài đặt</span>
+        <button class="win-btn" data-close-modal="settingsModal">✕</button>
+      </div>
+      <div class="settings-tabs-bar" id="settingsTabsBar">
+        <button class="settings-tab active" data-stab="draft">Bản nháp</button>
+        <button class="settings-tab" data-stab="edit">Chỉnh sửa</button>
+        <button class="settings-tab" data-stab="perf">Hiệu suất</button>
+        <button class="settings-tab" data-stab="screenrec">Ghi màn hình</button>
+        <button class="settings-tab" data-stab="shortcuts">Phím tắt</button>
+        <button class="settings-tab" data-stab="agent">Agent</button>
+        <button class="settings-tab" data-stab="general">Chung</button>
+      </div>
+      <div class="modal-body settings-body">
+        <!-- TAB 1: BẢN NHÁP (image_e64d73) -->
+        <div class="settings-pane active" data-spane="draft">
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:130px;">Lưu vào</span>
+            <div class="ai-row" style="flex:1;">
+              <input id="setDraftDir" class="text-input" readonly />
+              <button class="btn-secondary" id="btnPickDraftDir">📁</button>
+            </div>
+          </div>
+          <div class="cc-row" style="align-items:flex-start;">
+            <span class="cc-label" style="min-width:130px;">Bộ nhớ đệm</span>
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;">
+                <input type="radio" name="cachePolicy" value="keep" id="radCacheKeep" checked style="accent-color:var(--cyan);" />
+                <span>Không xóa</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:6px;cursor:pointer;flex-wrap:wrap;">
+                <input type="radio" name="cachePolicy" value="auto" id="radCacheAuto" style="accent-color:var(--cyan);" />
+                <span>Tự động xóa bộ nhớ đệm từ</span>
+                <select id="setCacheDays" class="select-input" style="width:74px;padding:3px 6px;">
+                  <option value="7">7</option>
+                  <option value="15">15</option>
+                  <option value="30" selected>30</option>
+                  <option value="60">60</option>
+                </select>
+                <span>ngày trước</span>
+              </label>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:130px;">Kích thước bộ nhớ đệm</span>
+            <div style="flex:1;display:flex;align-items:center;gap:10px;">
+              <strong id="setCacheSizeLabel">0 MB</strong>
+              <button class="btn-secondary" id="btnClearCache" title="Xóa bộ nhớ đệm">🗑 Xóa</button>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:130px;">Thư mục cài đặt sẵn</span>
+            <div class="ai-row" style="flex:1;">
+              <input id="setPresetsDir" class="text-input" placeholder="Mặc định theo thư mục dự án" readonly />
+              <button class="btn-secondary" id="btnPickPresetsDir">📁</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: CHỈNH SỬA (image_e64d10) -->
+        <div class="settings-pane" data-spane="edit">
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Tiến hoặc lùi nhiều khung hình</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="setStepFrames" class="cc-num-box" min="1" max="60" value="10" />
+              <span style="color:var(--text-secondary);">khung</span>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Thời lượng ảnh mặc định</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="setImageDur" class="cc-num-box" min="0.5" max="60" step="0.5" value="5.0" />
+              <span style="color:var(--text-secondary);">giây</span>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Âm lượng mục tiêu</span>
+            <select id="setTargetLoudness" class="select-input">
+              <option value="-23">Mặc định -23 LUFS</option>
+              <option value="-16" selected>Mạng xã hội -16 LUFS</option>
+              <option value="-14">YouTube -14 LUFS</option>
+            </select>
+          </div>
+          <div class="detail-sep"></div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Sắp xếp lớp</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setAutoLayer" checked style="accent-color:var(--cyan);" />
+              <span>Tự sắp xếp lớp trong mọi dự án mới theo mặc định</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Tỷ lệ khung hình mặc định</span>
+            <select id="setDefaultFps" class="select-input">
+              <option value="24">24.00 fps</option>
+              <option value="30" selected>30.00 fps</option>
+              <option value="60">60.00 fps</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Mã định thời gian</span>
+            <select id="setTimecodeFmt" class="select-input">
+              <option value="frames" selected>HH:MM:SS:khung</option>
+              <option value="ms">HH:MM:SS.ms</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Âm thanh khi xuất xong</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setExportBeep" checked style="accent-color:var(--cyan);" />
+              <span>Phát âm thanh thông báo khi hoàn thành xuất video</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 3: HIỆU SUẤT (image_e64cf2) -->
+        <div class="settings-pane" data-spane="perf">
+          <div class="cc-row" style="align-items:flex-start;">
+            <span class="cc-label" style="min-width:155px;">Mã hóa và giải mã</span>
+            <div style="flex:1;display:flex;flex-direction:column;gap:8px;">
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="setHwEncode" checked style="accent-color:var(--cyan);" />
+                <span>Tăng tốc mã hóa phần cứng GPU</span>
+              </label>
+              <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                <input type="checkbox" id="setHwDecode" checked style="accent-color:var(--cyan);" />
+                <span>Tăng tốc giải mã phần cứng</span>
+              </label>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Bộ mã hóa GPU</span>
+            <div class="ai-row" style="flex:1;">
+              <select id="setGpuEncoder" class="select-input">
+                <option value="auto">Tự động</option>
+                <option value="h264_nvenc">NVIDIA NVENC</option>
+                <option value="h264_qsv">Intel QSV</option>
+                <option value="h264_amf">AMD AMF</option>
+                <option value="libx264">CPU libx264</option>
+              </select>
+              <button class="btn-secondary" id="btnBenchGpu" type="button">Đo GPU</button>
+              <span id="gpuBenchResult" style="font-size:11px;color:var(--cyan);white-space:nowrap;"></span>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Kết xuất giao diện</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setGpuUi" checked style="accent-color:var(--cyan);" />
+              <span>Kết xuất giao diện bằng GPU</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Tự động tối ưu hóa</span>
+            <select id="setOptimizeMode" class="select-input">
+              <option value="smart" selected>Tối ưu hóa thông minh</option>
+              <option value="speed">Ưu tiên tốc độ</option>
+              <option value="quality">Ưu tiên chất lượng</option>
+            </select>
+          </div>
+          <div class="detail-sep"></div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Chế độ Proxy</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setProxyEnabled" style="accent-color:var(--cyan);" />
+              <span>Bật chế độ này để chỉnh sửa mượt hơn trên máy cấu hình vừa</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Kích thước proxy</span>
+            <div style="flex:1;display:flex;align-items:center;gap:10px;">
+              <strong id="setProxySizeLabel">0 MB</strong>
+              <button class="btn-secondary" id="btnClearProxy">🗑 Xóa</button>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:155px;">Giới hạn bộ nhớ đệm</span>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <input type="number" id="setMaxCacheGb" class="cc-num-box" min="1" max="100" value="10" />
+              <span style="color:var(--text-secondary);">GB</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB: GHI MÀN HÌNH -->
+        <div class="settings-pane" data-spane="screenrec">
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Độ phân giải quay</span>
+            <select id="setScreenRecRes" class="select-input">
+              <option value="720">720P · 1280x720</option>
+              <option value="1080" selected>1080P · 1920x1080</option>
+              <option value="1440">2K · 2560x1440</option>
+              <option value="source">Giữ nguyên độ phân giải màn hình</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Tốc độ khung hình</span>
+            <select id="setScreenRecFps" class="select-input">
+              <option value="24">24 fps</option>
+              <option value="30" selected>30 fps</option>
+              <option value="60">60 fps mượt</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Chất lượng bitrate</span>
+            <select id="setScreenRecBitrate" class="select-input">
+              <option value="2500000">Gọn nhẹ · 2.5 Mbps</option>
+              <option value="4500000" selected>Tiêu chuẩn · 4.5 Mbps</option>
+              <option value="8000000">Sắc nét cao · 8 Mbps</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Đếm ngược trước khi quay</span>
+            <select id="setScreenRecCountdown" class="select-input">
+              <option value="0">Quay ngay lập tức</option>
+              <option value="3" selected>3 giây</option>
+              <option value="5">5 giây</option>
+            </select>
+          </div>
+          <div class="detail-sep"></div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Âm thanh Micro</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setScreenRecMic" checked style="accent-color:var(--cyan);" />
+              <span>Bật thu âm Micro mặc định khi ghi màn hình</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Cửa sổ CapCap</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setScreenRecMinOnRec" checked style="accent-color:var(--cyan);" />
+              <span>Tự thu nhỏ cửa sổ CapCap khi bắt đầu quay</span>
+            </label>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:165px;">Sau khi dừng ghi</span>
+            <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input type="checkbox" id="setScreenRecAutoTimeline" checked style="accent-color:var(--cyan);" />
+              <span>Tự thêm vào Tệp phương tiện dự án và đưa lên Timeline V1</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- TAB 4: PHÍM TẮT -->
+        <div class="settings-pane" data-spane="shortcuts">
+          <div class="ai-row" style="gap:6px;margin-bottom:4px;">
+            <input id="setShortcutSearch" class="text-input" placeholder="Tìm nhanh phím tắt... Bấm vào ô phím để đổi" style="flex:1;" />
+            <button class="btn-secondary" id="btnResetShortcuts" type="button">Đặt lại mặc định</button>
+          </div>
+          <div id="shortcutConflictAlert" class="shortcut-conflict-alert"></div>
+          <div id="settingsShortcutsList" class="settings-shortcuts-list"></div>
+        </div>
+
+        <!-- TAB 5: HƯỚNG DẪN AGENT -->
+        <div class="settings-pane" data-spane="agent">
+          <div class="agent-guide-card">
+            <div class="agent-guide-title">Kết nối CapCap với Gemini Task trên máy tính</div>
+            <ol class="agent-step-list">
+              <li><strong>Bước 1 · Tải và mở Gemini trên PC</strong>: Cài đặt ứng dụng Gemini dành cho máy tính hoặc mở Gemini Task trên Windows có hỗ trợ kết nối thư mục cục bộ.</li>
+              <li><strong>Bước 2 · Kết nối thư mục dự án CapCap</strong>: Trong Gemini Task, cấp quyền truy cập vào thư mục <code>CapCap</code> hoặc thư mục cầu nối bên dưới để Gemini đọc trạng thái dòng thời gian và gửi lệnh trực tiếp.</li>
+              <li><strong>Bước 3 · Mở CapCap và ra lệnh tự nhiên</strong>: Giữ CapCap đang mở, sau đó nhắn yêu cầu dựng video trong Gemini Task như nhập clip, cắt khoảng lặng, thêm phụ đề hoặc xuất video. Con chuột ảo sẽ di chuyển trực tiếp theo từng thao tác của Agent.</li>
+            </ol>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:128px;">Thư mục cầu nối</span>
+            <div class="ai-row" style="flex:1;gap:6px;">
+              <input id="agentBridgePathInput" class="text-input" readonly />
+              <button class="btn-secondary" id="btnAgentCopyBridgePath" type="button">Sao chép</button>
+              <button class="btn-secondary" id="btnAgentOpenBridgeDir" type="button">Mở thư mục Bridge</button>
+            </div>
+          </div>
+          <div class="agent-guide-card">
+            <div class="agent-guide-title">Ý nghĩa 3 màu chấm trên ô Agent</div>
+            <div class="agent-dot-legend">
+              <div class="agent-legend-item"><span class="agent-dot gray"></span><span><strong>Chấm xám</strong>: Agent đang rảnh và sẵn sàng nhận lệnh từ Gemini Task.</span></div>
+              <div class="agent-legend-item"><span class="agent-dot green"></span><span><strong>Chấm xanh lá</strong>: Gemini Task đang trực tiếp chỉnh sửa kèm con chuột ảo trên giao diện.</span></div>
+              <div class="agent-legend-item"><span class="agent-dot red"></span><span><strong>Chấm đỏ</strong>: Tạm dừng khi bạn bấm ô Agent hoặc chạm vào thanh timeline. Nếu không có thao tác mới trên timeline trong 10 giây, Agent tự tiếp tục lại.</span></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 5: CHUNG -->
+        <div class="settings-pane" data-spane="general">
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Đường dẫn FFmpeg</span>
+            <div class="ai-row" style="flex:1;">
+              <input id="setFfmpegPath" class="text-input" placeholder="Tự động dùng FFmpeg tích hợp" />
+              <button class="btn-secondary" id="btnSetBrowseFfmpeg">Chọn</button>
+            </div>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Trí tuệ nhân tạo</span>
+            <button class="btn-secondary" id="btnSetOpenAiModal">Mở cấu hình AI Gemini và Groq</button>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Chế độ giao diện</span>
+            <select id="setThemeSelect" class="select-input" style="max-width:200px;">
+              <option value="dark">Tối mặc định</option>
+              <option value="light">Sáng</option>
+            </select>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Ngôn ngữ giao diện</span>
+            <span style="color:var(--text-primary);">Tiếng Việt</span>
+          </div>
+          <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Phiên bản</span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span style="color:var(--cyan);font-weight:600;">CapCap Desktop v1.7.1</span>
+              <button class="btn-secondary" id="btnCheckUpdate" type="button" style="padding:3px 9px;font-size:11px;">Kiểm tra cập nhật</button>
+              <span id="updateStatusLabel" style="font-size:11px;color:var(--text-muted);"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button class="btn-primary" id="btnSaveSettings" style="padding:8px;">Lưu</button>
+        <button class="btn-secondary" data-close-modal="settingsModal" style="padding:8px;">Hủy</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING MINIMALIST AI EDITOR MINI CHAT -->
+  <section id="aiEditorFloat" class="ai-editor-float" aria-label="AI Editor">
+    <header id="aiEdDragHandle" class="ai-ed-header" title="Kéo để di chuyển khung AI Editor">
+      <div class="ai-ed-title-wrap">
+        <span class="ai-ed-grip" aria-hidden="true">⋮⋮</span>
+        <span class="ai-ed-spark">✨</span>
+        <span class="ai-ed-title">AI Editor</span>
+      </div>
+      <div class="ai-ed-head-right">
+        <button id="btnAiModelPill" class="ai-ed-model-pill" type="button" title="Đổi chế độ tự xoay model miễn phí">
+          <span class="ai-ed-dot"></span>
+          <span id="aiEdModelShort">Tự xoay miễn phí</span>
+        </button>
+        <button id="btnAiEdResize" class="ai-ed-icon-btn" type="button" title="Mở rộng hoặc thu gọn khung">⤢</button>
+        <button id="btnAiEdMin" class="ai-ed-icon-btn" type="button" title="Đóng khung AI Editor">—</button>
+      </div>
+      <div id="aiEdModelPop" class="ai-ed-model-pop">
+        <div class="ai-ed-pop-label">Chế độ xoay model miễn phí</div>
+        <select id="aiEdModelMode" class="select-input">
+          <option value="auto" selected>Tự xoay miễn phí · Ưu tiên Flash Lite</option>
+          <option value="deep">Tư duy sâu · Ưu tiên Gemini Flash</option>
+          <option value="groq">Tốc độ cao · Ưu tiên Groq Llama 3.3</option>
+        </select>
+        <div class="ai-ed-pop-hint">Tự động chuyển model miễn phí khác khi chạm giới hạn lượt dùng.</div>
+      </div>
+    </header>
+
+    <div id="aiEdMessages" class="ai-ed-messages"></div>
+
+    <div id="aiEdPromptDrawer" class="ai-ed-prompt-drawer">
+      <div class="ai-ed-drawer-head">
+        <span>20 mẫu lệnh AI Editor</span>
+        <button id="btnAiEdClosePrompts" class="ai-ed-icon-btn" type="button" title="Đóng danh sách mẫu lệnh">✕</button>
+      </div>
+      <div id="aiEdPromptCats" class="ai-ed-prompt-cats">
+        <button type="button" class="ai-ed-cat-btn active" data-ed-pcat="all">Tất cả 20</button>
+        <button type="button" class="ai-ed-cat-btn" data-ed-pcat="cut">Cắt dựng</button>
+        <button type="button" class="ai-ed-cat-btn" data-ed-pcat="text">Chữ</button>
+        <button type="button" class="ai-ed-cat-btn" data-ed-pcat="audio">Âm thanh</button>
+        <button type="button" class="ai-ed-cat-btn" data-ed-pcat="fx">Màu &amp; FX</button>
+      </div>
+      <div id="aiEdPromptList" class="ai-ed-prompt-list"></div>
+    </div>
+
+    <div class="ai-ed-quick-bar">
+      <button id="btnAiEdPrompts" class="ai-ed-chip prompt-trigger" type="button">20 mẫu lệnh</button>
+      <button class="ai-ed-chip" type="button" data-ed-quick="silence">Cắt lặng</button>
+      <button class="ai-ed-chip" type="button" data-ed-quick="caption">Chữ Anton</button>
+      <button class="ai-ed-chip" type="button" data-ed-quick="bgm">Nhạc -18 dB</button>
+    </div>
+
+    <form id="aiEdForm" class="ai-ed-input-bar">
+      <input id="aiEdInput" class="ai-ed-input" type="text" placeholder="Nhập lệnh dựng video..." autocomplete="off" />
+      <button class="ai-ed-send-btn" type="submit" title="Gửi lệnh">↑</button>
+    </form>
+  </section>
+
+  <!-- MODAL: GHI MÀN HÌNH -->
+  <div class="modal-backdrop" id="screenRecModal">
+    <div class="modal-card" style="width: 640px;">
+      <div class="modal-header">
+        <span class="modal-title">Ghi màn hình</span>
+        <button class="win-btn" data-close-modal="screenRecModal">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span style="font-size:12px;color:var(--text-secondary);">Chọn màn hình hoặc cửa sổ cần ghi · <strong id="screenRecSpecSummary" style="color:var(--cyan);">1080P · 30fps</strong></span>
+          <div style="display:flex;gap:6px;">
+            <button class="btn-secondary" id="btnOpenScreenRecSettings" type="button">⚙ Thông số</button>
+            <button class="btn-secondary" id="btnRefreshScreenSources" type="button">↻ Làm mới</button>
+          </div>
+        </div>
+        <div id="screenSourcesGrid" class="screen-sources-grid"></div>
+        <div style="display:flex;gap:16px;flex-wrap:wrap;padding-top:4px;">
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="chkScreenMic" checked style="accent-color:var(--cyan);" />
+            <span>Thu âm thanh từ Micro</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="chkScreenMinOnRec" checked style="accent-color:var(--cyan);" />
+            <span>Thu nhỏ cửa sổ CapCap khi bắt đầu ghi</span>
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="screenRecModal">Hủy</button>
+        <button class="btn-primary" id="btnStartScreenRec">⏺ Bắt đầu ghi màn hình</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: THIẾT KẾ ẢNH BÌA NHANH -->
+  <div class="modal-backdrop" id="coverDesignerModal">
+    <div class="modal-card" style="width: 560px;">
+      <div class="modal-header">
+        <span class="modal-title">Ảnh bìa</span>
+        <button class="win-btn" data-close-modal="coverDesignerModal">✕</button>
+      </div>
+      <div class="modal-body" style="gap:10px;">
+        <div class="cover-preview-wrap">
+          <canvas id="coverDesignerCanvas" width="1280" height="720"></canvas>
+        </div>
+        <div class="ai-row" style="gap:6px;">
+          <input id="coverTitleInput" class="text-input" placeholder="Tiêu đề chính" style="flex:1;" />
+          <input id="coverSubInput" class="text-input" placeholder="Dòng phụ" style="flex:1;" />
+        </div>
+        <div class="ai-row" style="gap:8px;justify-content:space-between;flex-wrap:wrap;">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <select id="coverRatioSelect" class="select-input" style="width:84px;">
+              <option value="16:9" selected>16:9</option>
+              <option value="9:16">9:16</option>
+            </select>
+            <select id="coverPosSelect" class="select-input" style="width:88px;">
+              <option value="top">Trên</option>
+              <option value="center">Giữa</option>
+              <option value="bottom" selected>Dưới</option>
+            </select>
+          </div>
+          <div class="cover-colors" id="coverColorRow">
+            <button type="button" class="cover-color-dot active" data-ccolor="#ffd54f" style="background:#ffd54f;" title="Vàng"></button>
+            <button type="button" class="cover-color-dot" data-ccolor="#00e5ff" style="background:#00e5ff;" title="Xanh ngọc"></button>
+            <button type="button" class="cover-color-dot" data-ccolor="#ffffff" style="background:#ffffff;" title="Trắng"></button>
+            <button type="button" class="cover-color-dot" data-ccolor="#ff5252" style="background:#ff5252;" title="Đỏ"></button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn-secondary" data-close-modal="coverDesignerModal">Đóng</button>
+        <button class="btn-secondary" id="btnApplyCoverProject">Đặt ảnh bìa</button>
+        <button class="btn-primary" id="btnExportCoverPng">Xuất PNG</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- FLOATING SCREEN RECORDING INDICATOR -->
+  <div id="screenRecFloatingBar" class="screen-rec-bar">
+    <span class="screen-rec-dot"></span>
+    <span>Đang ghi màn hình</span>
+    <strong id="screenRecTimer">00:00</strong>
+    <button id="btnStopScreenRecFloat" class="screen-rec-stop-btn" type="button">⏹ Dừng và lưu</button>
+  </div>
+
+  <!-- GEMINI PREVIEW / DIFF BRANCH BAR -->
+  <div id="geminiDiffBar" class="gemini-diff-bar">
+    <span id="geminiDiffLabel">Gemini: Không đổi</span>
+    <button id="btnDiffAccept" class="btn-primary" type="button" style="padding:3px 9px;font-size:11px;">Chấp nhận</button>
+    <button id="btnDiffReject" class="btn-secondary" type="button" style="padding:3px 9px;font-size:11px;">Hoàn tác</button>
+  </div>
+
+  <div class="toast" id="toastEl"></div>
+
+  <script src="js/html-safe.js"></script>
+  <script src="js/catalog.js"></script>
+  <script src="js/caption-ass.js"></script>
+  <script src="js/bgm-synth.js"></script>
+  <script src="js/ai-router.js"></script>
+  <script src="js/pro-engine.js"></script>
+  <script src="js/history-panel.js"></script>
+  <script src="js/preflight-check.js"></script>
+  <script src="js/shared-assets.js"></script>
+  <script src="js/audio-timeline-tools.js"></script>
+  <script src="js/media-organizer.js"></script>
+  <script src="js/motion-fx-engine.js"></script>
+  <script src="js/color-voice-tts.js"></script>
+  <script src="js/ai-automation-engine.js"></script>
+  <script src="js/ai-editor.js"></script>
+  <script src="js/gemini-bridge.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

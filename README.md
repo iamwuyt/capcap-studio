@@ -1,0 +1,24 @@
+# CapCap Studio — Trình dựng video cục bộ FFmpeg và AI Gemini + Groq
+
+## Tính năng nổi bật
+- Giao diện tiếng Việt chuẩn bố cục dọc 9:16 với cột Trình phát cao toàn màn hình bên phải, 11 tab công cụ bên trái, bảng Chi tiết và Inspector ở giữa, Dòng thời gian đa track bên dưới.
+- Tích hợp động cơ **FFmpeg** cục bộ, hỗ trợ cắt, tách, ghép, chỉnh tốc độ, lọc ồn, chỉnh màu, gắn phụ đề SRT và xuất H.264, HEVC, tận dụng tăng tốc phần cứng AMD AMF, NVIDIA NVENC hoặc Intel QSV nếu máy hỗ trợ.
+- Trung tâm **AI Gemini và Groq**: nhập API Key, kiểm tra kết nối trực tiếp, quét toàn bộ model đang khả dụng trên key và tự động gán model tối ưu cho từng tính năng AI gồm Phụ đề tự động, Kịch bản, Phân tích khung hình, Tạo ảnh AI và Đọc văn bản thành giọng nói.
+
+## Yêu cầu trên Windows để đóng gói .exe
+- Cài sẵn **Node.js 18 trở lên** từ trang chủ nodejs.org.
+
+## 1 lệnh PowerShell đóng gói thành file .exe
+Mở PowerShell ngay trong thư mục giải nén của CapCap và chạy:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\build-capcap.ps1
+```
+
+Hoặc chạy trực tiếp 1 dòng không cần gọi file script:
+
+```powershell
+npm install; if ($LASTEXITCODE -eq 0) { npm test }; if ($LASTEXITCODE -eq 0) { $env:CSC_IDENTITY_AUTO_DISCOVERY="false"; npx electron-builder --win --x64 }
+```
+
+File cài đặt `CapCap-Setup-1.7.1.exe` và bản chạy ngay `CapCap.exe` sẽ nằm trong thư mục `dist`.
