@@ -31,7 +31,9 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     catch (_) { return (file && file.path) || ''; }
   },
   pickFfmpegPath: () => ipcRenderer.invoke('dialog:pick-ffmpeg'),
-  pickExportPath: (defaultName) => ipcRenderer.invoke('dialog:save-export', defaultName),
+  connectClaude: () => ipcRenderer.invoke('bridge:connect-claude'),
+  exportTarget: (payload) => ipcRenderer.invoke('export:target', payload),
+  playExported: () => ipcRenderer.invoke('export:play-last'),
   saveProject: (projectData, targetPath) => ipcRenderer.invoke('project:save', projectData, targetPath),
   openProject: () => ipcRenderer.invoke('project:open'),
   openInExplorer: (targetPath) => ipcRenderer.invoke('shell:open-path', targetPath),

@@ -57,10 +57,18 @@
     return Boolean(tc.karaoke) || tc.captionAnim === 'karaoke' || resolveAnim(tc).mode === 'karaoke';
   }
 
-  function karaokeAccent(tc) {
-    const meta = resolveAnim(tc);
-    if (meta.mode === 'karaoke' && !tc.karaoke) return meta.accent;
-    return tc.karaokeColor || (meta.mode === 'karaoke' ? meta.accent : '#ffd54f');
+  // Hiệu ứng luôn dùng màu chữ đã chọn: từ chưa đọc thì dịu đi, chữ trên hộp thì lấy màu tương phản
+  function karaokeColors(tc) {
+    const hit = tc.color || '#ffffff';
+    const c = parseColor(hit);
+    const bright = (0.299 * c.r + 0.587 * c.g + 0.114 * c.b) / 255 > 0.45;
+    const mix = (v) => hex2((v + (bright ? 0 : 255)) / 2);
+    return { hit, dim: `#${mix(c.r)}${mix(c.g)}${mix(c.b)}`, onBox: bright ? '#111111' : '#ffffff' };
+  }
+
+  // Bề rộng tối đa của một dòng (% khung hình), thu hẹp thì chữ tự xuống dòng
+  function wrapWidthOf(tc, canvasW) {
+    return (canvasW * Math.max(10, Math.min(100, Number(tc.wrapWidth) || 90))) / 100;
   }
 
   function applyCase(text, mode) {
@@ -157,7 +165,8 @@
       opacity: tc.blendEnabled !== false ? clamp01(Number(tc.opacity ?? 100) / 100) : 1,
       strokeW: tc.strokeEnabled !== false ? Math.max(0, strokeW) : 0,
       strokeColor: tc.strokeColor || '#000000',
-      color: meta.mode === 'word' && meta.accent && meta.id !== 'word_pop' && !isKaraoke(tc) ? meta.accent : (tc.color || '#ffffff'),
+      color: tc.color || '#ffffff',
+      glowColor: meta.glow ? (tc.color || '#ffffff') : '',
       bgColor: tc.bgEnabled !== false ? (tc.bgColor || '') : '',
       lineStep: fontSize * 1.25 + (Number(tc.lineHeight) || 0)
     };
@@ -172,7 +181,7 @@
     const m = ctx.measureText('Ag');
     return {
       dy: rnd(((m.fontBoundingBoxDescent || 0) - (m.fontBoundingBoxAscent || 0)) / 2),
-      lines: wrapLines(ctx, text, canvasW * 0.9).map((t) => ({ t, w: width(t) })),
+      lines: wrapLines(ctx, text, wrapWidthOf(tc, canvasW)).map((t) => ({ t, w: width(t) })),
       words: text.trim().split(/\s+/).filter(Boolean).map((t) => ({ t, w: width(t), adv: width(`${t} `) })),
       full: width(text.trim().split(/\s+/).join(' '))
     };
@@ -203,7 +212,7 @@
       let line = '';
       for (const w of para.split(/\s+/).filter(Boolean)) {
         const next = line ? `${line} ${w}` : w;
-        if (line && width(next) > canvasW * 0.9) { lines.push(line); line = w; } else line = next;
+        if (line && width(next) > wrapWidthOf(tc, canvasW)) { lines.push(line); line = w; } else line = next;
       }
       lines.push(line);
     }
@@ -287,14 +296,14 @@
     if (isKaraoke(tc)) {
       const s = getAnimState(tc, 0);
       const words = getTimedWords(tc);
-      const accent = karaokeAccent(tc);
+      const tone = karaokeColors(tc);
       const an = 5;
-      const rows = wrapKaraokeWords(lay.words, canvasW * 0.9);
+      const rows = wrapKaraokeWords(lay.words, wrapWidthOf(tc, canvasW));
       const rowY = (n) => (n - (rows.length - 1) / 2) * st.lineStep;
       if (st.meta.mode === 'karaoke' && st.meta.style === 'box') {
         // Kiểu hộp: khung màu nhảy theo từng từ, đúng như xem trước
         const baseCol = assColor(parseColor(st.color));
-        const hitCol = assColor(parseColor(st.meta.activeColor || '#111111'));
+        const hitCol = assColor(parseColor(tone.onBox));
         words.forEach((w, i) => {
           const to = i === words.length - 1 ? start + dur : w.end;
           rows.forEach((row, n) => {
@@ -302,7 +311,7 @@
             const body = [];
             for (let j = row.from; j <= row.to; j++) {
               const adv = lay.words[j].adv;
-              if (j === i) emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, rowY(n) - st.fontSize * 0.62), accent), rectText(adv, st.fontSize * 1.25));
+              if (j === i) emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, rowY(n) - st.fontSize * 0.62), tone.hit), rectText(adv, st.fontSize * 1.25));
               body.push(j === i ? `{\\1c${hitCol}}${assEscape(words[j].word)}{\\1c${baseCol}}` : assEscape(words[j].word));
               cursor += adv;
             }
@@ -320,7 +329,7 @@
           doneCs += cs;
           body.push(`{\\kf${cs}}${assEscape(words[j].word)}`);
         }
-        const tags = `${textTags(s, place(st, s, 0, rowY(n) + dy), an, { color: accent })}\\2c${assColor(parseColor(st.color))}\\2a${assAlpha(st.opacity)}`;
+        const tags = `${textTags(s, place(st, s, 0, rowY(n) + dy), an, { color: tone.hit })}\\2c${assColor(parseColor(tone.dim))}\\2a${assAlpha(st.opacity)}`;
         emit(3, start, start + dur, tags, (lead > 0 ? `{\\k${lead}}` : '') + body.join(' '));
       });
       return out;
@@ -338,7 +347,7 @@
       else runs.push({ key, s, from: k, to: k });
     }
     const an = st.align === 'left' ? 4 : (st.align === 'right' ? 6 : 5);
-    const glow = st.meta.glow || '';
+    const glow = st.glowColor;
     const shadow = !glow && tc.shadow ? String(tc.shadow) : '';
     const hardShadow = shadow.startsWith('4px') || shadow.startsWith('3px');
     const softShadow = shadow.includes('12px') || shadow.includes('14px');
@@ -405,5 +414,5 @@
     ].join('\n');
   }
 
-  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeAccent, displayTextOf, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
+  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
 });

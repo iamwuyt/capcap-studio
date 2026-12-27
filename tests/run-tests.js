@@ -24,6 +24,8 @@ const jsFiles = [
   'electron/ai-service.js',
   'electron/updater-service.js',
   'electron/light-update.js',
+  'electron/claude-bridge/server.js',
+  'electron/claude-bridge/pack.js',
   'electron/boot.js',
   'renderer/js/html-safe.js',
   'renderer/js/catalog.js',

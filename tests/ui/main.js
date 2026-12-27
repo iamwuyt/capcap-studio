@@ -1,5 +1,5 @@
 // Chạy CapCap thật trong Electron với thư mục dữ liệu tạm, thao tác qua giao diện và cầu nối Gemini
-const { app, dialog, BrowserWindow, session } = require('electron');
+const { app, dialog, shell, BrowserWindow, session } = require('electron');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -316,8 +316,45 @@ const tests = [
     assert.deepStrictEqual([c.s1.captionAnim, c.s2.captionAnim], ['typewriter', 'typewriter']);
     await openTab('captions');
     assert.strictEqual(await js(`document.querySelectorAll('#mediaBody [data-capanim]').length`), 0, 'Hiệu ứng chữ không còn nằm trong Chú thích');
-    await click('btnGoTextFx');
-    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody [data-capanim]').length`), 32);
+  }],
+  ['Chữ mới và chú thích là văn bản thuần, kéo hẹp thì xuống dòng', async () => {
+    const p = makeProject('PT', [{ ...video, duration: 6 }], media);
+    await openProject(p);
+    await openTab('text');
+    await js(`document.querySelector('[data-textsub="fonts"]').click();0`);
+    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody [data-json-tpl]').length`), 0, 'Hàng mẫu Hook Đậm đã bỏ');
+    await js(`document.querySelector('[data-pick-font="Lobster"]').click();0`);
+    await openTab('captions');
+    await click('btnAddManualCaption');
+    await js(`document.querySelector('[data-ttab="style"]').click();0`);
+    await js(`(()=>{const e=document.getElementById('inspTextContent');e.value='Văn bản dài để thử xuống dòng';e.dispatchEvent(new Event('input'));const w=document.getElementById('inspWrapWidth');w.value=30;w.dispatchEvent(new Event('input'))})()`);
+    await sleep(300);
+    await menu('go-home');
+    await sleep(700);
+    const made = readJson(p).clips.filter((c) => c.type === 'text');
+    assert.strictEqual(made.length, 2);
+    for (const c of made) assert.deepStrictEqual([c.captionAnim, c.karaoke, c.strokeWidth, c.bgColor, c.shadow], ['none', false, 0, '', ''], JSON.stringify(c));
+    assert(made.some((c) => c.wrapWidth === 30));
+  }],
+  ['Xuất từ giao diện: thư mục mặc định, thanh %, báo xong, không ghi đè', async () => {
+    await openProject(makeProject('X', [{ ...video, duration: 2 }], media));
+    const seen = [];
+    for (const want of ['Thu/xuat.mp4', 'Thu/xuat (1).mp4']) {
+      await click('btnExportTop');
+      await sleep(900);
+      await js(`(()=>{const n=document.getElementById('exportNameInput');n.value='Thu/xuat';n.dispatchEvent(new Event('input'))})()`);
+      await sleep(600);
+      const file = path.join(DRAFT, 'Video-xuat', want.replace('/', '_'));
+      assert.strictEqual(await js(`document.getElementById('exportPathInput').value`), file);
+      await click('btnStartExport');
+      const run = () => js(`(()=>{const b=document.getElementById('exportProgressBox');return {s:b.dataset.state,h:b.offsetHeight,l:document.getElementById('exportProgressLabel').textContent,p:document.getElementById('exportProgressPct').textContent,t:document.getElementById('btnExportTop').textContent.trim()}})()`);
+      const done = await until(async () => { const r = await run(); seen.push(r); return r.s === 'done' ? r : null; }, 'xuất xong', 90000);
+      assert(/^Đã xuất xong/.test(done.l) && done.t === 'Xuất', JSON.stringify(done));
+      assert(fs.statSync(file).size > 1000);
+      await js(`document.querySelector('[data-close-modal="exportModal"]').click();0`);
+    }
+    const running = seen.filter((r) => r.s === 'run');
+    assert(running.length > 0 && running.every((r) => r.h > 20 && /^Đã chạy \d\d:\d\d/.test(r.l) && /%$/.test(r.p) && /^Xuất \d+%$/.test(r.t)), JSON.stringify(running.slice(0, 3)));
   }],
   ['Thêm nhạc, hiệu ứng âm thanh, nhãn dán có sẵn rồi xuất video', async () => {
     await openProject(makeProject('T', [{ ...video, hasAudio: true }], media));
@@ -380,6 +417,59 @@ const tests = [
     assert(s.clips[0].duration > 2 && s.clips[0].duration < 12, `Thời lượng bản ghi ${s.clips[0].duration}`);
     assert.strictEqual(BrowserWindow.getAllWindows().length, 1, 'Thanh nổi phải đóng lại');
     assert.strictEqual(win.isMinimized(), false, 'CapCap phải hiện lại');
+  }],
+  ['Toàn màn hình có thanh phát, tua được và thoát được', async () => {
+    await openProject(makeProject('FS', [{ ...video, duration: 4 }], media));
+    const on = () => js(`Boolean(document.fullscreenElement)`);
+    await js(`document.getElementById('btnFullscreenPreview').click();0`);
+    await until(on, 'vào toàn màn hình', 8000);
+    await sleep(400);
+    await js(`(()=>{const f=document.getElementById('fsSeek');f.value=500;f.dispatchEvent(new Event('input'));f.dispatchEvent(new Event('change'))})()`);
+    const r = await js(`(()=>{const b=document.querySelector('.fs-bar').getBoundingClientRect(),c=document.getElementById('previewCanvas').getBoundingClientRect();return{bar:b.width>300&&b.height>40,full:Math.abs(c.height-innerHeight)<2,t:document.getElementById('fsCur').textContent}})()`);
+    if (process.env.CAPCAP_SHOT) fs.writeFileSync(process.env.CAPCAP_SHOT, (await win.webContents.capturePage()).toPNG());
+    assert.deepStrictEqual(r, { bar: true, full: true, t: '00:00:02:00' });
+    await js(`document.getElementById('fsExit').click();0`);
+    await until(async () => !(await on()), 'thoát toàn màn hình', 8000);
+  }],
+  ['Lọc phương tiện theo Ảnh, Video, Âm thanh', async () => {
+    const one = (id, type) => ({ ...media[0], id, type, name: `${id}.x` });
+    await openProject(makeProject('L', [], [one('v1', 'video'), one('v2', 'video'), one('i1', 'image'), one('a1', 'audio')]));
+    await openTab('media');
+    const shown = async (t) => { await js(`document.querySelector('[data-mtype="${t}"]').click();0`); return js(`[...document.querySelectorAll('#mediaBody .media-card')].map((c) => c.dataset.mid).join()`); };
+    assert.deepStrictEqual([await shown('image'), await shown('video'), await shown('audio'), await shown('all')], ['i1', 'v1,v2', 'a1', 'v1,v2,i1,a1']);
+  }],
+  ['Cầu nối Claude Desktop: đóng gói, xem, chỉnh, chụp hình, chặn lệnh lạ', async () => {
+    await openProject(makeProject('CL', [{ ...video, duration: 4 }], media));
+    const opened = [];
+    shell.openPath = async (f) => { opened.push(f); return ''; };
+    await js(`document.getElementById('btnConnectClaude').click();0`);
+    await until(() => opened.length, 'mở tệp mcpb');
+    assert.strictEqual(opened[0], path.join(BRIDGE, 'CapCap-Claude.mcpb'));
+    assert.strictEqual(fs.readFileSync(opened[0]).subarray(0, 4).toString('latin1'), 'PK\x03\x04');
+    const child = require('child_process').spawn(process.execPath, [path.join(APP, 'electron', 'claude-bridge', 'server.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', CAPCAP_BRIDGE_DIR: BRIDGE }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const got = new Map();
+    let buf = '';
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', (d) => { buf += d; const parts = buf.split('\n'); buf = parts.pop(); for (const l of parts) { const m = JSON.parse(l); got.set(m.id, m); } });
+    let id = 0;
+    const rpc = async (method, params) => { const n = ++id; child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id: n, method, params })}\n`); return until(() => got.get(n), method, 60000); };
+    const call = async (name, args) => (await rpc('tools/call', { name, arguments: args })).result;
+    try {
+      const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
+      assert.strictEqual(init.result.protocolVersion, '2025-06-18');
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 4);
+      await sleep(600);
+      assert(JSON.parse((await call('capcap_state', {})).content[0].text).clips.length === 1);
+      const edit = await call('capcap_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
+      const clip = JSON.parse(edit.content[0].text).clips.find((c) => c.text === 'Chào từ Claude');
+      assert(clip && clip.start === 1 && clip.captionAnim === 'none', edit.content[0].text.slice(0, 300));
+      const shot = await call('capcap_snapshot', { time: 1.5 });
+      assert.strictEqual(Buffer.from(shot.content[0].data, 'base64').subarray(0, 2).toString('hex'), 'ffd8');
+      assert.strictEqual((await call('capcap_edit', { actions: [{ type: 'xoa_het' }] })).isError, true);
+      assert.strictEqual((await rpc('khong/co')).error.code, -32601);
+    } finally {
+      child.kill();
+    }
   }],
   ['Giao diện sáng và tối đều đủ tương phản ở mọi tab', async () => {
     const scan = () => js(`(() => {

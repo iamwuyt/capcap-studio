@@ -283,13 +283,14 @@
         ensureHistory();
         const presetId = act.preset || '';
         const preset = Pro.QUICK_TEXT_PRESETS.find((p) => p.id === presetId);
-        const fontId = act.fontFamily || (preset && preset.fontFamily) || 'Anton';
+        const fontId = act.fontFamily || (preset && preset.fontFamily) || null;
         const dur = Math.max(0.8, Number(act.duration) || (preset && preset.duration) || 3);
         const startSec = act.start !== undefined && act.start !== null ? Math.max(0, Number(act.start)) : state.currentTime;
-        addTextClip(String(act.text || 'Tiêu đề CapCap'), startSec, dur, fontId);
+        addTextClip(String(act.text || 'Văn bản mặc định'), startSec, dur, fontId);
         const added = state.clips.find((c) => c.id === state.selectedClipId);
         if (added) {
           added.captionAnim = act.captionAnim || (preset && preset.captionAnim) || added.captionAnim;
+          added.karaoke = added.captionAnim === 'karaoke';
           if (act.fontSize || (preset && preset.fontSize)) added.fontSize = Number(act.fontSize || preset.fontSize);
           if (act.color) added.color = act.color;
           if (act.yPos !== undefined) added.yPos = Number(act.yPos);

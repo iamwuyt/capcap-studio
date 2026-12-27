@@ -101,6 +101,19 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const long = CaptionAss.buildCaptionAss([cap({ karaoke: true, text: 'Sẵn sàng xuất sắc nét ngay lập tức' })], {}).split('\n').filter((l) => l.startsWith('Dialogue'));
     assert(long.length > 1 && long.every((l) => l.includes('\\kf')), 'Karaoke dài phải xuống dòng');
     assert.strictEqual(new Set(long.map((l) => /\\pos\([^,]+,([^)]+)\)/.exec(l)[1])).size, long.length, 'Mỗi dòng Karaoke phải có chỗ riêng');
+    // Hiệu ứng nào cũng phải giữ màu chữ đã chọn, trừ hai bóng lệch của Glitch
+    const Cat = require('../renderer/js/catalog.js');
+    const ids = new Set(Cat.TEXT_EFFECTS.flatMap((e) => [e.id, ...(e.same || [])]));
+    for (const a of Cat.CAPTION_ANIMATIONS) assert(ids.has(a.id), `Hiệu ứng cũ ${a.id} phải thuộc một nhóm`);
+    for (const id of ids) {
+      const ass = CaptionAss.buildCaptionAss([cap({ text: 'Một hai ba', color: '#336699', captionAnim: id, karaoke: id === 'karaoke' })], {});
+      const used = new Set([...ass.matchAll(/\\[12]c(&H[0-9A-F]{6}&)/g)].map((x) => x[1]));
+      const allow = new Set(['&H996633&', ...(CaptionAss.isKaraoke({ captionAnim: id, karaoke: id === 'karaoke' }) ? ['&HFFFFFF&', '&HCCB399&'] : []), ...(id === 'glitch_neon' ? ['&HFFFF00&', '&H6E00FF&'] : [])]);
+      for (const c of used) assert(allow.has(c), `Hiệu ứng ${id} tự đổi sang màu ${c}`);
+      assert(used.has('&H996633&'), `Hiệu ứng ${id} phải dùng màu chữ đã chọn`);
+    }
+    const linesAt = (w) => new Set(CaptionAss.buildCaptionAss([cap({ text: 'Văn bản dài để thử xuống dòng', fontSize: 40, wrapWidth: w })], {}).split('\n').filter((l) => l.startsWith('Dialogue')).map((l) => /\\pos\([^,]+,([^)]+)\)/.exec(l)[1])).size;
+    assert(linesAt(100) < linesAt(45) && linesAt(45) < linesAt(15), 'Thu hẹp chiều ngang thì phải thêm dòng');
     const count = (file2, test) => {
       const buf = run(['-ss', '0.5', '-i', file2, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
       let c = 0;

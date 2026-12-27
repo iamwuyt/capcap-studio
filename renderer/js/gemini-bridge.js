@@ -84,7 +84,7 @@
       play: 'Phát xem trước',
       pause: 'Tạm dừng xem trước',
       select_clip: `Chọn clip ${act.clipId || ''}`,
-      capture_snapshot: 'Chụp khung hình xem trước cho Gemini',
+      capture_snapshot: 'Chụp khung hình xem trước',
       vision_feedback: 'Phân tích khung hình trực quan cho Gemini',
       export_video: 'Xuất video bằng FFmpeg',
       trim_silence: 'Cắt khoảng lặng tự động',
@@ -144,7 +144,7 @@
     let historySaved = false;
     const ensureHistory = () => {
       if (!historySaved && typeof pushHistory === 'function') {
-        pushHistory('Gemini Agent');
+        pushHistory(`${options.agent || 'Gemini'} Agent`);
         historySaved = true;
       }
     };
@@ -273,6 +273,7 @@
             if (act.strokeWidth !== undefined) c.strokeWidth = Number(act.strokeWidth);
             if (act.strokeColor !== undefined) c.strokeColor = String(act.strokeColor);
             if (act.yPos !== undefined) c.yPos = Number(act.yPos);
+            if (act.wrapWidth !== undefined) c.wrapWidth = Math.max(10, Math.min(100, Number(act.wrapWidth) || 90));
             if (act.captionAnim !== undefined) { c.captionAnim = String(act.captionAnim); c.karaoke = c.captionAnim === 'karaoke' || Boolean(act.karaoke); }
             if (act.scale !== undefined) c.scale = Number(act.scale);
             if (act.posX !== undefined) c.posX = Number(act.posX);
@@ -326,12 +327,13 @@
             if (!cap || !String(cap.text || '').trim()) continue;
             const startSec = Math.max(0, Number(cap.start) || 0);
             const dur = Math.max(0.2, Number(cap.duration) || 2);
-            const fontId = cap.fontFamily || act.fontFamily || (preset && preset.fontFamily) || 'Anton';
+            const fontId = cap.fontFamily || act.fontFamily || (preset && preset.fontFamily) || null;
             addTextClip(String(cap.text).trim(), startSec, dur, fontId);
             const added = (state.clips || []).find((c) => c.id === state.selectedClipId);
             if (added) {
               if (cap.captionAnim || act.captionAnim || (preset && preset.captionAnim)) {
                 added.captionAnim = cap.captionAnim || act.captionAnim || preset.captionAnim;
+                added.karaoke = added.captionAnim === 'karaoke';
               }
               if (cap.fontSize || act.fontSize || (preset && preset.fontSize)) {
                 added.fontSize = Number(cap.fontSize || act.fontSize || preset.fontSize);
@@ -372,7 +374,7 @@
         }
         const canvas = $ && $('previewCanvas');
         if (canvas && api && api.bridgeSaveSnapshot) {
-          const dataUrl = canvas.toDataURL('image/jpeg', 0.88);
+          const dataUrl = ctx.captureFrame ? ctx.captureFrame('image/jpeg', 0.88) : canvas.toDataURL('image/jpeg', 0.88);
           const snapRes = await api.bridgeSaveSnapshot({
             dataUrl,
             filename: act.filename || `snap_${Date.now()}.jpg`
@@ -393,7 +395,7 @@
         const canvas = $ && $('previewCanvas');
         const AiAuto = global.CapCapAiAutomation || null;
         if (canvas && api && api.bridgeSaveVisionFeedback) {
-          const dataUrl = canvas.toDataURL('image/png');
+          const dataUrl = ctx.captureFrame ? ctx.captureFrame('image/png') : canvas.toDataURL('image/png');
           const report = AiAuto ? AiAuto.analyzePreviewLayoutForVision(canvas.width, canvas.height, state.renderedLayers, state.clips, state.currentTime) : { time: state.currentTime };
           const vfRes = await api.bridgeSaveVisionFeedback({ dataUrl, report });
           if (vfRes && vfRes.ok) {
@@ -447,7 +449,7 @@
     const switchedProject = list.some((a) => a && /^(create|open)_project$/i.test(String(a.type || '')));
     const diff = AiAuto && !switchedProject ? AiAuto.computeTimelineDiff(beforeClipsSnapshot, state.clips || []) : { changed: false, summary: '' };
     if (diff.changed && typeof ctx.onGeminiDiffReady === 'function') {
-      ctx.onGeminiDiffReady(beforeClipsSnapshot, diff);
+      ctx.onGeminiDiffReady(beforeClipsSnapshot, diff, options.agent || 'Gemini');
     }
 
     if (logs.length > 0 && typeof showToast === 'function' && options.silentToast !== true) {
@@ -773,6 +775,7 @@
           const res = await executeBridgeActions(ctx, actions, {
             stepDelayMs: payload && payload.stepDelayMs !== undefined ? payload.stepDelayMs : 220,
             bridgeDir: job.bridgeDir || bridgeDir,
+            agent: payload && payload.agent === 'Claude' ? 'Claude' : 'Gemini',
             beforeStep: async (_idx, _total, act) => {
               await agentCtrl.waitIfPaused();
               agentCtrl.setEditing(true);

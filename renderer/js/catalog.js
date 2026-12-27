@@ -231,7 +231,31 @@
     { id: 'gradient_fire', name: 'Sắc lửa rực cháy', desc: 'Hào quang cam đỏ rực rỡ thu hút ánh nhìn', badge: 'Mạnh mẽ', mode: 'line', style: 'flicker', accent: '#fb923c', glow: '#fb923c', activeColor: '#fb923c', boxColor: '' }
   ];
 
+  // Danh sách hiệu ứng chữ cho giao diện. Màu luôn theo chữ, nên các mẫu chỉ khác nhau về màu được gộp vào "same"
+  const TEXT_EFFECTS = [
+    { id: 'none', name: 'Không' },
+    { id: 'karaoke', name: 'Karaoke', same: ['karaoke_cyan', 'karaoke_gold', 'underline_sweep'] },
+    { id: 'word_glow_box', name: 'Hộp theo từ', same: ['box_red_pop', 'box_purple_glow', 'box_green_neon', 'box_cyan_pill', 'box_white_bold'] },
+    { id: 'word_pop', name: 'Pop từng từ', same: ['word_by_word', 'comic_outline'] },
+    { id: 'two_word_punch', name: 'Đấm mạnh', same: ['zoom_slam'] },
+    { id: 'bounce_up', name: 'Rơi từng từ' },
+    { id: 'tilt_swing', name: 'Nghiêng lắc' },
+    { id: 'shake_hype', name: 'Rung' },
+    { id: 'rainbow_shift', name: 'Phồng từng từ' },
+    { id: 'typewriter', name: 'Đánh máy' },
+    { id: 'slide_up_fade', name: 'Trượt lên' },
+    { id: 'slide_left_snap', name: 'Lướt ngang' },
+    { id: 'blur_focus_in', name: 'Mờ dần', same: ['box_black_glass'] },
+    { id: 'bounce_elastic', name: 'Nảy đàn hồi' },
+    { id: 'wave_flow', name: 'Lượn sóng' },
+    { id: 'cinematic_wide', name: 'Giãn chữ' },
+    { id: 'neon_pink_glow', name: 'Phát sáng', same: ['neon_blue_glow'] },
+    { id: 'gradient_fire', name: 'Nhấp nháy' },
+    { id: 'glitch_neon', name: 'Glitch' }
+  ];
+
   return {
+    TEXT_EFFECTS,
     VIETNAMESE_FONTS,
     TEXT_STYLE_PRESETS,
     BGM_TRACKS,

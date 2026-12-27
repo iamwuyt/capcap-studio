@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -108,6 +108,8 @@ function saveConfig(partial) {
   return loadConfig();
 }
 
+const ALLOWED_PERMISSIONS = new Set(['media', 'microphone', 'audioCapture', 'display-capture', 'fullscreen']);
+
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'assets', 'icon.ico');
   const pngIconPath = path.join(__dirname, '..', 'assets', 'capcap.png');
@@ -149,6 +151,8 @@ function createWindow() {
 }
 
 // Chỉ một cửa sổ CapCap được đọc thư mục commands
+// Trùng appId của bộ cài để thông báo Windows hiện đúng tên và biểu tượng
+if (process.platform === 'win32') app.setAppUserModelId('com.capcap.studio');
 const hasInstanceLock = app.requestSingleInstanceLock();
 if (!hasInstanceLock) app.quit();
 app.on('second-instance', () => {
@@ -168,10 +172,10 @@ app.whenReady().then(async () => {
   if (cfg.customFfmpegPath) ffmpegEngine.setCustomPaths(cfg.customFfmpegPath, cfg.customFfprobePath);
   if (session && session.defaultSession) {
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
-      callback(permission === 'media' || permission === 'microphone' || permission === 'audioCapture' || permission === 'display-capture');
+      callback(ALLOWED_PERMISSIONS.has(permission));
     });
     session.defaultSession.setPermissionCheckHandler((_wc, permission) => {
-      return permission === 'media' || permission === 'microphone' || permission === 'audioCapture' || permission === 'display-capture';
+      return ALLOWED_PERMISSIONS.has(permission);
     });
   }
   createWindow();
@@ -311,19 +315,46 @@ ipcMain.handle('dialog:pick-ffmpeg', async () => {
   return res.filePaths[0];
 });
 
-ipcMain.handle('dialog:save-export', async (_e, defaultName) => {
-  const res = await dialog.showSaveDialog(mainWindow, {
-    title: 'Chọn nơi lưu video xuất ra',
-    defaultPath: path.join(getDefaultProjectDir(), defaultName || 'CapCap-Export.mp4'),
-    filters: [
-      { name: 'MP4 Video', extensions: ['mp4'] },
-      { name: 'MOV Video', extensions: ['mov'] },
-      { name: 'WebM Video', extensions: ['webm'] }
-    ]
-  });
-  if (res.canceled) return null;
-  return res.filePath;
+// Thư mục xuất mặc định: theo Cài đặt, không ghi được thì về <thư mục dự án>/Video-xuat
+function getExportDir() {
+  const cfg = loadConfig();
+  for (const dir of [cfg.settings && cfg.settings.exportDir, path.join(getDefaultProjectDir(), 'Video-xuat')].filter(Boolean)) {
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.accessSync(dir, fs.constants.W_OK);
+      return dir;
+    } catch (_) {}
+  }
+  return '';
+}
+
+ipcMain.handle('export:target', (_e, { name, ext } = {}) => {
+  const dir = getExportDir();
+  if (!dir) return { ok: false };
+  const base = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^[. ]+|[. ]+$/g, '').slice(0, 120) || 'CapCap';
+  const kind = ext === 'mov' ? 'mov' : 'mp4';
+  let file = path.join(dir, `${base}.${kind}`);
+  for (let i = 1; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i}).${kind}`);
+  return { ok: true, dir, path: file };
 });
+
+let lastExported = '';
+ipcMain.handle('export:play-last', async () => {
+  if (!lastExported || !fs.existsSync(lastExported)) return false;
+  return !(await shell.openPath(lastExported));
+});
+
+// Báo của Windows khi người dùng đang ở cửa sổ khác
+function notifyExportDone(file) {
+  lastExported = file;
+  if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isFocused()) return;
+  mainWindow.flashFrame(true);
+  mainWindow.once('focus', () => mainWindow?.flashFrame(false));
+  if (!Notification.isSupported()) return;
+  const n = new Notification({ title: 'Đã xuất xong', body: path.basename(file) });
+  n.on('click', () => { if (!mainWindow) return; if (mainWindow.isMinimized()) mainWindow.restore(); mainWindow.focus(); });
+  n.show();
+}
 
 ipcMain.handle('project:save', async (_e, projectData, targetPath) => {
   let filePath = targetPath;
@@ -547,9 +578,13 @@ ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, duratio
 
 ipcMain.handle('ffmpeg:export', async (_e, job) => {
   try {
-    return await ffmpegEngine.exportTimeline(job, (progress) => {
-      mainWindow?.webContents.send('ffmpeg:export-progress', progress);
+    const res = await ffmpegEngine.exportTimeline(job, (progress) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      mainWindow.setProgressBar(progress.percent / 100);
+      mainWindow.webContents.send('ffmpeg:export-progress', progress);
     });
+    notifyExportDone(res.outputPath);
+    return res;
   } catch (err) {
     let logPath = '';
     if (err.log) {
@@ -557,6 +592,8 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
       try { fs.writeFileSync(logPath, `${new Date().toLocaleString('vi-VN')} · CapCap ${app.getVersion()}\n${err.message}\n\n${err.log}`, 'utf8'); } catch (_) { logPath = ''; }
     }
     return { ok: false, error: err.message, logPath };
+  } finally {
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(-1);
   }
 });
 
@@ -787,6 +824,19 @@ ipcMain.handle('bridge:status', () => ({
   active: bridgeActive,
   bridgeDir: getGeminiBridgeDir()
 }));
+
+// Tạo tiện ích cho Claude Desktop rồi mở để Claude hỏi cài đặt
+ipcMain.handle('bridge:connect-claude', async () => {
+  try {
+    const dirs = ensureGeminiBridgeDirs();
+    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'CapCap-Claude.mcpb'), dirs.root, app.getVersion());
+    const failed = await shell.openPath(file);
+    if (failed) shell.showItemInFolder(file);
+    return { ok: true, opened: !failed, file };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
 
 ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
   const dirs = ensureGeminiBridgeDirs();
