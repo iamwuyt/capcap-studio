@@ -42,9 +42,13 @@ jobs:
           ")
           echo "VERSION=$VERSION" >> "$GITHUB_ENV"
           echo "Phiên bản $VERSION"
-      - run: npx electron-builder --win --x64 --publish never -c.extraMetadata.version=$VERSION
+      - run: npx electron-builder --win --x64 --publish never -c.extraMetadata.version=$VERSION -c.extraMetadata.shellId=$(node scripts/shell-id.js)
+      - name: Đóng gói cập nhật nhẹ và mở thử
+        run: |
+          node scripts/build-light.js "$VERSION"
+          node tests/light-boot.js dist/win-unpacked/CapCap.exe "$(node scripts/build-light.js 99.0.0 thu)" 99.0.0
       - name: Tạo bản phát hành
         run: |
           ls -la dist
-          gh release create "v$VERSION" "dist/CapCap-Setup-$VERSION.exe" "dist/CapCap-Setup-$VERSION.exe.blockmap" dist/CapCap.exe dist/latest.yml \
+          gh release create "v$VERSION" "dist/CapCap-Setup-$VERSION.exe" "dist/CapCap-Setup-$VERSION.exe.blockmap" dist/CapCap.exe dist/latest.yml dist/CapCap-goi-*.asar \
             --target "$GITHUB_SHA" --title "CapCap Studio v$VERSION" --generate-notes --latest

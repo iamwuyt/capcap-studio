@@ -23,6 +23,8 @@ const jsFiles = [
   'electron/ffmpeg-engine.js',
   'electron/ai-service.js',
   'electron/updater-service.js',
+  'electron/light-update.js',
+  'electron/boot.js',
   'renderer/js/html-safe.js',
   'renderer/js/catalog.js',
   'renderer/js/caption-ass.js',

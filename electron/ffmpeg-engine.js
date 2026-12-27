@@ -25,7 +25,17 @@ function fixAsarPath(binPath) {
 
 // Phông nằm ngoài asar vì FFmpeg không đọc được tệp bên trong gói
 function getFontsDir() {
-  return fixAsarPath(path.join(__dirname, '..', 'assets', 'fonts'));
+  return fixAsarPath(path.join(global.CAPCAP_BASE || path.join(__dirname, '..'), 'assets', 'fonts'));
+}
+
+// Gói cập nhật nhẹ không kèm FFmpeg nên lấy từ bản cài gốc
+function requireTool(name) {
+  try {
+    return require(name);
+  } catch (err) {
+    if (!global.CAPCAP_BASE) throw err;
+    return require('module').createRequire(path.join(global.CAPCAP_BASE, 'package.json'))(name);
+  }
 }
 
 function resolveBinary(name) {
@@ -38,10 +48,10 @@ function resolveBinary(name) {
 
   try {
     if (name === 'ffmpeg') {
-      const staticBin = fixAsarPath(require('ffmpeg-static'));
+      const staticBin = fixAsarPath(requireTool('ffmpeg-static'));
       if (staticBin && fs.existsSync(staticBin)) return staticBin;
     } else if (name === 'ffprobe') {
-      const probePkg = require('ffprobe-static');
+      const probePkg = requireTool('ffprobe-static');
       const staticBin = fixAsarPath(probePkg && probePkg.path);
       if (staticBin && fs.existsSync(staticBin)) return staticBin;
     }

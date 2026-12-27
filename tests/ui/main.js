@@ -381,6 +381,57 @@ const tests = [
     assert.strictEqual(BrowserWindow.getAllWindows().length, 1, 'Thanh nổi phải đóng lại');
     assert.strictEqual(win.isMinimized(), false, 'CapCap phải hiện lại');
   }],
+  ['Giao diện sáng và tối đều đủ tương phản ở mọi tab', async () => {
+    const scan = () => js(`(() => {
+      const px = (c) => { const n = (c.match(/[\\d.]+/g) || [0, 0, 0, 0]).map(Number); return n.length < 4 ? [...n, 1] : n; };
+      const lum = (c) => { const [r, g, b] = c.map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+      const bad = [];
+      for (const el of document.querySelectorAll('body *')) {
+        if (![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const r = el.getBoundingClientRect();
+        if (!r.width || !r.height || el.disabled || el.closest('.tl-clip, .player-stage, .preset-swatch, .preset-thumb-img-wrap, .aa-preset-btn, .toast, option, [hidden]')) continue;
+        const stack = [];
+        let skip = false;
+        for (let e = el; e; e = e.parentElement) {
+          const s = getComputedStyle(e);
+          if (s.visibility === 'hidden' || Number(s.opacity) < 0.9 || s.backgroundImage !== 'none') { skip = true; break; }
+          const c = px(s.backgroundColor);
+          stack.push(c);
+          if (c[3] === 1) break;
+        }
+        if (skip) continue;
+        let bg = [255, 255, 255];
+        for (const c of stack.reverse()) bg = bg.map((v, i) => v * (1 - c[3]) + c[i] * c[3]);
+        const f = px(getComputedStyle(el).color);
+        if (!f[3]) continue;
+        const fg = bg.map((v, i) => v * (1 - f[3]) + f[i] * f[3]);
+        const [a, b] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+        const ratio = (a + 0.05) / (b + 0.05);
+        if (ratio < 3) bad.push(el.className + '|' + el.textContent.trim().slice(0, 24) + '|' + ratio.toFixed(1));
+      }
+      return [...new Set(bad)];
+    })()`);
+    const bad = {};
+    for (const theme of ['light', 'dark']) {
+      await js(`document.documentElement.setAttribute('data-theme', '${theme}')`);
+      for (const tab of await js(`[...document.querySelectorAll('.tool-tab')].map((t) => t.dataset.tab)`)) {
+        await js(`document.querySelector('.tool-tab[data-tab="${tab}"]').click()`);
+        await sleep(250);
+        const b = await scan();
+        if (b.length) bad[`${theme}/${tab}`] = b;
+      }
+      const n = await js(`document.getElementById('settingsModal').classList.add('open'), document.querySelectorAll('#settingsModal .settings-tab').length`);
+      for (let i = 0; i < n; i++) {
+        await js(`document.querySelectorAll('#settingsModal .settings-tab')[${i}].click()`);
+        await sleep(250);
+        const b = await scan();
+        if (b.length) bad[`${theme}/cai-dat-${i}`] = b;
+      }
+      await js(`document.getElementById('settingsModal').classList.remove('open')`);
+    }
+    await js(`document.documentElement.setAttribute('data-theme', 'dark')`);
+    assert(!Object.keys(bad).length, JSON.stringify(bad));
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

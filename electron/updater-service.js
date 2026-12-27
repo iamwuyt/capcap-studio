@@ -44,7 +44,7 @@ function verifyLocalInstaller(updatesDir, exePath) {
   }
 }
 
-function fetchGithubLatestRelease(repoSlug, portable = false) {
+function fetchGithubLatestRelease(repoSlug, portable = false, shell = '') {
   return new Promise((resolve) => {
     if (!repoSlug || !/^[^/\s]+\/[^/\s]+$/.test(repoSlug)) {
       return resolve({ ok: false, reason: 'no-repo' });
@@ -67,13 +67,15 @@ function fetchGithubLatestRelease(repoSlug, portable = false) {
           const json = JSON.parse(body);
           const tag = String(json.tag_name || '').replace(/^v/i, '');
           const wanted = portable ? /^CapCap\.exe$/i : /^CapCap-Setup-[\d.]+\.exe$/i;
-          const exeAsset = (json.assets || []).find((a) => wanted.test(a.name || ''));
+          // Cùng vỏ thì chỉ tải gói nhẹ, khác vỏ mới cần tệp cài đầy đủ
+          const lightAsset = shell && (json.assets || []).find((a) => a.name === `CapCap-goi-${tag}-${shell}.asar` && a.digest);
+          const exeAsset = lightAsset || (json.assets || []).find((a) => wanted.test(a.name || ''));
           const sha = /^sha256:([0-9a-f]{64})$/i.exec((exeAsset && exeAsset.digest) || '');
           resolve({
             ok: true,
             version: tag,
             downloadUrl: json.html_url || '',
-            asset: sha ? { name: exeAsset.name, url: exeAsset.browser_download_url, size: exeAsset.size, sha256: sha[1].toLowerCase() } : null,
+            asset: sha ? { name: exeAsset.name, url: exeAsset.browser_download_url, size: exeAsset.size, sha256: sha[1].toLowerCase(), light: Boolean(lightAsset) } : null,
             releaseNotes: String(json.body || '').slice(0, 300)
           });
         } catch (_) {
@@ -149,7 +151,8 @@ async function verifyPending(pending) {
 async function downloadUpdate(asset, dir, onProgress = () => {}, open = openDownload) {
   clearPending(dir);
   fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, path.basename(asset.name));
+  // Đuôi .asar bị Electron coi là thư mục nên tải dưới tên khác
+  const file = path.join(dir, path.basename(asset.name).replace(/\.asar$/i, '.goi'));
   const res = await open(asset.url);
   let got = 0;
   res.on('data', (c) => {
@@ -166,7 +169,7 @@ async function downloadUpdate(asset, dir, onProgress = () => {}, open = openDown
   return pending;
 }
 
-async function checkForUpdates({ currentVersion = '0.0.0', localUpdatesDir = '', githubRepo = '', portable = false } = {}) {
+async function checkForUpdates({ currentVersion = '0.0.0', localUpdatesDir = '', githubRepo = '', portable = false, shell = '' } = {}) {
   // 1. Local update folder check (D:\CapCap\_updates\latest.yml)
   if (localUpdatesDir) {
     try {
@@ -191,7 +194,7 @@ async function checkForUpdates({ currentVersion = '0.0.0', localUpdatesDir = '',
 
   // 2. GitHub Releases API check (Public Release Repo)
   if (githubRepo) {
-    const gh = await fetchGithubLatestRelease(githubRepo, portable);
+    const gh = await fetchGithubLatestRelease(githubRepo, portable, shell);
     if (gh.ok && gh.version) {
       return {
         ok: true,

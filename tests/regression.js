@@ -156,6 +156,26 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(updater.readPending(updDir), null, 'Tệp sai mã kiểm tra không được giữ lại');
     assert(updater.isGithubHost('https://release-assets.githubusercontent.com/a') && updater.isGithubHost('https://github.com/a'));
     assert(!updater.isGithubHost('https://github.com.evil.com/a') && !updater.isGithubHost('http://github.com/a') && !updater.isGithubHost('https://evilgithub.com/a'));
+    const light = require('../electron/light-update.js');
+    const store = path.join(tmp, 'goi');
+    const put = (version, shell = 's1') => {
+      const src = path.join(tmp, 'tai.goi');
+      fs.writeFileSync(src, `goi ${version}`);
+      return light.install(store, { file: src, version, shell, sha256: crypto.createHash('sha256').update(`goi ${version}`).digest('hex') });
+    };
+    put('1.9.0');
+    assert.strictEqual(light.pick(store, '1.8.1', 's1').version, '1.9.0');
+    const next = put('1.9.1');
+    assert.strictEqual(light.pick(store, '1.8.1', 's1').version, '1.9.1');
+    assert.deepStrictEqual(fs.readdirSync(store).sort(), ['capcap-1.9.1.asar', 'current.json'], 'Gói cũ phải được dọn');
+    fs.appendFileSync(light.packagePath(store, next), 'x');
+    assert.strictEqual(light.pick(store, '1.8.1', 's1'), null, 'Gói bị sửa không được chạy');
+    for (const [base, shell, tries] of [['1.9.2', 's1', 0], ['1.8.1', 's2', 0], ['1.8.1', 's1', 2]]) {
+      const i = put('1.9.2');
+      light.saveTries(store, i, tries);
+      assert.strictEqual(light.pick(store, base, shell), null, `Không được dùng gói: ${base} ${shell} ${tries}`);
+    }
+    console.log('  OK 17A2: goi cap nhat nhe kiem ma, dung vo, tu quay ve khi hong');
     console.log('  OK 17A: cap nhat kiem sha512 va sha256, chan duong dan .. va may chu la');
 
     const used = [];

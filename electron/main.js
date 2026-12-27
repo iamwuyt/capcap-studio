@@ -134,6 +134,8 @@ function createWindow() {
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
 
+  mainWindow.webContents.once('did-finish-load', () => global.CAPCAP_CONFIRM?.());
+
   mainWindow.on('maximize', () => {
     mainWindow?.webContents.send('window:maximized', true);
   });
@@ -1116,7 +1118,9 @@ ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) =>
 
 // ================= CHẶNG 6: CẬP NHẬT TỰ ĐỘNG CỤC BỘ & GITHUB RELEASES =================
 const updaterService = require('./updater-service');
+const lightUpdate = require('./light-update');
 
+const lightStore = () => lightUpdate.storeDir(app.getPath('userData'));
 const updateDir = () => path.join(app.getPath('userData'), 'updates');
 // Tệp portable người dùng vẫn bấm mở, kể cả khi đang chạy từ bản vừa tải
 const portableExe = () => process.env.CAPCAP_SWAP_TARGET || process.env.PORTABLE_EXECUTABLE_FILE || '';
@@ -1130,13 +1134,16 @@ ipcMain.handle('app:check-updates', async () => {
     currentVersion: app.getVersion(),
     localUpdatesDir: path.join(getDefaultProjectDir(), '_updates'),
     githubRepo: String(require('../package.json').updateRepo || ''),
-    portable: Boolean(portableExe())
+    portable: Boolean(portableExe()),
+    shell: global.CAPCAP_SHELL || ''
   });
   if (res.hasUpdate && res.source === 'github') {
     latestUpdate = res.asset ? { ...res.asset, version: res.latestVersion, portable: Boolean(portableExe()) } : null;
     const pending = updaterService.readPending(updateDir());
     res.canInstall = Boolean(canSelfInstall() && latestUpdate);
-    res.ready = Boolean(res.canInstall && pending && pending.version === res.latestVersion);
+    const staged = lightUpdate.read(lightStore());
+    const next = latestUpdate && latestUpdate.light ? staged : pending;
+    res.ready = Boolean(res.canInstall && next && next.version === res.latestVersion && (next.tries || 0) < lightUpdate.MAX_TRIES);
   }
   return res;
 });
@@ -1145,11 +1152,15 @@ ipcMain.handle('app:download-update', async () => {
   if (!canSelfInstall() || !latestUpdate) return { ok: false };
   let last = -1;
   try {
-    await updaterService.downloadUpdate(latestUpdate, updateDir(), (pct) => {
+    const got = await updaterService.downloadUpdate(latestUpdate, updateDir(), (pct) => {
       if (pct === last) return;
       last = pct;
       mainWindow?.webContents.send('app:update-progress', pct);
     });
+    if (latestUpdate.light) {
+      lightUpdate.install(lightStore(), { ...got, shell: global.CAPCAP_SHELL });
+      updaterService.clearPending(updateDir());
+    }
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -1206,7 +1217,16 @@ async function applyPendingUpdate() {
   }
 }
 
-ipcMain.handle('app:install-update', async () => ({ ok: await applyPendingUpdate() }));
+ipcMain.handle('app:install-update', async () => {
+  const staged = lightUpdate.read(lightStore());
+  if (canSelfInstall() && staged && updaterService.compareSemver(staged.version, app.getVersion()) > 0) {
+    app.releaseSingleInstanceLock();
+    app.relaunch(portableExe() ? { execPath: portableExe(), args: [] } : undefined);
+    app.quit();
+    return { ok: true };
+  }
+  return { ok: await applyPendingUpdate() };
+});
 
 ipcMain.handle('app:open-update', async (_e, target) => {
   if (!target) return { ok: false };
