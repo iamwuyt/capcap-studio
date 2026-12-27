@@ -29,6 +29,7 @@ const jsFiles = [
   'electron/boot.js',
   'renderer/js/ratios.js',
   'renderer/js/motion-graphics.js',
+  'renderer/js/caption-split.js',
   'electron/motion-cache.js',
   'renderer/js/html-safe.js',
   'renderer/js/catalog.js',
@@ -838,6 +839,12 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
 
   // 13E. Free TTS catalog & chunk splitter
   assert(ColorVoiceTts.FREE_TTS_VOICES.length >= 6, 'Phai co danh sach giong Free TTS tieng Viet va tieng Anh');
+  const CaptionSplit = require('../renderer/js/caption-split');
+  const loi = 'Tình ta muốn ké mộng mơ muốn trao về em trong một chiều mưa'.split(' ');
+  const phan = CaptionSplit.sizesOf(loi, CaptionSplit.get('4-6'));
+  assert(phan.reduce((x, y) => x + y, 0) === loi.length && phan.every((n) => n >= 3 && n <= 6), 'Tach cau phai giu du chu va khong qua 6 chu');
+  const nghe = aiService.attachWordTimes([{ start: 0, duration: 2, text: 'Xin chào, bạn.' }, { start: 2, duration: 1, text: 'lạ quá' }], [['Xin', 0.1, 0.4], ['chào', 0.5, 0.9], ['bạn', 1, 1.7], ['la', 2, 2.4], ['quá', 2.5, 2.9]].map(([word, start, end]) => ({ word, start, end })));
+  assert(nghe[0].words[1].start === 0.5 && nghe[0].words[2].end === 2 && !nghe[1].words, 'Moc gio tung tu phai khop dung cau');
   const ttsChunks = aiService.splitTtsChunks('Cau mot rat ngan. Cau hai dai hon mot chut de kiem tra tach doan tu dong cho API TTS mien phi khong bi vuot gioi han ky tu.', 60);
   assert(ttsChunks.length >= 2 && ttsChunks.every((c) => c.length <= 60), 'splitTtsChunks phai tach sach doan <= maxLen');
 

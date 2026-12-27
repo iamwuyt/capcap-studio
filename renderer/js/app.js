@@ -3,6 +3,7 @@
   const Router = window.CapCapAIRouter;
   const Ratios = window.CapCapRatios;
   const Motion = window.CapCapMotion;
+  const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
   const BgmSynth = window.CapCapBgmSynth;
   const Pro = window.CapCapProEngine;
@@ -1474,6 +1475,10 @@
             <button class="btn-secondary" id="btnAddManualCaption" title="Thêm chú thích">+</button>
           </div>
           <div id="captionStatusLog" class="cap-status"></div>
+          <div class="cap-row">
+            <select id="captionSize" class="select-input" title="Số chữ mỗi câu">${CaptionSplit.SIZES.map((s) => `<option value="${s.id}" ${captionSize().id === s.id ? 'selected' : ''}>${s.label}</option>`).join('')}</select>
+            <button class="btn-secondary" id="btnSplitCaptions" ${state.captionSplitting || !captionSize().max ? 'disabled' : ''}>${state.captionSplitting ? 'Đang tách...' : 'Tách câu'}</button>
+          </div>
           <label class="sync-text-toggle" title="Di chuyển hoặc đổi kiểu một chú thích thì các chú thích cùng lớp đổi theo"><input type="checkbox" id="chkSyncCaption" ${state.settings.syncText !== false ? 'checked' : ''} />Đồng bộ chú thích</label>
           ${group('tts', 'Giọng đọc', `
             <select id="captionVoice" class="select-input">
@@ -1528,6 +1533,12 @@
         addTextClip(DEFAULT_TEXT);
         getSelectedClip().caption = true;
       });
+      $('captionSize').addEventListener('change', (e) => {
+        state.settings.captionSize = e.target.value;
+        if (api) api.saveConfig({ settings: state.settings }).catch(() => {});
+        renderMediaPanel();
+      });
+      $('btnSplitCaptions').addEventListener('click', splitCaptions);
       $('chkSyncCaption').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); });
       $('btnCaptionTimelineTts').addEventListener('click', runTimelineCaptionTts);
       $('captionVoice').value = state.captionVoice;
@@ -5414,6 +5425,56 @@
     throw lastErr;
   }
 
+  const captionSize = () => CaptionSplit.get(state.settings.captionSize);
+
+  // Tính điểm ngắt cho từng câu: AI ngắt theo nghĩa nếu máy có key, câu nào AI trả sai thì dùng cách ngắt có sẵn
+  async function planCaptionSplit(texts, size) {
+    const plan = texts.map((t) => CaptionSplit.sizesOf(t.trim().split(/\s+/), size));
+    const long = plan.map((p, i) => i).filter((i) => plan[i].length > 1);
+    if (!getAiCandidates('script').length) return plan;
+    try {
+      for (let i = 0; i < long.length; i += 60) {
+        const part = long.slice(i, i + 60);
+        const ask = part.map((k) => texts[k].trim());
+        const res = await callAi('script', (cfg) => api.generateText({ ...cfg, ...CaptionSplit.buildAiPrompt(ask, size) }));
+        CaptionSplit.parseAiReply(res.text, ask, size).forEach((p, k) => { if (p) plan[part[k]] = p; });
+      }
+    } catch (_) { /* AI lỗi hoặc hết lượt thì giữ cách ngắt có sẵn */ }
+    return plan;
+  }
+
+  const newCaptionId = () => `cap_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+
+  // Chọn nhiều câu thì tách các câu đó; bật đồng bộ hoặc chưa chọn gì thì tách cả lớp chú thích
+  async function splitCaptions() {
+    if (state.captionSplitting) return;
+    const size = captionSize();
+    const cur = getSelectedClip();
+    const pool = cur && cur.type === 'text' ? getTextTargets(cur) : state.clips.filter((c) => c.type === 'text' && c.caption);
+    const targets = pool.filter((c) => !cur || !cur.caption || c.caption).filter((c) => c.text.trim().split(/\s+/).length > size.max);
+    if (!targets.length) return showToast('Không có câu nào dài hơn mức đã chọn');
+    const texts = targets.map((c) => c.text);
+    state.captionSplitting = true;
+    renderMediaPanel();
+    const plan = await planCaptionSplit(texts, size);
+    state.captionSplitting = false;
+    // Trong lúc chờ AI người dùng có thể đã sửa hoặc xóa câu
+    const ready = targets.map((c, i) => [state.clips.find((x) => x.id === c.id), plan[i], texts[i]]).filter(([c, , t]) => c && c.text === t);
+    if (ready.length) pushHistory('Tách câu');
+    let made = 0;
+    ready.forEach(([c, sizes]) => {
+      const parts = CaptionSplit.splitClip(c, sizes, newCaptionId);
+      state.clips.splice(state.clips.indexOf(c), 1, ...parts);
+      made += parts.length;
+    });
+    scheduleAutosave();
+    renderTimeline();
+    renderMediaPanel();
+    renderInspector();
+    renderPreview();
+    showToast(`Đã tách ${ready.length} câu thành ${made} câu ngắn`);
+  }
+
   // ===== AI FEATURE RUNNERS =====
   async function runAutoCaptions() {
     const log = $('captionStatusLog');
@@ -5435,11 +5496,18 @@
         return api.transcribeAudio({ ...cfg, audioPath: extracted.audioPath, language: lang });
       });
 
+      const segments = res.segments || [];
+      const size = captionSize();
+      if (size.max) log.textContent = 'Đang tách câu...';
+      const plan = size.max ? await planCaptionSplit(segments.map((s) => s.text), size) : [];
+      const rate = clip.speed || 1;
+      let made = 0;
+
       pushHistory();
       setSyncText(true);
-      (res.segments || []).forEach((seg) => {
-        state.clips.push({
-          id: `cap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      segments.forEach((seg, i) => {
+        const line = {
+          id: newCaptionId(),
           type: 'text',
           track: 'T1',
           name: seg.text.slice(0, 26),
@@ -5451,13 +5519,17 @@
           fontSize: 36,
           wrapWidth: 90,
           yPos: 78
-        });
+        };
+        if (seg.words) line.words = seg.words.map((w) => ({ word: w.word, start: clip.start + w.start / rate, end: clip.start + w.end / rate }));
+        const parts = plan[i] ? CaptionSplit.splitClip(line, plan[i], newCaptionId) : [line];
+        state.clips.push(...parts);
+        made += parts.length;
       });
 
       renderTimeline();
       renderPreview();
-      log.textContent = `Hoàn tất: đã thêm ${res.segments.length} dòng phụ đề vào track T1.`;
-      showToast(`Đã tạo ${res.segments.length} dòng phụ đề tự động`);
+      log.textContent = `Hoàn tất: đã thêm ${made} dòng phụ đề vào track T1.`;
+      showToast(`Đã tạo ${made} dòng phụ đề tự động`);
     } catch (err) {
       log.textContent = `Lỗi: ${err.message}`;
       showToast(err.message);

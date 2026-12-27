@@ -210,7 +210,7 @@ function buildMultipartBody(fields, fileField) {
   const chunks = [];
   for (const [key, val] of Object.entries(fields)) {
     if (val === undefined || val === null || val === '') continue;
-    chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${val}\r\n`));
+    [].concat(val).forEach((v) => chunks.push(Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="${key}"\r\n\r\n${v}\r\n`)));
   }
   if (fileField) {
     chunks.push(Buffer.from(
@@ -223,6 +223,26 @@ function buildMultipartBody(fields, fileField) {
   return { boundary, buffer: Buffer.concat(chunks) };
 }
 
+// Gắn mốc giờ từng từ của Whisper vào đúng câu; câu nào không khớp chữ thì bỏ qua, app tự chia nhịp
+function attachWordTimes(segments, words) {
+  const bare = (w) => String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const heard = (Array.isArray(words) ? words : []).filter((w) => bare(w.word));
+  let at = 0;
+  return segments.map((seg) => {
+    const list = seg.text.split(/\s+/).filter(Boolean);
+    const from = heard.findIndex((_, i) => i >= at && i < at + 6 && list.every((w, k) => heard[i + k] && bare(heard[i + k].word) === bare(w)));
+    if (from < 0) {
+      while (at < heard.length && Number(heard[at].start) < seg.start + seg.duration - 0.05) at += 1;
+      return seg;
+    }
+    at = from + list.length;
+    const timed = list.map((word, k) => ({ word, start: Number(heard[from + k].start) || 0, end: Number(heard[from + k].end) || 0 }));
+    timed[0].start = seg.start;
+    timed[timed.length - 1].end = seg.start + seg.duration;
+    return timed.every((w, k) => w.end >= w.start && (!k || w.start >= timed[k - 1].start)) ? { ...seg, words: timed } : seg;
+  });
+}
+
 async function transcribeAudio({ provider, apiKey, model, audioPath, language = 'vi' }) {
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng phụ đề tự động.');
   if (!audioPath || !fs.existsSync(audioPath)) throw new Error('Không tìm thấy tệp âm thanh để nhận diện.');
@@ -231,7 +251,8 @@ async function transcribeAudio({ provider, apiKey, model, audioPath, language = 
   if (provider === 'groq') {
     const fields = {
       model,
-      response_format: 'verbose_json'
+      response_format: 'verbose_json',
+      'timestamp_granularities[]': ['word', 'segment']
     };
     if (language && language !== 'auto') fields.language = language;
     const { boundary, buffer } = buildMultipartBody(fields, {
@@ -254,11 +275,11 @@ async function transcribeAudio({ provider, apiKey, model, audioPath, language = 
     if (res.status !== 200) {
       throw apiError(res, 'Groq Whisper');
     }
-    const segments = (res.json?.segments || []).map((s) => ({
+    const segments = attachWordTimes((res.json?.segments || []).map((s) => ({
       start: Number(s.start) || 0,
       duration: Math.max(0.4, (Number(s.end) || 0) - (Number(s.start) || 0)),
       text: String(s.text || '').trim()
-    })).filter((s) => s.text);
+    })).filter((s) => s.text), res.json?.words);
 
     return {
       ok: true,
@@ -565,6 +586,7 @@ module.exports = {
   testAndListGroqModels,
   generateText,
   transcribeAudio,
+  attachWordTimes,
   analyzeFrame,
   generateImage,
   textToSpeech,

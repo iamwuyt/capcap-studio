@@ -515,6 +515,29 @@ const tests = [
     await menu('go-home'); await sleep(700); await openProject(p); await openTab('media');
     assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Mở lại dự án cũng vậy');
   }],
+  ['Tách chú thích dài thành câu 4–6 chữ, giữ lời, giữ kiểu, nối liền thời gian', async () => {
+    const cap = (id, words, start, duration) => ({ ...text(id, words, start), duration, caption: true, color: '#ffcc00', yPos: 60 });
+    const long = 'Lời yêu thương chưa từng muốn nói rằng';
+    const p = makeProject('TC', [{ ...video, duration: 7 }, cap('cap_1', long, 0, 4), cap('cap_2', 'Đang vô đềm câu ca', 4, 2), { ...text('tieu_de', 'Tiêu đề dài hơn sáu chữ thì vẫn giữ nguyên', 0), track: 'T2' }], media);
+    const read = () => readJson(p).clips.filter((c) => c.caption).sort((a, b) => a.start - b.start);
+    await openProject(p);
+    await openTab('captions');
+    // AI đổi lời thì bỏ, dùng cách ngắt có sẵn
+    aiReply = () => '[["Lời yêu thương ơi","chưa từng muốn nói"]]';
+    await click('btnSplitCaptions');
+    await until(() => js(`document.querySelectorAll('.tl-clip.text').length===4`), 'tách câu');
+    aiReply = () => '[["Lời yêu thương chưa","từng muốn nói rằng"]]';
+    await js(`document.getElementById('btnUndo').click();0`);
+    await until(() => js(`document.querySelectorAll('.tl-clip.text').length===3`), 'hoàn tác');
+    await click('btnSplitCaptions');
+    await until(() => js(`document.querySelectorAll('.tl-clip.text').length===4`), 'tách theo AI');
+    aiReply = null;
+    await menu('go-home'); await sleep(700);
+    const caps = read();
+    assert.deepStrictEqual(caps.map((c) => c.text), ['Lời yêu thương chưa', 'từng muốn nói rằng', 'Đang vô đềm câu ca']);
+    assert(Math.abs(caps[0].start + caps[0].duration - caps[1].start) < 0.002 && Math.abs(caps[1].start + caps[1].duration - 4) < 0.002, 'Các câu phải nối liền');
+    assert(caps.every((c) => c.color === '#ffcc00' && c.yPos === 60) && caps[0].id !== caps[1].id);
+  }],
   ['Motion Graphics: áp cả lớp, AI sắp chữ không được đổi lời, xuất khớp xem trước', async () => {
     const cap = (id, words, start) => ({ ...text(id, words, start), duration: 2, color: '#ffffff', yPos: 50 });
     const p = makeProject('MG', [{ ...video, duration: 4 }, cap('cap_1', 'Đang vô đềm câu ca', 0), cap('cap_2', 'Chẳng có ai mong chờ', 2)], media);
