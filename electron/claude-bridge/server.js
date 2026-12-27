@@ -10,7 +10,7 @@ const WAIT_MS = Number(process.env.CAPCAP_WAIT_MS) || 50000;
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 const ACTIONS = `Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (video/ảnh chồng), T1+ (chữ), A1+ (âm thanh).
-create_project {name, ratio: "9:16"|"16:9"|"1:1"|"4:5", fps} · open_project {name | filePath} · save_project
+create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project
 import_media {filePath, addToTimeline, track, start, duration, speed, volumeDb}: filePath là đường dẫn đầy đủ trên máy người dùng
 add_clip {mediaId | mediaName, track, start, duration, trimStart, speed, volumeDb}
 update_clip {clipId | track, index, start, duration, trimStart, text, fontFamily, fontSize, color, strokeWidth, strokeColor, wrapWidth (10-100, % bề ngang), captionAnim, yPos (0-100), posX, posY, scale, opacity, speed, volumeDb, fadeIn, fadeOut, denoise, voiceEnhance, filter, effect, transition, disabled}
@@ -23,7 +23,7 @@ apply_filter {filterId} · apply_effect {effectId} · apply_transition {transiti
 seek {time} · play · pause · select_clip {clipId}
 export_video {filename, width, height, fps}: tệp luôn nằm trong thư mục exports của cầu nối`;
 
-const ALLOWED = new Set(['create_project', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
+const ALLOWED = new Set(['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
   'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
   'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video']);
 

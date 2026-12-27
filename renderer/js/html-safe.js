@@ -1,9 +1,8 @@
 /* CapCap Studio - Thoát HTML và làm sạch dữ liệu dự án nạp từ ngoài */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapHtml = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
-  const RATIOS = ['9:16', '16:9', '1:1', '4:5'];
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./ratios'));
+  else root.CapCapHtml = factory(root.CapCapRatios);
+})(typeof self !== 'undefined' ? self : this, function (Ratios) {
   const ID_KEYS = new Set(['id', 'mediaId', 'bgmTrackId']);
   const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor']);
   const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow', 'credit']);
@@ -42,14 +41,14 @@
     if (project) {
       project.name = String((d.project.name ?? '') || 'CapCap');
       project.path = String(d.project.path || '');
-      project.ratio = RATIOS.includes(project.ratio) ? project.ratio : '9:16';
+      project.ratio = Ratios.valid(project.ratio);
       project.fps = Math.min(120, finite(project.fps, 0)) || 30;
     }
     const list = (x) => (Array.isArray(x) ? x : []).filter((c) => c && typeof c === 'object').map(cleanObject);
     return {
       project,
       mediaLibrary: list(d.mediaLibrary).map((m) => ({ ...m, duration: finite(m.duration, 0) })),
-      clips: list(d.clips).map((c) => ({ ...c, start: finite(c.start, 0), duration: finite(c.duration, 0.1) }))
+      clips: list(d.clips).map((c) => ({ ...c, start: finite(c.start, 0), duration: finite(c.duration, 0.1), ...(/^cap_/.test(c.id || '') ? { caption: true } : {}) }))
     };
   }
 

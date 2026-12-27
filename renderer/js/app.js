@@ -1,6 +1,7 @@
 (() => {
   const api = window.capcapAPI || null;
   const Router = window.CapCapAIRouter;
+  const Ratios = window.CapCapRatios;
   const Catalog = window.CapCapCatalog;
   const BgmSynth = window.CapCapBgmSynth;
   const Pro = window.CapCapProEngine;
@@ -38,13 +39,14 @@
     playingBgmId: null,
     selectedFontId: 'Be Vietnam Pro',
     selectedTextColor: '#ffffff',
-    showSafeZone: false,
     splitCompare: false,
     splitCompareX: 0.5,
     lutCache: new Map(),
     coverColor: '#ffd54f',
     freeTtsVoice: 'vi-VN-HoaiMyNeural',
     freeTtsRate: 1.0,
+    apiTtsVoice: 'Kore',
+    captionVoice: 'free:vi-VN-HoaiMyNeural',
     geminiDiffBase: null,
     customJsonTemplates: [],
     socialPreviewMode: 'none',
@@ -133,6 +135,7 @@
     coverThumbDataUrl: '',
     previewMediaId: null,
     selectedMediaId: null,
+    mediaPicked: [],
     lastFocusZone: 'timeline',
     isSourcePlaying: false
   };
@@ -451,6 +454,21 @@
     return state.clips.filter((c) => c.type === 'text' && c.track === clip.track);
   }
 
+  // Vị trí, cỡ khung, góc xoay: chú thích cùng lớp đi chung khi bật đồng bộ
+  function getPlaceTargets(clip) {
+    const picked = getSelectedClips().filter((c) => c.type === 'text');
+    if (picked.length > 1 && picked.includes(clip)) return picked;
+    if (state.settings.syncText === false || !clip.caption) return [clip];
+    return state.clips.filter((c) => c.caption && c.track === clip.track);
+  }
+
+  const PLACE_KEYS = ['posX', 'posY', 'yPos', 'scale', 'rotation'];
+  function syncPlace(clip) {
+    if (clip.type !== 'text') return;
+    const place = Object.fromEntries(PLACE_KEYS.filter((k) => clip[k] !== undefined).map((k) => [k, clip[k]]));
+    getPlaceTargets(clip).forEach((c) => { if (c !== clip) Object.assign(c, place); });
+  }
+
   let _textEdit = { key: '', at: 0 };
   function applyTextStyle(clip, patch, label = 'Chỉnh chữ') {
     const key = `${clip.id}|${Object.keys(patch).join()}`;
@@ -480,10 +498,10 @@
     const active = clip && clip.type === 'text' ? textEffectOf(clip) : '';
     return `
       <div class="caption-anim-grid">
-        ${Catalog.TEXT_EFFECTS.map((fx) => `
+        ${favFirst('textfx', Catalog.TEXT_EFFECTS).map((fx) => `
           <button type="button" class="preset-card-rich ${active === fx.id ? 'active' : ''}" data-capanim="${fx.id}">
             <div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>
-            <span>${fx.name}</span>
+            <span>${fx.name}</span>${fx.id === 'none' ? '' : favStar('textfx', fx.id)}
           </button>`).join('')}
       </div>`;
   }
@@ -499,6 +517,34 @@
       showToast(`${btn.querySelector('span').textContent}${n > 1 ? ` · ${n} chữ` : ''}`);
     }));
   }
+
+  // ===== YÊU THÍCH: bấm sao thì ghim lên đầu danh sách, nhớ qua mọi dự án =====
+  const favList = (kind) => (state.settings.favorites && state.settings.favorites[kind]) || [];
+  const favStar = (kind, id) => {
+    const on = favList(kind).includes(id);
+    return `<span class="fav-star ${on ? 'on' : ''}" role="button" data-fav="${kind}:${escapeHtml(id)}" title="${on ? 'Bỏ yêu thích' : 'Yêu thích'}">★</span>`;
+  };
+  function favFirst(kind, list) {
+    const fav = favList(kind);
+    if (!fav.length) return list;
+    const rank = (x) => (x.id === 'none' ? 0 : (fav.includes(x.id) ? 1 : 2));
+    return list.slice().sort((a, b) => rank(a) - rank(b));
+  }
+  function toggleFavorite(key) {
+    const kind = key.slice(0, key.indexOf(':'));
+    const id = key.slice(key.indexOf(':') + 1);
+    const cur = favList(kind);
+    const on = !cur.includes(id);
+    state.settings.favorites = { ...(state.settings.favorites || {}), [kind]: on ? [...cur, id] : cur.filter((x) => x !== id) };
+    if (api) api.saveConfig({ settings: state.settings }).catch(() => {});
+    renderMediaPanel();
+    renderInspector();
+    showToast(on ? 'Đã ghim lên đầu' : 'Đã bỏ yêu thích');
+  }
+
+  // Nhạc, âm thanh, nhãn dán có sẵn của CapCap không hiện trong kho phương tiện của người dùng
+  const isBuiltinMedia = (m) => Boolean(m.bgmTrackId) || /\/_library\/[^/]+$/.test(normalizeMediaPath(m.filePath));
+  const userMedia = () => state.mediaLibrary.filter((m) => !isBuiltinMedia(m));
 
   // ===== THƯ VIỆN TÍCH HỢP =====
   let _dragLibraryId = null;
@@ -543,6 +589,8 @@
 
   function libraryContext() {
     return {
+      favFirst,
+      favStar,
       rerender: renderMediaPanel,
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
@@ -609,6 +657,15 @@
       renderPreview();
       updatePlayheadUI();
     }
+  }
+
+  function deletePickedMedia() {
+    const ids = state.mediaPicked.filter((id) => state.mediaLibrary.some((m) => m.id === id));
+    if (ids.length < 2) return deleteSelectedMediaItem();
+    ids.forEach((id) => { state.selectedMediaId = id; deleteSelectedMediaItem(); });
+    state.mediaPicked = [];
+    showToast(`Đã xóa ${ids.length} tệp khỏi kho dự án`);
+    return true;
   }
 
   function deleteSelectedMediaItem() {
@@ -714,6 +771,99 @@
 
   function normalizeMediaPath(fp) {
     return String(fp || '').trim().replace(/\\/g, '/').toLowerCase();
+  }
+
+  let activeInternalDragIds = [];
+  // Tệp nằm trong nhóm đang chọn thì lấy cả nhóm, theo thứ tự hiển thị trong kho
+  function pickedWith(id) {
+    return state.mediaPicked.length > 1 && state.mediaPicked.includes(id)
+      ? state.mediaLibrary.filter((m) => state.mediaPicked.includes(m.id)).map((m) => m.id)
+      : [id];
+  }
+
+  function pickMedia(ids) {
+    state.mediaPicked = [...new Set(ids)];
+    state.selectedMediaId = state.mediaPicked[state.mediaPicked.length - 1] || null;
+    state.lastFocusZone = 'media';
+    $('mediaBody').querySelectorAll('.media-card').forEach((c) => c.classList.toggle('selected', state.mediaPicked.includes(c.dataset.mid)));
+  }
+
+  // Quét vùng trong kho phương tiện để chọn nhiều tệp
+  function startMediaMarquee(e) {
+    if (e.button !== 0 || e.target.closest('.media-card, button, input, select, .dropzone')) return;
+    const area = e.currentTarget;
+    const at = (ev) => { const b = area.getBoundingClientRect(); return { x: ev.clientX - b.left + area.scrollLeft, y: ev.clientY - b.top + area.scrollTop }; };
+    if (e.clientX - area.getBoundingClientRect().left > area.clientWidth) return;
+    const from = at(e);
+    const keep = e.shiftKey || e.ctrlKey || e.metaKey ? state.mediaPicked.slice() : [];
+    let box = null;
+    let last = e;
+    let timer = null;
+    const paint = () => {
+      const v = area.getBoundingClientRect();
+      if (last.clientY > v.bottom - 24) area.scrollTop += 14; else if (last.clientY < v.top + 24) area.scrollTop -= 14;
+      const p = at(last);
+      const L = Math.max(0, Math.min(from.x, p.x));
+      const T = Math.max(0, Math.min(from.y, p.y));
+      Object.assign(box.style, { left: `${L}px`, top: `${T}px`, width: `${Math.min(area.clientWidth, Math.max(from.x, p.x)) - L}px`, height: `${Math.min(area.scrollHeight, Math.max(from.y, p.y)) - T}px` });
+      const m = box.getBoundingClientRect();
+      pickMedia([...keep, ...[...area.querySelectorAll('.media-card')].filter((c) => {
+        const q = c.getBoundingClientRect();
+        return q.left < m.right && q.right > m.left && q.top < m.bottom && q.bottom > m.top;
+      }).map((c) => c.dataset.mid)]);
+    };
+    const onMove = (ev) => {
+      last = ev;
+      if (!box) {
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return;
+        box = document.createElement('div');
+        box.className = 'tl-marquee';
+        area.appendChild(box);
+        timer = setInterval(paint, 30);
+      }
+      paint();
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      clearInterval(timer);
+      if (box) box.remove();
+      else pickMedia(keep);
+      if (state.mediaPicked.length > 1) showToast(`Đã chọn ${state.mediaPicked.length} tệp`);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  }
+
+  // Đặt nhiều tệp nối tiếp nhau; ảnh và video chung một mạch, âm thanh một mạch riêng
+  function addManyMedia(ids, dropSec = null, track = null) {
+    if (ids.length === 1) return addMediaToTimeline(ids[0], dropSec, track);
+    const items = ids.map((id) => state.mediaLibrary.find((m) => m.id === id)).filter(Boolean);
+    if (!items.length) return;
+    pushHistory('Thêm nhiều tệp');
+    const made = [];
+    for (const fam of ['V', 'A']) {
+      const list = items.filter((m) => (m.type === 'audio' ? 'A' : 'V') === fam);
+      if (!list.length) continue;
+      const total = list.reduce((t, m) => t + (Number(m.duration) || 0), 0);
+      const end = state.clips.filter((c) => c.track === `${fam}1`).reduce((t, c) => Math.max(t, c.start + c.duration), 0);
+      let at = dropSec === null ? end : dropSec;
+      const lane = track && getTrackFamily(track) === fam ? track : (dropSec === null ? `${fam}1` : findFreeTrack(fam, at, total));
+      for (const m of list) {
+        addMediaToTimeline(m.id, at, lane, true);
+        const c = state.clips[state.clips.length - 1];
+        made.push(c.id);
+        at = c.start + c.duration;
+      }
+    }
+    setSelection(made);
+    state.mediaPicked = [];
+    exitSourcePreview(true);
+    renderTimeline();
+    renderMediaPanel();
+    renderInspector();
+    renderPreview();
+    showToast(`Đã thêm ${made.length} tệp vào dòng thời gian`);
   }
 
   function extractInternalMediaId(e) {
@@ -835,10 +985,10 @@
     return resolved;
   }
 
-  function addMediaToTimeline(mediaId, dropStartTime = null, preferredTrack = null) {
+  function addMediaToTimeline(mediaId, dropStartTime = null, preferredTrack = null, batch = false) {
     const m = state.mediaLibrary.find((x) => x.id === mediaId);
     if (!m) return;
-    pushHistory();
+    if (!batch) pushHistory();
     const family = m.type === 'audio' ? 'A' : 'V';
     const baseTrack = `${family}1`;
     let track = (preferredTrack && getTrackFamily(preferredTrack) === family) ? preferredTrack : baseTrack;
@@ -906,6 +1056,7 @@
     };
     state.clips.push(clip);
     state.selectedClipId = clip.id;
+    if (batch) return;
     exitSourcePreview(true);
     renderTimeline();
     renderMediaPanel();
@@ -1010,27 +1161,55 @@
   }
 
   // ===== RENDER MEDIA & 11 TOOL TABS =====
+  // Vẽ lại bảng mà không làm nhảy vị trí cuộn; đổi sang mục khác thì mới về đầu
+  function keepScroll(root, key, draw) {
+    const same = root.dataset.viewKey === key;
+    const seen = new Map();
+    const nameOf = (el) => { const base = el.id || el.className || el.tagName; const n = (seen.get(base) || 0) + 1; seen.set(base, n); return `${base}#${n}`; };
+    const spots = new Map();
+    if (same) for (const el of [root, ...root.querySelectorAll('*')]) { const id = nameOf(el); if (el.scrollTop || el.scrollLeft) spots.set(id, [el.scrollTop, el.scrollLeft]); }
+    draw();
+    root.dataset.viewKey = key;
+    if (!spots.size) return;
+    seen.clear();
+    for (const el of [root, ...root.querySelectorAll('*')]) { const p = spots.get(nameOf(el)); if (p) { el.scrollTop = p[0]; el.scrollLeft = p[1]; } }
+  }
+
   function renderMediaPanel() {
+    const v = LibraryPanel.view;
+    const sub = {
+      media: [state.mediaSubTab, state.sharedAssetCat, state.mediaFilter.type, state.mediaFilter.query],
+      audio: [v.audioTab, v.musicCat, v.sfxCat],
+      stickers: [v.stickerCat],
+      text: [state.textSub || 'fonts']
+    }[state.activeTab] || [];
+    _textPanelClip = state.selectedClipId;
+    keepScroll($('mediaBody'), [state.activeTab, ...sub].join('|'), drawMediaPanel);
+  }
+
+  let _textPanelClip = null;
+  function drawMediaPanel() {
     const body = $('mediaBody');
     const tab = state.activeTab;
 
     if (tab === 'media') {
-      const filteredMedia = MediaOrg ? MediaOrg.filterMediaLibrary(state.mediaLibrary, state.mediaFilter) : state.mediaLibrary;
-      const filterBarHtml = state.mediaLibrary.length > 0 && MediaOrg ? `
+      const mine = userMedia();
+      const filteredMedia = MediaOrg ? MediaOrg.filterMediaLibrary(mine, state.mediaFilter) : mine;
+      const filterBarHtml = mine.length > 0 && MediaOrg ? `
         <div class="media-filter-bar">
           <input type="text" id="mediaSearchInput" class="media-search-mini" placeholder="Tìm..." value="${escapeHtml(state.mediaFilter.query || '')}" />
-          <div class="media-type-pills">
+          <select id="mediaTypeFilter" class="media-type-select" title="Loại tệp">
             ${[['all', 'Tất cả'], ['image', 'Ảnh'], ['video', 'Video'], ['audio', 'Âm thanh']].map(([id, label]) => {
-              const n = id === 'all' ? state.mediaLibrary.length : state.mediaLibrary.filter((m) => m.type === id).length;
-              return `<button type="button" class="filter-pill ${state.mediaFilter.type === id ? 'active' : ''}" data-mtype="${id}">${label} ${n}</button>`;
+              const n = id === 'all' ? mine.length : mine.filter((m) => m.type === id).length;
+              return `<option value="${id}" ${state.mediaFilter.type === id ? 'selected' : ''}>${label} (${n})</option>`;
             }).join('')}
-          </div>
+          </select>
         </div>` : '';
-      const mediaCardsHtml = state.mediaLibrary.length > 0
+      const mediaCardsHtml = mine.length > 0
         ? `<div class="media-grid">
             ${filteredMedia.map((m) => {
               const isUsed = state.clips.some((c) => c.mediaId === m.id);
-              const isSel = state.previewMediaId === m.id;
+              const isSel = state.previewMediaId === m.id || state.mediaPicked.includes(m.id);
               const srcUrl = getMediaSrc(m);
               const cachedFrames = m.type === 'video' ? Pro.getThumbnailStrip(m.id, { ...m, url: srcUrl }, state.mediaElements.get(m.id), () => { if (state.activeTab === 'media') renderMediaPanel(); }) : null;
               const thumbInner = m.type === 'image'
@@ -1039,7 +1218,7 @@
                   ? `<img draggable="false" src="${cachedFrames[0]}" />`
                   : `<span style="color:var(--cyan);font-weight:600;font-size:11px;">${escapeHtml(String(m.type).toUpperCase())}</span>`);
               return `
-              <div class="media-card ${isSel ? 'selected' : ''}" data-mid="${escapeHtml(m.id)}" draggable="true" title="Bấm để xem trước · Kéo thả hoặc bấm + để đưa vào dòng thời gian">
+              <div class="media-card ${isSel ? 'selected' : ''}" data-mid="${escapeHtml(m.id)}" draggable="true" title="Bấm để xem trước · Giữ Shift hoặc quét chuột để chọn nhiều">
                 <div class="media-thumb">
                   ${isUsed ? '<span class="media-added-badge">Đã thêm</span>' : ''}
                   ${m.proxyPath ? '<span class="media-proxy-badge">720P</span>' : ''}
@@ -1062,7 +1241,7 @@
             <button type="button" class="media-subtab ${state.mediaSubTab !== 'shared' ? 'active' : ''}" data-msub="project">Dự án</button>
             <button type="button" class="media-subtab ${state.mediaSubTab === 'shared' ? 'active' : ''}" data-msub="shared">Kho chung</button>
           </div>
-          ${state.mediaSubTab !== 'shared' && state.mediaLibrary.length > 0 ? '<button class="btn-secondary" id="btnMoreImport">+ Nhập</button>' : ''}
+          ${state.mediaSubTab !== 'shared' && mine.length > 0 ? '<button class="btn-secondary" id="btnMoreImport">+ Nhập</button>' : ''}
         </div>`;
 
       if (state.mediaSubTab === 'shared' && SharedAssetsMod) {
@@ -1127,26 +1306,46 @@
       if (moreBtn) moreBtn.addEventListener('click', handleImportMedia);
 
       $('mediaSearchInput')?.addEventListener('input', (e) => { state.mediaFilter.query = e.target.value; renderMediaPanel(); const el = $('mediaSearchInput'); if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); } });
-      body.querySelectorAll('[data-mtype]').forEach((b) => b.addEventListener('click', () => { state.mediaFilter.type = b.dataset.mtype; renderMediaPanel(); }));
+      $('mediaTypeFilter')?.addEventListener('change', (e) => { state.mediaFilter.type = e.target.value; renderMediaPanel(); });
       body.querySelectorAll('[data-add-mid]').forEach((btn) => {
         btn.addEventListener('click', (e) => {
           e.stopPropagation();
-          addMediaToTimeline(btn.dataset.addMid);
+          addManyMedia(pickedWith(btn.dataset.addMid));
         });
       });
       body.querySelectorAll('.media-card').forEach((card) => {
-        card.addEventListener('click', () => enterSourcePreview(card.dataset.mid));
+        card.addEventListener('click', (e) => {
+          const id = card.dataset.mid;
+          if (e.shiftKey || e.ctrlKey || e.metaKey) {
+            const base = state.mediaPicked.length ? state.mediaPicked : [state.previewMediaId].filter(Boolean);
+            return pickMedia(base.includes(id) ? base.filter((x) => x !== id) : [...base, id]);
+          }
+          state.mediaPicked = [id];
+          enterSourcePreview(id);
+        });
         card.addEventListener('dblclick', () => addMediaToTimeline(card.dataset.mid));
         card.addEventListener('dragstart', (e) => {
+          const ids = pickedWith(card.dataset.mid);
           activeInternalDragMediaId = card.dataset.mid;
+          activeInternalDragIds = ids;
           e.dataTransfer.setData('application/x-capcap-media', card.dataset.mid);
           e.dataTransfer.setData('text/plain', card.dataset.mid);
           e.dataTransfer.effectAllowed = 'copy';
+          if (ids.length > 1) {
+            const tag = document.createElement('div');
+            tag.className = 'media-drag-count';
+            tag.textContent = `${ids.length} tệp`;
+            document.body.appendChild(tag);
+            e.dataTransfer.setDragImage(tag, 14, 14);
+            setTimeout(() => tag.remove());
+          }
         });
         card.addEventListener('dragend', () => {
           activeInternalDragMediaId = null;
+          activeInternalDragIds = [];
         });
       });
+      body.querySelector('.media-content').addEventListener('pointerdown', startMediaMarquee);
       $('qcScreenRec')?.addEventListener('click', () => { if (state.isScreenRecording) stopScreenRecording(); else openScreenRecModal(); });
       $('qcRecord')?.addEventListener('click', toggleVoiceRecording);
       return;
@@ -1167,7 +1366,12 @@
             <button class="btn-secondary" id="btnAddManualCaption" title="Thêm chú thích">+</button>
           </div>
           <div id="captionStatusLog" class="cap-status"></div>
+          <label class="sync-text-toggle" title="Di chuyển hoặc đổi kiểu một chú thích thì các chú thích cùng lớp đổi theo"><input type="checkbox" id="chkSyncCaption" ${state.settings.syncText !== false ? 'checked' : ''} />Đồng bộ chú thích</label>
           ${group('tts', 'Giọng đọc', `
+            <select id="captionVoice" class="select-input">
+              <optgroup label="Miễn phí">${ColorVoiceTts.FREE_TTS_VOICES.map((v) => `<option value="free:${v.id}">${v.label}</option>`).join('')}</optgroup>
+              <optgroup label="API Key">${ColorVoiceTts.API_TTS_VOICES.map((v) => `<option value="api:${v.id}">${v.label}</option>`).join('')}</optgroup>
+            </select>
             <div class="cap-row">
               <select id="captionTtsMode" class="select-input">
                 <option value="merged" selected>Đọc liền mạch</option>
@@ -1212,8 +1416,14 @@
       `;
       body.querySelectorAll('[data-cap]').forEach((d) => d.addEventListener('toggle', () => { open[d.dataset.cap] = d.open; }));
       $('btnRunAutoCaption').addEventListener('click', runAutoCaptions);
-      $('btnAddManualCaption').addEventListener('click', () => addTextClip(DEFAULT_TEXT));
+      $('btnAddManualCaption').addEventListener('click', () => {
+        addTextClip(DEFAULT_TEXT);
+        getSelectedClip().caption = true;
+      });
+      $('chkSyncCaption').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); });
       $('btnCaptionTimelineTts').addEventListener('click', runTimelineCaptionTts);
+      $('captionVoice').value = state.captionVoice;
+      $('captionVoice').addEventListener('change', (e) => { state.captionVoice = e.target.value; });
       $('btnAiSmartCut')?.addEventListener('click', runSmartCutAi);
       $('btnExportTranscriptTxt')?.addEventListener('click', () => exportTranscript('txt'));
       $('btnExportTranscriptJson')?.addEventListener('click', () => exportTranscript('json'));
@@ -1257,10 +1467,10 @@
             <input type="color" id="inpTextColorCustom" class="text-color-custom" value="${escapeHtml((cur && cur.type === 'text' && cur.color) || state.selectedTextColor || '#ffffff')}" title="Chọn màu chữ tùy chỉnh" />
           </div>
           <div class="font-preview-strip">
-            ${Catalog.VIETNAMESE_FONTS.map((f) => `
+            ${favFirst('font', Catalog.VIETNAMESE_FONTS).map((f) => `
               <button class="font-card ${curFont === f.id ? 'active' : ''}" data-pick-font="${f.id}">
                 <span class="font-sample-pill" style="font-family:'${CaptionAss.fontInfo(f.id).face}',sans-serif;">${f.name}</span>
-                <span class="font-card-sub">${f.category}</span>
+                <span class="font-card-sub">${f.category}</span>${favStar('font', f.id)}
               </button>`).join('')}
           </div>`,
         effects: () => textEffectsHtml(cur),
@@ -1408,25 +1618,24 @@
 
     if (tab === 'audio') {
       const audioTab = LibraryPanel.view.audioTab;
+      const voiceOptions = (list, cur) => list.map((v) => `<option value="${v.id}" ${cur === v.id ? 'selected' : ''}>${v.label}</option>`).join('');
       const voiceHtml = () => `
-          <div class="quick-divider">Giọng đọc miễn phí và AI · ${featureQuotaSummary('tts')}</div>
-          <textarea id="ttsTextInput" class="textarea-input" style="min-height:48px;" placeholder="Nhập lời thoại..."></textarea>
-          <div class="tts-free-row">
-            <select id="selFreeTtsVoice" class="select-input" style="flex:1;min-width:120px;">
-              ${(ColorVoiceTts ? ColorVoiceTts.FREE_TTS_VOICES : []).map((v) => `<option value="${v.id}" ${state.freeTtsVoice === v.id ? 'selected' : ''}>${v.label}</option>`).join('')}
+          <textarea id="ttsTextInput" class="textarea-input" style="min-height:64px;" placeholder="Nhập lời thoại...">${escapeHtml(state.ttsDraft || '')}</textarea>
+          <div class="tts-label">Miễn phí</div>
+          <div class="cap-row">
+            <select id="selFreeTtsVoice" class="select-input">${voiceOptions(ColorVoiceTts.FREE_TTS_VOICES, state.freeTtsVoice)}</select>
+            <select id="selFreeTtsRate" class="select-input tts-rate">
+              ${[0.9, 1, 1.15, 1.25].map((v) => `<option value="${v}" ${state.freeTtsRate === v ? 'selected' : ''}>${v}x</option>`).join('')}
             </select>
-            <select id="selFreeTtsRate" class="select-input" style="width:68px;">
-              <option value="0.9" ${state.freeTtsRate === 0.9 ? 'selected' : ''}>0.9x</option>
-              <option value="1" ${state.freeTtsRate === 1 ? 'selected' : ''}>1.0x</option>
-              <option value="1.15" ${state.freeTtsRate === 1.15 ? 'selected' : ''}>1.15x</option>
-              <option value="1.25" ${state.freeTtsRate === 1.25 ? 'selected' : ''}>1.25x</option>
-            </select>
-            <button class="btn-primary" id="btnRunFreeTts">TTS miễn phí</button>
+            <button class="btn-primary" id="btnRunFreeTts">Tạo</button>
           </div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            <button class="btn-secondary" id="btnRunTts">TTS API Key</button>
-            <button class="btn-secondary ${state.isRecording ? 'recording' : ''}" id="btnRecordAudioTab">${state.isRecording ? '⏹ Dừng ghi' : '🎙 Ghi âm'}</button>
-          </div>`;
+          <div class="tts-label">API Key<span>${escapeHtml(featureQuotaSummary('tts'))}</span></div>
+          <div class="cap-row">
+            <select id="selApiTtsVoice" class="select-input">${voiceOptions(ColorVoiceTts.API_TTS_VOICES, state.apiTtsVoice)}</select>
+            <button class="btn-secondary" id="btnTtsKey">Gắn key</button>
+            <button class="btn-primary" id="btnRunTts">Tạo</button>
+          </div>
+          <button class="btn-secondary ${state.isRecording ? 'recording' : ''}" id="btnRecordAudioTab" style="align-self:flex-start;">${state.isRecording ? 'Dừng ghi' : 'Ghi âm'}</button>`;
       body.innerHTML = `
         <div class="subtool-pane">
           ${subTabs([['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng'], ['online', 'Tìm online'], ['voice', 'Giọng đọc']], audioTab, 'audiosub')}
@@ -1439,6 +1648,9 @@
       $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });
       $('btnRunFreeTts')?.addEventListener('click', runFreeTts);
       $('btnRunTts').addEventListener('click', runTtsAi);
+      $('selApiTtsVoice').addEventListener('change', (e) => { state.apiTtsVoice = e.target.value; });
+      $('btnTtsKey').addEventListener('click', () => openModal('aiModal'));
+      $('ttsTextInput').addEventListener('input', (e) => { state.ttsDraft = e.target.value; });
       $('btnRecordAudioTab').addEventListener('click', toggleVoiceRecording);
       return;
     }
@@ -1452,12 +1664,12 @@
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
           <div class="preset-grid-compact">
-            ${Catalog.COLOR_FILTERS.map((p) => `
+            ${favFirst('filter', Catalog.COLOR_FILTERS).map((p) => `
               <button class="preset-card-rich ${cur && cur.filterPreset === p.id ? 'active' : ''}" data-filter="${p.id}">
                 <div class="preset-thumb-img-wrap">
                   <img src="../assets/sample-scene-a.jpg" alt="${p.name}" style="filter:${p.css || 'none'};" />
                 </div>
-                <span>${p.name}</span>
+                <span>${p.name}</span>${p.id === 'none' ? '' : favStar('filter', p.id)}
               </button>
             `).join('')}
           </div>
@@ -1486,12 +1698,12 @@
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
           <div class="preset-grid-compact">
-            ${Catalog.VIDEO_EFFECTS.map((ef) => `
+            ${favFirst('effect', Catalog.VIDEO_EFFECTS).map((ef) => `
               <button class="preset-card-rich ${cur && cur.effect === ef.id ? 'active' : ''}" data-effect="${ef.id}">
                 <div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
                   <img src="../assets/sample-scene-a.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
                 </div>
-                <span>${ef.name}</span>
+                <span>${ef.name}</span>${ef.id === 'none' ? '' : favStar('effect', ef.id)}
               </button>
             `).join('')}
           </div>
@@ -1525,14 +1737,14 @@
             <span style="font-size:10.5px;color:var(--text-muted);">Gắn vào đầu clip đang chọn</span>
           </div>
           <div class="preset-grid-compact">
-            ${Catalog.VIDEO_TRANSITIONS.map((tr) => `
+            ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).map((tr) => `
               <button class="preset-card-rich ${cur && cur.transition === tr.id ? 'active' : ''}" data-trans="${tr.id}">
                 <div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
                   <img class="tr-img-b" src="../assets/sample-scene-b.jpg" alt="${tr.name}" />
                   <div class="trans-seam"></div>
                 </div>
-                <span>${tr.name}</span>
+                <span>${tr.name}</span>${tr.id === 'none' ? '' : favStar('transition', tr.id)}
               </button>
             `).join('')}
           </div>
@@ -1657,6 +1869,13 @@
 
   // ===== RENDER MIDDLE INSPECTOR / CHI TIẾT =====
   function renderInspector() {
+    const c = getSelectedClip();
+    keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
+    // Chọn chữ khác thì tab Văn bản phải sáng đúng phông và hiệu ứng của chữ đó
+    if (state.activeTab === 'text' && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
+  }
+
+  function drawInspector() {
     const clip = getSelectedClip();
     const tabsEl = $('inspectorTabs');
     const bodyEl = $('inspectorBody');
@@ -1673,7 +1892,7 @@
         <div class="detail-sep"></div>
         <div class="detail-row"><span class="detail-label">Tỷ lệ khung hình:</span><span class="detail-value">${escapeHtml(state.project.ratio)}</span></div>
         <div class="detail-row"><span class="detail-label">Độ phân giải:</span><span class="detail-value">Đã điều chỉnh</span></div>
-        <div class="detail-row"><span class="detail-label">Tỷ lệ khung hình:</span><span class="detail-value">${Number(state.project.fps).toFixed(2)}fps</span></div>
+        <div class="detail-row"><span class="detail-label">Tốc độ khung hình:</span><span class="detail-value">${Number(state.project.fps).toFixed(2)}fps</span></div>
       `;
       footerEl.innerHTML = `<button class="btn-secondary" id="btnEditProjectDetails">Sửa đổi</button>`;
       $('btnEditProjectDetails').addEventListener('click', openProjectModal);
@@ -1887,10 +2106,10 @@
       $('inspTextScale').addEventListener('input', (e) => syncTScale(e.target.value));
       $('inspTextScaleNum').addEventListener('change', (e) => syncTScale(e.target.value));
       $('inspTextUniform').addEventListener('change', (e) => { clip.uniformScale = e.target.checked; });
-      $('inspTextPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; renderPreview(); });
-      $('inspTextPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; renderPreview(); });
-      $('inspTextRot').addEventListener('input', (e) => { clip.rotation = Number(e.target.value) || 0; renderInspector(); renderPreview(); });
-      $('btnResetTextTrans').addEventListener('click', () => { clip.scale = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; renderInspector(); renderPreview(); });
+      $('inspTextPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; syncPlace(clip); renderPreview(); });
+      $('inspTextPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; syncPlace(clip); renderPreview(); });
+      $('inspTextRot').addEventListener('input', (e) => { clip.rotation = Number(e.target.value) || 0; renderInspector(); syncPlace(clip); renderPreview(); });
+      $('btnResetTextTrans').addEventListener('click', () => { clip.scale = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; syncPlace(clip); renderInspector(); renderPreview(); });
       $('inspTextBlend').addEventListener('change', (e) => { clip.blendEnabled = e.target.checked; renderPreview(); });
       const syncTOp = (v) => { clip.opacity = Math.max(0, Math.min(100, Number(v) || 100)); $('inspTextOpacity').value = clip.opacity; $('inspTextOpacityNum').value = clip.opacity; renderPreview(); };
       $('inspTextOpacity').addEventListener('input', (e) => syncTOp(e.target.value));
@@ -2557,9 +2776,11 @@
           return;
         }
         const mid = extractInternalMediaId(e);
+        const group = activeInternalDragIds;
         activeInternalDragMediaId = null;
+        activeInternalDragIds = [];
         if (mid) {
-          addMediaToTimeline(mid, dropSec, targetTrack);
+          addManyMedia(group.length > 1 ? group : [mid], dropSec, targetTrack);
           return;
         }
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
@@ -2810,7 +3031,7 @@
   // Chỉ ghi vào giao diện khi chữ thật sự đổi, tránh dựng lại mỗi khung hình
   function paintTimecode(cur, total) {
     const box = $('timecodeDisplay');
-    if (!box.querySelector('.tc-tot')) box.innerHTML = '<span class="tc-cur"></span> / <span class="tc-tot"></span>';
+    if (!box.querySelector('.tc-tot')) box.innerHTML = '<span class="tc-cur"></span><span class="tc-rest"> / <span class="tc-tot"></span></span>';
     const put = (el, text) => { if (el.textContent !== text) el.textContent = text; };
     put(box.querySelector('.tc-cur'), formatTimecode(cur, state.project.fps));
     put(box.querySelector('.tc-tot'), formatTimecode(total, state.project.fps));
@@ -2865,10 +3086,15 @@
   }
 
   // ===== PREVIEW CANVAS ENGINE =====
+  // Ảnh hỏng hoặc đã mất thì bỏ qua, không để cả khung xem trước dừng vẽ
+  function drawFrame(target, el, ...box) {
+    if (el instanceof HTMLImageElement && !el.naturalWidth) return;
+    target.drawImage(el, ...box);
+  }
+
   function applyCanvasAspectRatio() {
     const canvas = $('previewCanvas');
-    const map = { '9:16': [540, 960], '16:9': [960, 540], '1:1': [720, 720], '4:5': [640, 800] };
-    const [w, h] = map[state.project.ratio] || [540, 960];
+    const [w, h] = Ratios.previewSize(state.project.ratio);
     canvas.width = w;
     canvas.height = h;
   }
@@ -3022,6 +3248,7 @@
       const words = CaptionAss.getTimedWords(tc);
       const isBox = meta.mode === 'karaoke' && meta.style === 'box';
       const tone = CaptionAss.karaokeColors(tc);
+      const wBox = CaptionAss.wordBox(ctx, fontSize);
       const sizes = words.map((w) => ({ w: ctx.measureText(w.word).width, adv: ctx.measureText(`${w.word} `).width }));
       const rows = CaptionAss.wrapKaraokeWords(sizes, CaptionAss.wrapWidthOf(tc, canvas.width));
       const fullW = Math.max(...rows.map((row) => row.w));
@@ -3040,9 +3267,10 @@
         const active = t >= w.start && (t < w.end || last);
         if (isBox && active) {
           ctx.fillStyle = tone.hit;
-          ctx.fillRect(cursorX - 4, ly - fontSize * 0.62, ww, fontSize * 1.25);
+          ctx.fillRect(cursorX - 4, ly + wBox.top, ww, wBox.h);
         }
-        if (st.strokeW > 0) ctx.strokeText(w.word, cursorX, ly);
+        // Chữ nằm trên hộp thì bỏ viền cho rõ nét
+        if (st.strokeW > 0 && !(isBox && active)) ctx.strokeText(w.word, cursorX, ly);
         ctx.fillStyle = isBox ? (active ? tone.onBox : st.color) : tone.dim;
         ctx.fillText(w.word, cursorX, ly);
         // Tô dần từ trái sang phải, giống thẻ \kf trong tệp xuất
@@ -3560,7 +3788,7 @@
             const k = Math.min(canvas.width / sw, canvas.height / sh);
             const dw = sw * k;
             const dh = sh * k;
-            ctx.drawImage(pel, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
+            drawFrame(ctx, pel, (canvas.width - dw) / 2, (canvas.height - dh) / 2, dw, dh);
           }
         } else if (pm.type === 'audio') {
           ctx.fillStyle = '#121826';
@@ -3660,7 +3888,7 @@
           const offH = Math.max(2, Math.min(canvas.height * 2, Math.round(drawH)));
           const off = getScratchCanvas(0, offW, offH);
           const octx = off.getContext('2d', { willReadFrequently: true });
-          octx.drawImage(el, 0, 0, offW, offH);
+          drawFrame(octx, el, 0, 0, offW, offH);
           if (keyed) {
             const idata = octx.getImageData(0, 0, offW, offH);
             MotionFx.applyChromaKeyToImageData(idata, activeVideo.chromaKey);
@@ -3681,7 +3909,7 @@
           }
           ctx.drawImage(src, -drawW / 2, -drawH / 2, drawW, drawH);
         } else {
-          ctx.drawImage(el, -drawW / 2, -drawH / 2, drawW, drawH);
+          drawFrame(ctx, el, -drawW / 2, -drawH / 2, drawW, drawH);
         }
         ctx.restore();
 
@@ -3737,7 +3965,7 @@
           ctx.translate(canvas.width / 2 + (Number(av.posX) || 0), canvas.height / 2 + (Number(av.posY) || 0));
           ctx.rotate(((av.rotation || 0) * Math.PI) / 180);
           ctx.scale(av.flipH ? -1 : 1, av.flipV ? -1 : 1);
-          ctx.drawImage(el, -dw / 2, -dh / 2, dw, dh);
+          drawFrame(ctx, el, -dw / 2, -dh / 2, dw, dh);
           ctx.restore();
         }
       });
@@ -3851,18 +4079,6 @@
         ctx.fillText('↻', 0, rotY + 0.5);
         ctx.restore();
       }
-    }
-
-    if (state.showSafeZone) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(0, 196, 204, 0.55)';
-      ctx.setLineDash([6, 4]);
-      ctx.lineWidth = 1.5;
-      ctx.strokeRect(canvas.width * 0.06, canvas.height * 0.12, canvas.width * 0.76, canvas.height * 0.68);
-      ctx.fillStyle = 'rgba(0, 196, 204, 0.85)';
-      ctx.font = '600 12px "Segoe UI", sans-serif';
-      ctx.fillText('Vùng an toàn TikTok và Reels', canvas.width * 0.08, canvas.height * 0.105);
-      ctx.restore();
     }
 
     if (state.socialPreviewMode && state.socialPreviewMode !== 'none') {
@@ -4178,70 +4394,36 @@
 
   async function runTimelineCaptionTts() {
     const log = $('captionStatusLog');
+    const say = (t) => { const el = $('captionStatusLog') || log; if (el) el.textContent = t; };
+    const lines = state.clips.filter((c) => c.track === 'T1' && !c.disabled && String(c.text || '').trim()).sort((a, b) => a.start - b.start);
+    if (lines.length === 0) return showToast('Chưa có chú thích nào trên lớp T1');
+    const jobs = $('captionTtsMode').value === 'merged'
+      ? [{ text: lines.map((c) => c.text.trim()).join('. '), start: lines[0].start }]
+      : lines.map((c) => ({ text: c.text.trim(), start: c.start }));
+    const clips = [];
     try {
-      const t1Clips = state.clips.filter((c) => c.track === 'T1' && !c.disabled && String(c.text || '').trim()).sort((a, b) => a.start - b.start);
-      if (t1Clips.length === 0) {
-        return showToast('Chưa có chú thích nào trên track T1 để đọc TTS');
-      }
-      const mode = ($('captionTtsMode') && $('captionTtsMode').value) || 'merged';
-      if (log) log.textContent = 'Đang tạo giọng đọc AI...';
-
-      if (mode === 'merged') {
-        const fullText = t1Clips.map((c) => c.text.trim()).join('. ');
-        const res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text: fullText }));
-        const saved = await api.saveMediaBuffer({ filename: `tts_timeline_${Date.now()}.wav`, base64: res.base64 });
-        addMediaItems([{
-          name: `TTS_Timeline_${Date.now().toString().slice(-4)}.wav`,
-          type: 'audio',
-          filePath: saved.filePath,
-          objectUrl: `data:${res.mimeType};base64,${res.base64}`,
-          probe: saved.probe
-        }]);
-        const added = state.mediaLibrary[state.mediaLibrary.length - 1];
-        if (added) {
-          pushHistory();
-          state.clips.push({
-            id: `tts_${Date.now()}`, mediaId: added.id, name: added.name, filePath: added.filePath,
-            type: 'audio', track: 'A1', start: t1Clips[0].start, trimStart: 0,
-            duration: added.duration, sourceDuration: added.duration, hasAudio: true,
+      for (const job of jobs) {
+        say(`Đang đọc ${clips.length + 1}/${jobs.length}...`);
+        const item = await speak(state.captionVoice, job.text);
+        if (item) {
+          clips.push({
+            id: `tts_${Date.now()}_${clips.length}`, mediaId: item.id, name: item.name, filePath: item.filePath,
+            type: 'audio', track: 'A1', start: job.start, trimStart: 0,
+            duration: item.duration, sourceDuration: item.duration, hasAudio: true,
             audioBasicEnabled: true, volumeDb: 0, volume: 100, fadeIn: 0, fadeOut: 0, speed: 1, disabled: false
           });
-          renderTimeline();
         }
-        if (log) log.textContent = `Hoàn tất: đã tạo 1 tệp giọng đọc AI cho ${t1Clips.length} dòng chú thích trên track A1.`;
-        showToast('Đã tạo xong giọng đọc TTS cho chú thích Timeline');
-      } else {
-        let okCount = 0;
-        for (const tc of t1Clips) {
-          if (log) log.textContent = `Đang đọc dòng ${okCount + 1}/${t1Clips.length}...`;
-          const res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text: tc.text.trim() }));
-          const saved = await api.saveMediaBuffer({ filename: `tts_line_${okCount + 1}.wav`, base64: res.base64 });
-          addMediaItems([{
-            name: `TTS_${okCount + 1}_${tc.text.slice(0, 14)}.wav`,
-            type: 'audio',
-            filePath: saved.filePath,
-            objectUrl: `data:${res.mimeType};base64,${res.base64}`,
-            probe: saved.probe
-          }]);
-          const added = state.mediaLibrary[state.mediaLibrary.length - 1];
-          if (added) {
-            state.clips.push({
-              id: `tts_${Date.now()}_${okCount}`, mediaId: added.id, name: added.name, filePath: added.filePath,
-              type: 'audio', track: 'A1', start: tc.start, trimStart: 0,
-              duration: added.duration, sourceDuration: added.duration, hasAudio: true,
-              audioBasicEnabled: true, volumeDb: 0, volume: 100, fadeIn: 0, fadeOut: 0, speed: 1, disabled: false
-            });
-          }
-          okCount += 1;
-        }
-        renderTimeline();
-        if (log) log.textContent = `Hoàn tất: đã tạo ${okCount} tệp giọng đọc khớp mốc thời gian track T1.`;
-        showToast(`Đã tạo ${okCount} đoạn giọng đọc TTS lên track A1`);
       }
+      say('');
+      showToast(`Đã tạo ${clips.length} đoạn giọng đọc`);
     } catch (err) {
-      if (log) log.textContent = `Lỗi: ${err.message}`;
+      say(err.message);
       showToast(err.message);
     }
+    if (!clips.length) return;
+    pushHistory('Giọng đọc chú thích');
+    state.clips.push(...clips);
+    renderTimeline();
   }
 
 
@@ -5089,6 +5271,7 @@
       });
 
       pushHistory();
+      setSyncText(true);
       (res.segments || []).forEach((seg) => {
         state.clips.push({
           id: `cap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
@@ -5099,6 +5282,7 @@
           start: clip.start + seg.start / (clip.speed || 1),
           duration: seg.duration / (clip.speed || 1),
           ...plainTextStyle(),
+          caption: true,
           fontSize: 36,
           wrapWidth: 90,
           yPos: 78
@@ -5148,51 +5332,38 @@
     }
   }
 
-  async function runTtsAi() {
+  // Một cửa cho mọi giọng đọc: "free:<giọng>" hoặc "api:<giọng>"
+  async function speak(source, text) {
+    const [kind, voice] = [source.slice(0, source.indexOf(':')), source.slice(source.indexOf(':') + 1)];
+    let res;
+    if (kind === 'api') {
+      res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text, geminiVoice: voice }));
+    } else {
+      res = await api.freeTextToSpeech({ text, voice, rate: state.freeTtsRate || 1 });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
+    }
+    const mimeType = res.mimeType || 'audio/mpeg';
+    const name = `GiongDoc_${Date.now()}.${/wav/i.test(mimeType) ? 'wav' : 'mp3'}`;
+    const saved = await api.saveMediaBuffer({ filename: name, base64: res.base64 });
+    const [item] = addMediaItems([{ name, type: 'audio', filePath: saved.filePath, objectUrl: `data:${mimeType};base64,${res.base64}`, probe: saved.probe }]);
+    return item;
+  }
+
+  async function runTts(source) {
     const text = $('ttsTextInput').value.trim();
     if (!text) return showToast('Hãy nhập lời thoại cần đọc');
+    if (!api) return;
     try {
       showToast('Đang tạo giọng đọc...');
-      const res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text }));
-      const saved = await api.saveMediaBuffer({ filename: 'ai_voice.wav', base64: res.base64 });
-      addMediaItems([{
-        name: `VoiceAI_${Date.now().toString().slice(-4)}.wav`,
-        type: 'audio',
-        filePath: saved.filePath,
-        objectUrl: `data:${res.mimeType};base64,${res.base64}`,
-        probe: saved.probe
-      }]);
-      showToast('Đã tạo giọng đọc AI và lưu vào kho phương tiện');
+      const item = await speak(source, text);
+      if (item) addMediaToTimeline(item.id, state.currentTime, 'A1');
+      showToast('Đã tạo giọng đọc');
     } catch (err) {
       showToast(err.message);
     }
   }
-
-  async function runFreeTts() {
-    const text = ($('ttsTextInput')?.value || '').trim();
-    if (!text) return showToast('Hãy nhập lời thoại cần đọc');
-    if (!api || !api.freeTextToSpeech) return showToast('Chức năng TTS miễn phí cần chạy trên CapCap Desktop');
-    try {
-      const voice = $('selFreeTtsVoice')?.value || state.freeTtsVoice || 'vi-VN-HoaiMyNeural';
-      const rate = Number($('selFreeTtsRate')?.value) || state.freeTtsRate || 1.0;
-      showToast('Đang tạo giọng đọc miễn phí...');
-      const res = await api.freeTextToSpeech({ text, voice, rate });
-      if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
-      const fname = `VoiceFree_${Date.now().toString().slice(-4)}.mp3`;
-      const saved = await api.saveMediaBuffer({ filename: fname, base64: res.base64 });
-      const added = addMediaItems([{
-        name: fname,
-        type: 'audio',
-        filePath: saved.filePath,
-        objectUrl: `data:${res.mimeType || 'audio/mpeg'};base64,${res.base64}`,
-        probe: saved.probe
-      }]);
-      if (added && added[0]) addMediaToTimeline(added[0].id, state.currentTime, 'A1');
-      showToast(`Đã tạo giọng đọc miễn phí · ${res.provider || 'TTS'}`);
-    } catch (err) {
-      showToast(`Lỗi TTS miễn phí: ${err.message}`);
-    }
-  }
+  const runFreeTts = () => runTts(`free:${state.freeTtsVoice}`);
+  const runTtsAi = () => runTts(`api:${state.apiTtsVoice}`);
 
   function refreshCoverDesignerCanvas() {
     if (!ColorVoiceTts) return;
@@ -5216,12 +5387,7 @@
 
   // ===== EXPORT VIDEO (2-COLUMN CAPCUT STYLE) =====
   function getExportDimensions() {
-    const resP = Number($('exportResSelect')?.value) || 1080;
-    const ratio = state.project.ratio || '9:16';
-    if (ratio === '16:9') return [Math.round((resP * 16) / 9), resP];
-    if (ratio === '1:1') return [resP, resP];
-    if (ratio === '4:5') return [resP, Math.round((resP * 5) / 4)];
-    return [resP, Math.round((resP * 16) / 9)];
+    return Ratios.exportSize(state.project.ratio, $('exportResSelect')?.value);
   }
 
   function updateExportEstimate() {
@@ -5302,6 +5468,7 @@
     if ($('exportNameInput')) $('exportNameInput').value = state.project.name || 'CapCap';
     const hasValidInOut = state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
     if ($('chkExportInOut')) $('chkExportInOut').checked = hasValidInOut;
+    if ([...$('exportFpsSelect').options].some((o) => Number(o.value) === Number(state.project.fps))) $('exportFpsSelect').value = String(state.project.fps);
     refreshExportTarget();
     refreshExportPreflightUI();
     captureExportCover();
@@ -5675,7 +5842,7 @@
     state.project = {
       name: `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`,
       path: `${state.settings.draftDir || 'D:\\CapCap'}\\DuAn_${stamp}`,
-      ratio: ratio || state.homeRatio || '9:16',
+      ratio: Ratios.valid(ratio || state.homeRatio),
       fps: Number(state.settings.defaultFps) || 30,
       proxy: Boolean(state.settings.proxyEnabled),
       layered: state.settings.autoLayer !== false
@@ -6225,11 +6392,6 @@
       window.addEventListener('pointermove', onMove);
       window.addEventListener('pointerup', onUp);
     });
-    $('btnSafeZone')?.addEventListener('click', (e) => {
-      state.showSafeZone = !state.showSafeZone;
-      e.currentTarget.classList.toggle('active', state.showSafeZone);
-      renderPreview();
-    });
     $('previewQualSelect')?.addEventListener('change', (e) => {
       state.previewQuality = Number(e.target.value) || 1;
       showToast(`Đã chọn chất lượng xem trước ${e.target.options[e.target.selectedIndex].text}`);
@@ -6402,7 +6564,7 @@
       const t1Caps = state.clips.filter((c) => getTrackFamily(c.track) === 'T' && !c.disabled);
       const prompts = AiAuto.extractBrollPromptsFromCaptions(t1Caps, 3);
       if (prompts.length === 0) return showToast('Cần có lời thoại hoặc phụ đề T1 để tự chèn B-Roll');
-      const imgPool = state.mediaLibrary.filter((m) => m.type === 'image');
+      const imgPool = userMedia().filter((m) => m.type === 'image');
       let inserted = 0;
       pushHistory('Tự động chèn B-Roll', 'user');
       for (let i = 0; i < prompts.length; i++) {
@@ -6873,6 +7035,7 @@
             if (Math.abs(deg % 90) <= 3) deg = Math.round(deg / 90) * 90;
             clip.rotation = deg;
           }
+          if (mode !== 'wrap') syncPlace(clip);
           if (!rafId) {
             rafId = requestAnimationFrame(() => {
               rafId = null;
@@ -6929,6 +7092,16 @@
       else $('playerStage').requestFullscreen().catch(() => {});
     });
     initFullscreenBar();
+    // Bắt sao trước khi thẻ nhận cú bấm, để bấm sao không áp luôn hiệu ứng
+    for (const id of ['mediaBody', 'inspectorBody']) {
+      $(id).addEventListener('click', (e) => {
+        const star = e.target.closest('[data-fav]');
+        if (!star) return;
+        e.preventDefault();
+        e.stopPropagation();
+        toggleFavorite(star.dataset.fav);
+      }, true);
+    }
 
     // AI Modal events
     $('chkFreeOnly').addEventListener('change', (e) => {
@@ -7215,7 +7388,11 @@
       else if (matchSc('extract_audio')) { e.preventDefault(); extractAudioFromSelectedClip(); }
       else if (matchSc('copy_clip')) { e.preventDefault(); copySelectedClip(); }
       else if (matchSc('cut_clip')) { e.preventDefault(); cutSelectedClip(); }
-      else if (matchSc('select_all')) { e.preventDefault(); selectAllClips(); }
+      else if (matchSc('select_all')) {
+        e.preventDefault();
+        if (state.lastFocusZone === 'media' && state.activeTab === 'media' && state.mediaSubTab !== 'shared') pickMedia([...$('mediaBody').querySelectorAll('.media-card')].map((c) => c.dataset.mid));
+        else selectAllClips();
+      }
       else if (matchSc('paste_clip')) { e.preventDefault(); pasteClipboardClip(); }
       else if (matchSc('split_clip')) { e.preventDefault(); splitSelectedClip(); }
       else if (matchSc('undo')) { e.preventDefault(); $('btnUndo').click(); }
@@ -7233,7 +7410,7 @@
       else if (matchSc('delete_clip') || e.key === 'Delete') {
         e.preventDefault();
         if ((state.lastFocusZone === 'media' && (state.selectedMediaId || state.previewMediaId)) || (!state.selectedClipId && (state.selectedMediaId || state.previewMediaId))) {
-          deleteSelectedMediaItem();
+          deletePickedMedia();
         } else {
           deleteSelectedClip();
         }
@@ -7245,6 +7422,10 @@
       else if (e.shiftKey && e.key === 'ArrowLeft') { e.preventDefault(); state.currentTime = Math.max(0, state.currentTime - (state.settings.stepFrames || 10) / (state.project.fps || 30)); updatePlayheadUI(); renderPreview(); }
     });
   }
+
+  // Danh sách tỷ lệ lấy từ một bảng chung
+  $('ratioSelect').innerHTML = Ratios.LIST.map((x) => `<option value="${x.id}">${x.id}</option>`).join('');
+  $('pmRatio').innerHTML = Ratios.LIST.map((x) => `<option value="${x.id}">${x.id} · ${x.name}</option>`).join('');
 
   window.addEventListener('DOMContentLoaded', init);
 })();

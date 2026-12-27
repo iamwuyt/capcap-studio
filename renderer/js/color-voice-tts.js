@@ -54,6 +54,18 @@
     { id: 'gtts-en', label: 'Tiếng Anh · Google', lang: 'en', engine: 'gtts' }
   ];
 
+  // Giọng có sẵn của Gemini TTS, đọc được tiếng Việt, dùng API Key của người dùng
+  const API_TTS_VOICES = [
+    { id: 'Kore', label: 'Nữ · Kore' },
+    { id: 'Aoede', label: 'Nữ · Aoede' },
+    { id: 'Leda', label: 'Nữ · Leda' },
+    { id: 'Zephyr', label: 'Nữ · Zephyr' },
+    { id: 'Puck', label: 'Nam · Puck' },
+    { id: 'Charon', label: 'Nam · Charon' },
+    { id: 'Fenrir', label: 'Nam · Fenrir' },
+    { id: 'Orus', label: 'Nam · Orus' }
+  ];
+
   function buildVoiceFxFfmpegFilter(presetId) {
     const found = VOICE_FX_PRESETS.find((p) => p.id === presetId);
     return (found && found.ffmpeg) || '';
@@ -311,6 +323,7 @@
   return {
     VOICE_FX_PRESETS,
     FREE_TTS_VOICES,
+    API_TTS_VOICES,
     buildVoiceFxFfmpegFilter,
     getVoiceFxProfile,
     parseCubeLut,

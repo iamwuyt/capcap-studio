@@ -18,7 +18,7 @@ fs.writeFileSync(path.join(userData, 'capcap-config.json'), JSON.stringify({
   groqKey: 'KHOA-GIA-GROQ',
   settings: { draftDir: DRAFT },
   discoveredModels: {
-    gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite'].map((id) => ({ id, methods: ['generateContent'] })),
+    gemini: ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-flash-preview-tts'].map((id) => ({ id, methods: ['generateContent'] })),
     groq: [{ id: 'llama-3.3-70b-versatile' }]
   }
 }));
@@ -41,6 +41,8 @@ ai.generateText = async (p) => {
   if (status) throw Object.assign(new Error(`Lỗi giả ${status}`), { status });
   return { ok: true, text: 'NOI DUNG AI' };
 };
+const ttsCalls = [];
+ai.textToSpeech = async (p) => { ttsCalls.push(p.geminiVoice); return { ok: true, mimeType: 'audio/wav', base64: fs.readFileSync(path.join(MEDIA, 'tone.wav')).toString('base64'), provider: 'gemini' }; };
 ai.freeTextToSpeech = async () => ({ ok: true, mimeType: 'audio/wav', base64: fs.readFileSync(path.join(MEDIA, 'tone.wav')).toString('base64'), provider: 'edge' });
 let nextOpen = null;
 dialog.showOpenDialog = async () => ({ canceled: !nextOpen, filePaths: [nextOpen] });
@@ -435,8 +437,141 @@ const tests = [
     const one = (id, type) => ({ ...media[0], id, type, name: `${id}.x` });
     await openProject(makeProject('L', [], [one('v1', 'video'), one('v2', 'video'), one('i1', 'image'), one('a1', 'audio')]));
     await openTab('media');
-    const shown = async (t) => { await js(`document.querySelector('[data-mtype="${t}"]').click();0`); return js(`[...document.querySelectorAll('#mediaBody .media-card')].map((c) => c.dataset.mid).join()`); };
+    const shown = async (t) => { await js(`(()=>{const e=document.getElementById('mediaTypeFilter');e.value='${t}';e.dispatchEvent(new Event('change'))})()`); return js(`[...document.querySelectorAll('#mediaBody .media-card')].map((c) => c.dataset.mid).join()`); };
     assert.deepStrictEqual([await shown('image'), await shown('video'), await shown('audio'), await shown('all')], ['i1', 'v1,v2', 'a1', 'v1,v2,i1,a1']);
+  }],
+  ['Chọn nhiều tệp bằng Shift, quét chuột rồi kéo cả nhóm vào timeline', async () => {
+    const one = (id, type) => ({ ...media[0], id, type, name: `${id}.x`, duration: 1 });
+    const p = makeProject('M', [], [...Array.from({ length: 30 }, (_, i) => one(`k${i}`, 'image')), one('au', 'audio')]);
+    await openProject(p);
+    await openTab('media');
+    const sel = () => js(`[...document.querySelectorAll('#mediaBody .media-card.selected')].map((c) => c.dataset.mid).join()`);
+    const click = (id, extra) => js(`document.querySelector('[data-mid="${id}"]').dispatchEvent(new MouseEvent('click',{bubbles:true,${extra || ''}}));0`);
+    await click('k0');
+    await click('k3', 'shiftKey:true');
+    await click('k5', 'shiftKey:true');
+    assert.strictEqual(await sel(), 'k0,k3,k5');
+    await click('k3', 'shiftKey:true');
+    assert.strictEqual(await sel(), 'k0,k5', 'Shift bấm lại thì bỏ chọn');
+    // Quét chuột thật từ lề trái qua hai hàng đầu
+    const g = await js(`(()=>{const a=document.querySelector('.media-content').getBoundingClientRect(),q=(i)=>document.querySelector('[data-mid="k'+i+'"]').getBoundingClientRect();return{x:a.left+4,y:q(0).top+4,r:q(1).left+10,b:q(1).bottom-5}})()`);
+    const mouse = (type, x, y, m = []) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers: m });
+    mouse('mouseMove', g.x, g.y); mouse('mouseDown', g.x, g.y);
+    for (let i = 1; i <= 6; i++) { mouse('mouseMove', g.x + ((g.r - g.x) * i) / 6, g.y + ((g.b - g.y) * i) / 6, ['leftButtonDown']); await sleep(25); }
+    mouse('mouseUp', g.r, g.b);
+    await sleep(200);
+    assert.strictEqual(await sel(), 'k0,k1', 'Quét chuột chọn đúng tệp chạm khung');
+    await click('au', 'ctrlKey:true');
+    await js(`(()=>{const dt=new DataTransfer();document.querySelector('[data-mid="k1"]').dispatchEvent(new DragEvent('dragstart',{bubbles:true,dataTransfer:dt}));const l=document.querySelector('.track-lane[data-track="V1"]'),b=l.getBoundingClientRect();l.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt,clientX:b.left,clientY:b.top+5}))})()`);
+    const st = (await state()).clips.map((c) => [c.mediaId, c.track, c.start]);
+    assert.deepStrictEqual(st, [['k0', 'V1', 0], ['k1', 'V1', 1], ['au', 'A1', 0]]);
+  }],
+  ['Bấm chọn trong mọi bảng không làm nhảy vị trí cuộn', async () => {
+    const one = (id) => ({ ...media[0], id, type: 'image', name: `${id}.x`, duration: 1 });
+    await openProject(makeProject('SC', [{ ...video, duration: 4 }, text('t1', 'MOT', 0), text('t2', 'HAI', 2)], [...media, ...Array.from({ length: 60 }, (_, i) => one(`z${i}`))]));
+    win.setSize(1200, 700);
+    await sleep(300);
+    const pick = (id) => js(`(()=>{const e=document.querySelector('[data-clip-id="${id}"]');const r=e.getBoundingClientRect();for(const t of ['pointerdown','pointerup'])e.dispatchEvent(new PointerEvent(t,{bubbles:true,button:0,clientX:r.left+12,clientY:r.top+8}))})()`);
+    const probe = (root, target) => js(`(async()=>{const root=document.querySelector('${root}');const sc=[root,...root.querySelectorAll('*')].filter((e)=>e.scrollHeight>e.clientHeight+30&&/auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a,b)=>b.scrollHeight-a.scrollHeight)[0];if(!sc)return'khong cuon';sc.scrollTop=9999;const at=sc.scrollTop;const list=[...root.querySelectorAll('${target}')];if(!list.length)return'thieu nut';list[list.length-1].click();await new Promise((r)=>setTimeout(r,500));const now=[root,...root.querySelectorAll('*')].filter((e)=>e.scrollHeight>e.clientHeight+30&&/auto|scroll/.test(getComputedStyle(e).overflowY)).sort((a,b)=>b.scrollHeight-a.scrollHeight)[0];return Math.abs(now.scrollTop-at)<3?'ok':at+' -> '+now.scrollTop})()`);
+    const res = {};
+    await openTab('media'); res.media = await probe('#mediaBody', '.media-card');
+    await openTab('audio'); await js(`document.querySelector('[data-audiosub="sfx"]').click();0`); res.amThanh = await probe('#mediaBody', '.bgm-play-btn');
+    await pick('t1');
+    await openTab('text'); await js(`document.querySelector('[data-textsub="fonts"]').click();0`); res.phong = await probe('#mediaBody', '[data-pick-font]');
+    await js(`document.querySelector('[data-textsub="effects"]').click();0`); res.hieuUngChu = await probe('#mediaBody', '[data-capanim]');
+    await js(`document.querySelector('[data-ttab="style"]').click();0`); res.chiTiet = await probe('#inspectorBody', '[data-tpreset]');
+    await pick(video.id);
+    await openTab('effects'); res.hieuUng = await probe('#mediaBody', 'button');
+    await openTab('transitions'); res.chuyenTiep = await probe('#mediaBody', 'button');
+    await openTab('filters'); res.boLoc = await probe('#mediaBody', '[data-filter]');
+    await openTab('stickers'); res.nhanDan = await probe('#mediaBody', '.sticker-cell');
+    win.setSize(1440, 860);
+    assert(Object.values(res).every((v) => v === 'ok' || v === 'khong cuon') && res.media === 'ok', JSON.stringify(res));
+    console.log(`UI_INFO cuộn: ${JSON.stringify(res)}`);
+  }],
+  ['Dấu sao ghim lên đầu, nhãn dán không chui vào kho phương tiện', async () => {
+    const p = makeProject('SAO', [{ ...video, duration: 4 }], media);
+    await openProject(p);
+    const pane = { am: ['audio', '[data-audiosub="music"]', '.bgm-row'], sfx: ['audio', '[data-audiosub="sfx"]', '.bgm-row'], phong: ['text', '[data-textsub="fonts"]', '.font-card'], fx: ['text', '[data-textsub="effects"]', '[data-capanim]'], dan: ['stickers', '', '.sticker-cell'], hu: ['effects', '', '[data-effect]'], ct: ['transitions', '', '[data-trans]'], loc: ['filters', '', '[data-filter]'] };
+    for (const [k, [tab, sub, card]] of Object.entries(pane)) {
+      await openTab(tab);
+      if (sub) await js(`document.querySelector('${sub}').click();0`);
+      const top = () => js(`document.querySelector('#mediaBody ${card} [data-fav]').dataset.fav`);
+      const first = await top();
+      const want = await js(`(()=>{const l=document.querySelectorAll('#mediaBody ${card} [data-fav]');const f=l[4].dataset.fav;l[4].click();return f})()`);
+      assert.strictEqual(await top(), want, `${k}: phải lên đầu`);
+      assert.strictEqual((await state()).clips.length, 1, `${k}: bấm sao không được chèn hay áp dụng`);
+      const saved = readJson(path.join(userData, 'capcap-config.json')).settings.favorites;
+      assert(Object.values(saved).flat().includes(want.slice(want.indexOf(':') + 1)), 'Phải lưu lại');
+      await js(`document.querySelector('#mediaBody ${card} [data-fav]').click();0`);
+      assert.strictEqual(await top(), first, `${k}: bỏ sao thì về chỗ cũ`);
+    }
+    await openTab('stickers');
+    await js(`document.querySelector('.sticker-cell').click();0`);
+    await until(async () => (await state()).clips.length === 2, 'chèn nhãn dán');
+    await openTab('media');
+    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Kho chỉ có tệp của người dùng');
+    await menu('go-home'); await sleep(700); await openProject(p); await openTab('media');
+    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Mở lại dự án cũng vậy');
+  }],
+  ['Chú thích di chuyển cùng nhau khi bật đồng bộ, tách riêng khi tắt', async () => {
+    const cap = (id, start, o = {}) => ({ ...text(id, id, start), yPos: 78, posX: 0, posY: 0, ...o });
+    const p = makeProject('DB', [{ ...video, duration: 6 }, cap('cap_1', 0), cap('cap_2', 2), cap('cap_3', 4), cap('le', 0, { track: 'T2', yPos: 20 })], media);
+    await openProject(p);
+    await openTab('captions');
+    assert.strictEqual(await js(`document.getElementById('chkSyncCaption').checked`), true);
+    const drag = async (dy) => {
+      const b = await js(`(()=>{const r=document.getElementById('previewCanvas').getBoundingClientRect();return{x:r.left+r.width/2,t:r.top,h:r.height}})()`);
+      const c = readJson(p).clips.find((x) => x.id === 'cap_1');
+      const y = b.t + b.h * 0.78 + ((Number(c.posY) || 0) / 960) * b.h;
+      const m = (type, yy, mod = []) => win.webContents.sendInputEvent({ type, x: Math.round(b.x), y: Math.round(yy), button: 'left', clickCount: 1, modifiers: mod });
+      m('mouseMove', y); m('mouseDown', y);
+      for (let i = 1; i <= 6; i++) { m('mouseMove', y + (dy * i) / 6, ['leftButtonDown']); await sleep(30); }
+      m('mouseUp', y + dy);
+      await sleep(300);
+      await menu('go-home'); await sleep(700);
+      const d = Object.fromEntries(readJson(p).clips.map((x) => [x.id, x.posY]));
+      await openProject(p);
+      return d;
+    };
+    let d = await drag(-60);
+    assert(d.cap_1 < -20 && d.cap_2 === d.cap_1 && d.cap_3 === d.cap_1 && !d.le, `Bật đồng bộ: ${JSON.stringify(d)}`);
+    await openTab('captions');
+    await js(`document.getElementById('chkSyncCaption').click();0`);
+    const before = d.cap_2;
+    d = await drag(-60);
+    assert(d.cap_1 < before - 20 && d.cap_2 === before && d.cap_3 === before, `Tắt đồng bộ: ${JSON.stringify(d)}`);
+    await openTab('captions');
+    await js(`document.getElementById('chkSyncCaption').click();0`);
+  }],
+  ['Tỷ lệ khung hình mới dùng được từ xem trước tới tệp xuất', async () => {
+    const p = makeProject('TL', [{ ...video, duration: 1 }], media);
+    await openProject(p);
+    const n = await js(`document.getElementById('ratioSelect').options.length`);
+    assert(n >= 15 && !(await js(`Boolean(document.getElementById('btnSafeZone'))`)));
+    assert(await js(`document.getElementById('ratioSelect').closest('.player-footer')&&document.getElementById('previewQualSelect').closest('.player-footer')?1:0`));
+    await js(`(()=>{const e=document.getElementById('ratioSelect');e.value='21:9';e.dispatchEvent(new Event('change'))})()`);
+    assert.deepStrictEqual(await js(`[document.getElementById('previewCanvas').width,document.getElementById('previewCanvas').height]`), [1120, 480]);
+    await js(`document.getElementById('exportResSelect').value='480';0`);
+    await cmd([{ type: 'export_video', filename: 'rong.mp4' }]);
+    const info = await require(path.join(APP, 'electron', 'ffmpeg-engine.js')).probeMedia(path.join(BRIDGE, 'exports', 'rong.mp4'));
+    assert.deepStrictEqual([info.width, info.height], [1120, 480]);
+    await js(`document.getElementById('exportResSelect').value='1080';0`);
+    await menu('go-home'); await sleep(700);
+    assert.strictEqual(readJson(p).project.ratio, '21:9', 'Lưu rồi mở lại phải giữ tỷ lệ');
+  }],
+  ['Giọng đọc: miễn phí và API Key nằm cùng chỗ, đặt vào A1', async () => {
+    await openProject(makeProject('TT', [text('cap_a', 'Xin chào', 1)], []));
+    await openTab('audio');
+    await js(`document.querySelector('[data-audiosub="voice"]').click();0`);
+    assert(await js(`document.getElementById('btnRunTts').getBoundingClientRect().top>document.getElementById('btnRunFreeTts').getBoundingClientRect().top`), 'API Key nằm dưới miễn phí');
+    await js(`(()=>{const t=document.getElementById('ttsTextInput');t.value='Xin chào';t.dispatchEvent(new Event('input'));const v=document.getElementById('selApiTtsVoice');v.value='Puck';v.dispatchEvent(new Event('change'))})()`);
+    await js(`document.getElementById('btnRunFreeTts').click();0`);
+    await until(async () => (await state()).clips.filter((c) => c.track === 'A1').length === 1, 'giọng miễn phí');
+    await openTab('captions');
+    await js(`(()=>{const v=document.getElementById('captionVoice');v.value='api:Puck';v.dispatchEvent(new Event('change'));document.getElementById('btnCaptionTimelineTts').click()})()`);
+    await until(async () => (await state()).clips.filter((c) => c.type === 'audio').length === 2 || js(`document.getElementById('captionStatusLog').textContent`).then((t) => { if (t && !/Đang/.test(t)) throw new Error(t); return false; }), 'giọng API');
+    assert.deepStrictEqual(ttsCalls, ['Puck']);
   }],
   ['Cầu nối Claude Desktop: đóng gói, xem, chỉnh, chụp hình, chặn lệnh lạ', async () => {
     await openProject(makeProject('CL', [{ ...video, duration: 4 }], media));

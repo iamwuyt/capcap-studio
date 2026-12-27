@@ -399,7 +399,7 @@ function pcm16ToWavBase64(b64, rate) {
   return Buffer.concat([h, pcm]).toString('base64');
 }
 
-async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn' }) {
+async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn', geminiVoice = '' }) {
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng đọc văn bản thành giọng nói.');
   if (provider === 'groq') {
     const selectedVoice = model.toLowerCase().includes('playai') ? 'Fritz-PlayAI' : voice;
@@ -432,7 +432,10 @@ async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn' })
   // Gemini TTS models
   const body = Buffer.from(JSON.stringify({
     contents: [{ role: 'user', parts: [{ text }] }],
-    generationConfig: { responseModalities: ['AUDIO'] }
+    generationConfig: {
+      responseModalities: ['AUDIO'],
+      ...(geminiVoice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice } } } } : {})
+    }
   }), 'utf8');
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
   const res = await httpsRequest(url, {

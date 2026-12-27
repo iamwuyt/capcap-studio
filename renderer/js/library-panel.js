@@ -34,11 +34,11 @@
   }
 
   const pills = (list, active, attr) => `<div class="filter-pills">${list.map((c) => `<button type="button" class="filter-pill ${c === active ? 'active' : ''}" data-${attr}="${esc(c)}">${esc(c)}</button>`).join('')}</div>`;
-  const row = ({ id, title, sub, playing, extra = '', drag = false }) => `
+  const row = ({ id, title, sub, playing, extra = '', star = '', drag = false }) => `
     <div class="bgm-row ${playing ? 'playing' : ''}" data-row="${esc(id)}" ${drag ? 'draggable="true"' : ''}>
       <button type="button" class="bgm-play-btn" data-play="${esc(id)}" title="Nghe thử">${playing ? '■' : '▶'}</button>
       <div class="bgm-meta"><div class="bgm-title">${esc(title)}</div><div class="bgm-sub">${esc(sub)}</div></div>
-      ${extra}
+      ${extra}${star}
       <button type="button" class="bgm-add-btn" data-add="${esc(id)}" title="Thêm tại kim phát">+</button>
     </div>`;
 
@@ -52,8 +52,8 @@
     const synth = view.musicCat === SYNTH;
     const list = Library.MUSIC.filter((m) => view.musicCat === 'Tất cả' || m.cat === view.musicCat);
     box.innerHTML = pills(cats, view.musicCat, 'cat') + `<div class="bgm-list">${synth
-      ? ctx.synthTracks.map((t) => row({ id: t.id, title: t.name, sub: `${t.genre} · ${t.bpm} BPM · ${mmss(t.duration)}`, playing: ctx.synthPlayingId() === t.id })).join('')
-      : list.map((m) => row({ id: m.id, title: m.name, sub: `${m.cat} · ${mmss(m.duration)}`, playing: playingId === m.id, drag: true })).join('')}</div>`;
+      ? ctx.favFirst('music', ctx.synthTracks).map((t) => row({ star: ctx.favStar('music', t.id), id: t.id, title: t.name, sub: `${t.genre} · ${t.bpm} BPM · ${mmss(t.duration)}`, playing: ctx.synthPlayingId() === t.id })).join('')
+      : ctx.favFirst('music', list).map((m) => row({ star: ctx.favStar('music', m.id), id: m.id, title: m.name, sub: `${m.cat} · ${mmss(m.duration)}`, playing: playingId === m.id, drag: true })).join('')}</div>`;
     box.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { view.musicCat = b.dataset.cat; ctx.rerender(); }));
     box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => {
       if (synth) { stopPreview(); ctx.onSynthPlay(b.dataset.play); } else { ctx.onSynthStop(); togglePreview(b.dataset.play, assetUrl(Library.get(b.dataset.play))); }
@@ -65,7 +65,7 @@
   function renderSfx(box, ctx) {
     const list = Library.SFX.filter((m) => view.sfxCat === 'Tất cả' || m.cat === view.sfxCat);
     box.innerHTML = pills(['Tất cả', ...Library.categories(Library.SFX)], view.sfxCat, 'cat')
-      + `<div class="bgm-list sfx-list">${list.map((m) => row({ id: m.id, title: m.name, sub: durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
+      + `<div class="bgm-list sfx-list">${ctx.favFirst('sfx', list).map((m) => row({ star: ctx.favStar('sfx', m.id), id: m.id, title: m.name, sub: durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
     box.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { view.sfxCat = b.dataset.cat; ctx.rerender(); }));
     box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => { ctx.onSynthStop(); togglePreview(b.dataset.play, assetUrl(Library.get(b.dataset.play))); }));
     box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => ctx.onAdd(b.dataset.add)));
@@ -132,7 +132,7 @@
   function renderStickers(box, ctx) {
     const list = Library.STICKERS.filter((s) => view.stickerCat === 'Tất cả' || s.cat === view.stickerCat);
     box.innerHTML = pills(['Tất cả', ...Library.categories(Library.STICKERS)], view.stickerCat, 'cat')
-      + `<div class="sticker-grid">${list.map((s) => `<button type="button" class="sticker-cell ${s.id.startsWith('l_') ? 'wide' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}"><img loading="lazy" draggable="false" src="${esc(assetUrl(s))}" alt="${esc(s.name)}" /></button>`).join('')}</div>`;
+      + `<div class="sticker-grid">${ctx.favFirst('sticker', list).map((s) => `<button type="button" class="sticker-cell ${s.id.startsWith('l_') ? 'wide' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}"><img loading="lazy" draggable="false" src="${esc(assetUrl(s))}" alt="${esc(s.name)}" />${ctx.favStar('sticker', s.id)}</button>`).join('')}</div>`;
     box.querySelectorAll('[data-cat]').forEach((b) => b.addEventListener('click', () => { view.stickerCat = b.dataset.cat; ctx.rerender(); }));
     box.querySelectorAll('.sticker-cell').forEach((b) => b.addEventListener('click', () => ctx.onAdd(b.dataset.row)));
     bindDrag(box, ctx);

@@ -172,6 +172,13 @@
     };
   }
 
+  // Khung ôm một từ của hiệu ứng Hộp: cân giữa theo chữ in hoa thật của từng phông
+  function wordBox(ctx, fontSize) {
+    const m = ctx.measureText('H');
+    const pad = fontSize * 0.2;
+    return { top: rnd(-m.actualBoundingBoxAscent - pad), h: rnd(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + pad * 2) };
+  }
+
   // Đo chữ bằng chính Canvas xem trước (ctx đã đặt font), để ASS ngắt dòng và đặt khung đúng như màn hình
   function measureLayout(ctx, tc, canvasW, wrapLines) {
     const width = (s) => rnd(ctx.measureText(s).width);
@@ -180,6 +187,7 @@
     ctx.textBaseline = 'middle';
     const m = ctx.measureText('Ag');
     return {
+      box: wordBox(ctx, Number(tc.fontSize) || 42),
       dy: rnd(((m.fontBoundingBoxDescent || 0) - (m.fontBoundingBoxAscent || 0)) / 2),
       lines: wrapLines(ctx, text, wrapWidthOf(tc, canvasW)).map((t) => ({ t, w: width(t) })),
       words: text.trim().split(/\s+/).filter(Boolean).map((t) => ({ t, w: width(t), adv: width(`${t} `) })),
@@ -268,6 +276,7 @@
     const font = fontInfo(tc.fontFamily);
     const lay = tc._layout || estimateLayout(tc, canvasW);
     const dy = Number(lay.dy) || 0;
+    const wBox = lay.box || { top: -st.fontSize * 0.62, h: st.fontSize * 1.25 };
     const start = Math.max(0, Number(tc.start) || 0);
     const dur = Math.max(0.1, Number(tc.duration) || 1);
     const trackIdx = Math.max(1, parseInt(String(tc.track || 'T1').slice(1), 10) || 1);
@@ -311,8 +320,8 @@
             const body = [];
             for (let j = row.from; j <= row.to; j++) {
               const adv = lay.words[j].adv;
-              if (j === i) emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, rowY(n) - st.fontSize * 0.62), tone.hit), rectText(adv, st.fontSize * 1.25));
-              body.push(j === i ? `{\\1c${hitCol}}${assEscape(words[j].word)}{\\1c${baseCol}}` : assEscape(words[j].word));
+              if (j === i) emit(0, w.start, to, boxTags(s, place(st, s, cursor - 4, rowY(n) + wBox.top), tone.hit), rectText(adv, wBox.h));
+              body.push(j === i ? `{\\1c${hitCol}\\bord0}${assEscape(words[j].word)}{\\1c${baseCol}\\bord${rnd(st.strokeW * st.baseScale * s.scale)}}` : assEscape(words[j].word));
               cursor += adv;
             }
             emit(3, w.start, to, textTags(s, place(st, s, 0, rowY(n) + dy), an), body.join(' '));
@@ -414,5 +423,5 @@
     ].join('\n');
   }
 
-  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
+  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, wordBox, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
 });

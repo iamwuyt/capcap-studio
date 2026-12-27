@@ -414,7 +414,7 @@
         captureExportCover();
         logs.push('Đã chụp khung hình hiện tại làm ảnh bìa dự án');
       } else if (t === 'set_ratio') {
-        const nextRatio = ['9:16', '16:9', '1:1', '4:5'].includes(act.ratio) ? act.ratio : '9:16';
+        const nextRatio = global.CapCapRatios ? global.CapCapRatios.valid(act.ratio) : '9:16';
         state.project.ratio = nextRatio;
         const sel = typeof document !== 'undefined' ? document.getElementById('ratioSelect') : null;
         if (sel) {
@@ -435,8 +435,8 @@
 
   function inferLocalQuickActions(promptText) {
     const low = String(promptText || '').toLowerCase();
-    const ratioMatch = low.match(/\b(9:16|16:9|1:1|4:5)\b/);
-    if (ratioMatch && (low.includes('tỷ lệ') || low.includes('ty le') || low.includes('khung') || low.includes('ratio') || low.trim() === ratioMatch[1])) {
+    const ratioMatch = low.match(/(?<![\d.:])(\d{1,2}(?:\.\d+)?:\d{1,2})(?![\d:])/);
+    if (ratioMatch && (!global.CapCapRatios || global.CapCapRatios.IDS.includes(ratioMatch[1])) && (low.includes('tỷ lệ') || low.includes('ty le') || low.includes('khung') || low.includes('ratio') || low.trim() === ratioMatch[1])) {
       return {
         reply: `Đã đổi tỷ lệ khung hình sang ${ratioMatch[1]}.`,
         actions: [{ type: 'set_ratio', ratio: ratioMatch[1] }]

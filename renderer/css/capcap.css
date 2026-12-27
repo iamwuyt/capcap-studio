@@ -4274,28 +4274,6 @@ input, textarea, select {
   color: var(--text-primary);
   font-size: 10.5px;
 }
-.media-color-dots { display: inline-flex; align-items: center; gap: 3px; }
-.media-cdot {
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  border: 1.5px solid rgba(255, 255, 255, 0.25);
-  padding: 0;
-  cursor: pointer;
-}
-.media-cdot.active { border-color: #ffffff; transform: scale(1.2); }
-.media-card-tag {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.45);
-  cursor: pointer;
-  z-index: 4;
-  padding: 0;
-}
 .media-proxy-badge {
   position: absolute;
   bottom: 4px;
@@ -4539,7 +4517,6 @@ input, textarea, select {
 .rec-region-hint { grid-column: 1 / -1; padding: 34px 0; text-align: center; color: var(--text-muted); font-size: 12.5px; }
 
 /* ===== LỌC PHƯƠNG TIỆN, TOÀN MÀN HÌNH, CẦU NỐI CLAUDE ===== */
-.media-type-pills { display: flex; flex-wrap: wrap; gap: 4px; }
 .agent-guide-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .fs-bar { display: none; }
 .player-stage:fullscreen { padding: 0; background: #262626; }
@@ -4558,3 +4535,26 @@ input, textarea, select {
 #fsSeek { flex: 1; height: 16px; margin: 0; appearance: none; background: none; cursor: pointer; }
 #fsSeek::-webkit-slider-runnable-track { height: 3px; border-radius: 2px; background: linear-gradient(90deg, #00c4cc var(--at, 0%), #3a3a42 var(--at, 0%)); }
 #fsSeek::-webkit-slider-thumb { appearance: none; width: 11px; height: 11px; margin-top: -4px; border: 2px solid #ffffff; border-radius: 50%; background: #00c4cc; }
+
+/* ===== CHỌN NHIỀU TỆP, GIỌNG ĐỌC, THANH TRÌNH PHÁT ===== */
+.media-content { position: relative; }
+.media-type-select { flex-shrink: 0; cursor: pointer; }
+.media-drag-count { position: fixed; top: -100px; left: 0; padding: 6px 12px; border-radius: 6px; background: #00c4cc; color: #081214; font-size: 12px; font-weight: 600; }
+.tts-label { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--text-secondary); }
+.tts-label span { color: var(--text-muted); font-size: 10.5px; }
+.cap-row .tts-rate { flex: 0 0 72px; }
+.player-column { container-type: inline-size; }
+.player-footer .player-controls { gap: 0; }
+@container (max-width: 340px) { .tc-rest { display: none; } }
+
+/* ===== DẤU SAO YÊU THÍCH ===== */
+.preset-card-rich, .font-card, .sticker-cell { position: relative; }
+.fav-star {
+  position: absolute; top: 4px; right: 4px; z-index: 5; width: 20px; height: 20px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.6);
+  color: #d6d6de; font: 12px/1 sans-serif; opacity: 0; cursor: pointer; transition: opacity 0.12s;
+}
+.bgm-row .fav-star { position: static; flex-shrink: 0; background: none; color: var(--text-muted); font-size: 15px; }
+:is(.preset-card-rich, .font-card, .sticker-cell, .bgm-row):hover .fav-star, .fav-star.on { opacity: 1; }
+.fav-star.on, .bgm-row .fav-star.on { color: #facc15; }
+[data-theme="light"] .bgm-row .fav-star.on { color: #a16207; }

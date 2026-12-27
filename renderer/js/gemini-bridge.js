@@ -331,6 +331,7 @@
             addTextClip(String(cap.text).trim(), startSec, dur, fontId);
             const added = (state.clips || []).find((c) => c.id === state.selectedClipId);
             if (added) {
+              added.caption = true;
               if (cap.captionAnim || act.captionAnim || (preset && preset.captionAnim)) {
                 added.captionAnim = cap.captionAnim || act.captionAnim || preset.captionAnim;
                 added.karaoke = added.captionAnim === 'karaoke';
