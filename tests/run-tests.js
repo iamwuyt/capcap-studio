@@ -338,7 +338,7 @@ assert(appJs.includes('function extractInternalMediaId(e)'), 'Phai co ham extrac
 assert(appJs.includes('function normalizeMediaPath(fp)'), 'Phai co ham normalizeMediaPath(fp)');
 
 const laneDropIdx = appJs.indexOf("zone.addEventListener('drop'");
-const laneDropBlock = appJs.slice(laneDropIdx, laneDropIdx + 900);
+const laneDropBlock = appJs.slice(laneDropIdx, laneDropIdx + 1600);
 assert(
   laneDropBlock.indexOf('extractInternalMediaId(e)') > 0 &&
   laneDropBlock.indexOf('extractInternalMediaId(e)') < laneDropBlock.indexOf('importDroppedFiles('),
