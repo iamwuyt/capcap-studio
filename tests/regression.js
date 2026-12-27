@@ -251,6 +251,13 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
     const fire = rgb(path.join(tmp, 'thuvien.mp4'), 1, 90, 172);
     assert(fire[0] > 200 && fire[1] > 90, `Nhãn dán phải có trong video xuất, ra ${fire}`);
+    // Khung xuất của Motion Graphics phải trùng khung xem trước
+    const gray = (args) => run([...args, '-frames:v', '1', '-vf', 'scale=135:240,format=gray', '-f', 'rawvideo', '-']);
+    const shotA = gray(['-i', path.join(tmp, 'mg.jpg')]);
+    const shotB = gray(['-ss', '1.2', '-i', path.join(tmp, 'mg.mp4')]);
+    const off = shotA.reduce((n, v, i) => n + (Math.abs(v - shotB[i]) > 60 ? 1 : 0), 0) / shotA.length;
+    const white = shotB.reduce((n, v) => n + (v > 215 ? 1 : 0), 0);
+    assert(white > 350 && off < 0.02, `Motion Graphics lệch bản xem trước: sáng ${white}, lệch ${(off * 100).toFixed(1)}%`);
     near(rgb(path.join(tmp, 'nhom.mp4'), 1, 90, 160), RED, 'Clip nhóm: nửa đầu');
     near(rgb(path.join(tmp, 'nhom.mp4'), 3, 90, 160), [0, 0, 253], 'Clip nhóm: nửa sau');
     console.log('  OK Clip nhom xuat dung mau tung phan');

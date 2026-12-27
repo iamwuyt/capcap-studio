@@ -4558,3 +4558,10 @@ input, textarea, select {
 :is(.preset-card-rich, .font-card, .sticker-cell, .bgm-row):hover .fav-star, .fav-star.on { opacity: 1; }
 .fav-star.on, .bgm-row .fav-star.on { color: #facc15; }
 [data-theme="light"] .bgm-row .fav-star.on { color: #a16207; }
+
+/* ===== MOTION GRAPHICS ===== */
+.motion-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.motion-demo, .motion-none { width: 100%; aspect-ratio: 15 / 11; height: auto; border-radius: 5px; background: linear-gradient(160deg, #56738c, #34495c); }
+.motion-none { background: #141418; font-size: 18px; text-shadow: none; }
+.motion-accent { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--text-secondary); }
+.motion-accent input { width: 42px; height: 24px; padding: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: none; cursor: pointer; }

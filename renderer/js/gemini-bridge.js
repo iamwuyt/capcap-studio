@@ -275,6 +275,7 @@
             if (act.yPos !== undefined) c.yPos = Number(act.yPos);
             if (act.wrapWidth !== undefined) c.wrapWidth = Math.max(10, Math.min(100, Number(act.wrapWidth) || 90));
             if (act.captionAnim !== undefined) { c.captionAnim = String(act.captionAnim); c.karaoke = c.captionAnim === 'karaoke' || Boolean(act.karaoke); }
+            if (act.motion !== undefined && global.CapCapMotion) c.mg = global.CapCapMotion.create(String(act.motion), c);
             if (act.scale !== undefined) c.scale = Number(act.scale);
             if (act.posX !== undefined) c.posX = Number(act.posX);
             if (act.posY !== undefined) c.posY = Number(act.posY);
@@ -424,6 +425,7 @@
               totalDuration: typeof getTotalDuration === 'function' ? getTotalDuration() : 0,
               ...ctx.collectExportClips()
             };
+            if (ctx.renderMotionClips) job.motionClips = await ctx.renderMotionClips(job);
             const expRes = await api.exportTimeline(job);
             if (expRes && expRes.ok) {
               artifacts.exports.push(expRes.outputPath);

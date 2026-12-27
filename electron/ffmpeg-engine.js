@@ -653,7 +653,7 @@ function buildExportCommand(job, srtPath = '') {
   });
   // Lớp V2, âm thanh hoặc phụ đề kéo dài quá V1: nối nền đen như bản xem trước
   const captions = (job.captions || []).filter((c) => c && !c.disabled);
-  const totalEnd = [...overlayClips, ...audioClips, ...captions].reduce((m, c) => Math.max(m, endOf(c)), curDur);
+  const totalEnd = [...overlayClips, ...audioClips, ...captions, ...(job.motionClips || [])].reduce((m, c) => Math.max(m, endOf(c)), curDur);
   if (totalEnd - curDur > 0.04) appendGap(totalEnd - curDur, 'end');
   filterParts.push(`[${curV}]null[vbase]`, `[${curA}]anull[abase]`);
 
@@ -690,6 +690,15 @@ function buildExportCommand(job, srtPath = '') {
       pushLut(filterParts, finalVideoLabel, `vlut${aIdx}`, `j${aIdx}`, ac.lutPath, ac.lutIntensity, `between(t,${s.toFixed(3)},${(s + clipDurOf(ac)).toFixed(3)})`);
       finalVideoLabel = `vlut${aIdx}`;
     }
+  });
+
+  // Motion graphics đã dựng sẵn đúng cỡ khung xuất, nằm trên mọi lớp hình như bản xem trước
+  (job.motionClips || []).forEach((mc, i) => {
+    const start = Math.max(0, Number(mc.start) || 0);
+    args.push('-i', mc.filePath);
+    filterParts.push(`[${nextInputIdx++}:v]format=rgba,setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[mg${i}]`);
+    filterParts.push(`[${finalVideoLabel}][mg${i}]overlay=0:0:eof_action=pass:enable='between(t,${num(start, 3)},${num(start + clipDurOf(mc) - 0.5 / fps, 3)})',format=yuv420p[vmg${i}]`);
+    finalVideoLabel = `vmg${i}`;
   });
 
   if (srtPath && fs.existsSync(srtPath)) {
@@ -756,7 +765,7 @@ function explainExportError(log, code) {
 function checkExportFiles(job) {
   const norm = (f) => (process.platform === 'win32' ? path.resolve(f).toLowerCase() : path.resolve(f));
   const out = norm(job.outputPath);
-  for (const c of [...(job.videoClips || []), ...(job.overlayClips || []), ...(job.audioClips || [])]) {
+  for (const c of [...(job.videoClips || []), ...(job.overlayClips || []), ...(job.audioClips || []), ...(job.motionClips || [])]) {
     if (!c || !c.filePath || c.disabled) continue;
     if (!fs.existsSync(c.filePath)) throw new Error(`Không tìm thấy tệp nguồn: ${path.basename(c.filePath)}`);
     if (norm(c.filePath) === out) throw new Error('Tệp xuất trùng tệp nguồn, hãy đổi tên');

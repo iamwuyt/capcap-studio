@@ -9,6 +9,7 @@
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
 - Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dự án, đổi được trong **Cài đặt › Bản nháp**.
+- **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
 
 ## Yêu cầu trên Windows để đóng gói .exe
 - Cài sẵn **Node.js 18 trở lên** từ trang chủ nodejs.org.

@@ -597,6 +597,11 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
   }
 });
 
+const motionCache = require('./motion-cache');
+ipcMain.handle('motion:begin', (_e, { key, fps } = {}) => motionCache.begin(mediaCacheDir(), key, fps, ffmpegEngine.resolveBinary('ffmpeg')));
+ipcMain.handle('motion:frame', (_e, id, bytes, repeat) => motionCache.frame(id, bytes, Math.max(1, Math.min(36000, Number(repeat) || 1))));
+ipcMain.handle('motion:end', (_e, id, abort) => motionCache.end(id, Boolean(abort)));
+
 ipcMain.handle('ffmpeg:cancel-export', () => {
   return ffmpegEngine.cancelCurrentExport();
 });

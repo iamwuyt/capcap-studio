@@ -4,8 +4,8 @@
   else root.CapCapHtml = factory(root.CapCapRatios);
 })(typeof self !== 'undefined' ? self : this, function (Ratios) {
   const ID_KEYS = new Set(['id', 'mediaId', 'bgmTrackId']);
-  const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor']);
-  const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow', 'credit']);
+  const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor', 'accent']);
+  const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow', 'credit', 'lines', 'sub', 'src']);
 
   function escapeHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"'`]/g, (ch) => `&#${ch.charCodeAt(0)};`);

@@ -28,6 +28,8 @@ const jsFiles = [
   'electron/claude-bridge/pack.js',
   'electron/boot.js',
   'renderer/js/ratios.js',
+  'renderer/js/motion-graphics.js',
+  'electron/motion-cache.js',
   'renderer/js/html-safe.js',
   'renderer/js/catalog.js',
   'renderer/js/caption-ass.js',

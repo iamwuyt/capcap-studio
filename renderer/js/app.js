@@ -2,6 +2,7 @@
   const api = window.capcapAPI || null;
   const Router = window.CapCapAIRouter;
   const Ratios = window.CapCapRatios;
+  const Motion = window.CapCapMotion;
   const Catalog = window.CapCapCatalog;
   const BgmSynth = window.CapCapBgmSynth;
   const Pro = window.CapCapProEngine;
@@ -198,7 +199,8 @@
         .sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track) || a.start - b.start),
       adjustmentClips: visible.filter((c) => c.type === 'adjustment'),
       audioClips: live.filter((c) => getTrackFamily(c.track) === 'A' && !ts(c).muted),
-      captions: visible.filter((c) => getTrackFamily(c.track) === 'T').map((c) => ({ ...c, _layout: measureCaption(c) })),
+      motionSource: visible.filter((c) => c.type === 'text' && Motion.isMotion(c)),
+      captions: visible.filter((c) => getTrackFamily(c.track) === 'T' && !Motion.isMotion(c)).map((c) => ({ ...c, _layout: measureCaption(c) })),
       previewWidth: $('previewCanvas').width,
       previewHeight: $('previewCanvas').height
     };
@@ -489,6 +491,7 @@
 
   // ===== HIỆU ỨNG CHỮ dùng chung cho tab Văn bản và bảng Chi tiết =====
   function textEffectOf(clip) {
+    if (Motion.isMotion(clip)) return '';
     const id = clip.karaoke ? 'karaoke' : (clip.captionAnim || 'none');
     const fx = Catalog.TEXT_EFFECTS.find((e) => e.id === id || (e.same || []).includes(id));
     return fx ? fx.id : 'none';
@@ -506,12 +509,117 @@
       </div>`;
   }
 
+  // ===== MOTION GRAPHICS =====
+  function motionHtml(clip) {
+    const mg = clip && clip.type === 'text' && Motion.isMotion(clip) ? clip.mg : null;
+    const lay = mg ? Motion.layoutOf(clip) : null;
+    const card = (id, name) => `
+      <button type="button" class="preset-card-rich motion-card ${(mg ? mg.tpl : 'none') === id && clip && clip.type === 'text' ? 'active' : ''}" data-motion="${id}">
+        ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : `<canvas class="motion-demo" data-demo="${id}" width="300" height="220"></canvas>`}
+        <span>${name}</span>${id === 'none' ? '' : favStar('motion', id)}
+      </button>`;
+    return `
+      <div class="motion-grid">${card('none', 'Không')}${favFirst('motion', Motion.TEMPLATES).map((t) => card(t.id, t.name)).join('')}</div>
+      ${mg ? `
+        <div class="cap-row">
+          <button type="button" class="btn-primary" id="btnMotionAi" title="${escapeHtml(featureQuotaSummary('script'))}" ${state.motionBusy ? 'disabled' : ''}>${state.motionBusy ? 'AI đang sắp chữ...' : 'AI sắp chữ'}</button>
+          <label class="motion-accent">Màu nhấn<input type="color" id="inpMotionAccent" value="${escapeHtml(mg.accent || '#ff7f1a')}" /></label>
+        </div>
+        <textarea id="inpMotionLines" class="textarea-input" rows="2" placeholder="Chữ lớn">${escapeHtml(lay.lines.join('\n'))}</textarea>
+        <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}`;
+  }
+
+  // Áp mẫu ngay bằng cách sắp chữ có sẵn, rồi nhờ AI chỉnh lại nếu máy đã gắn key
+  function applyMotion(id) {
+    const picked = getSelectedClip();
+    if (!picked || picked.type !== 'text') addTextClip(id === 'none' ? DEFAULT_TEXT : 'Khởi đầu mới');
+    else pushHistory('Motion Graphics');
+    const targets = getTextTargets(getSelectedClip());
+    const tpl = Motion.get(id);
+    targets.forEach((c) => {
+      c.mg = Motion.create(id, c);
+      if (tpl) Object.assign(c, { fontFamily: tpl.font, fontSize: 36 });
+    });
+    renderMediaPanel();
+    renderInspector();
+    renderPreview();
+    showToast(`${tpl ? tpl.name : 'Đã bỏ Motion Graphics'}${targets.length > 1 ? ` · ${targets.length} chữ` : ''}`);
+    if (tpl && getAiCandidates('script').length) arrangeMotionWithAi(true);
+  }
+
+  async function arrangeMotionWithAi(quiet = false) {
+    const clip = getSelectedClip();
+    if (!clip || !Motion.isMotion(clip) || state.motionBusy) return;
+    const targets = getTextTargets(clip).filter(Motion.isMotion);
+    const items = targets.map((c) => ({ id: c.id, text: c.text, strict: Boolean(c.caption) }));
+    state.motionBusy = true;
+    renderMediaPanel();
+    let done = 0;
+    let failed = '';
+    try {
+      for (let i = 0; i < items.length; i += 40) {
+        const part = items.slice(i, i + 40);
+        const res = await callAi('script', (cfg) => api.generateText({ ...cfg, ...Motion.buildAiPrompt(part) }));
+        const lays = Motion.parseAiReply(res.text, part);
+        if (i === 0 && !quiet) pushHistory('AI sắp chữ');
+        part.forEach((x, k) => {
+          // Người dùng có thể đã sửa chữ hoặc bỏ mẫu trong lúc chờ AI
+          const c = state.clips.find((y) => y.id === x.id);
+          if (!lays[k] || !c || c.text !== x.text || !Motion.isMotion(c)) return;
+          c.mg = { ...c.mg, src: c.text, ...lays[k] };
+          done += 1;
+        });
+      }
+    } catch (err) {
+      failed = err.message;
+    }
+    state.motionBusy = false;
+    if (done) scheduleAutosave();
+    renderMediaPanel();
+    renderPreview();
+    if (done) showToast(`AI đã sắp ${done} chữ`);
+    else if (!quiet) showToast(failed || 'AI trả về bố cục không hợp lệ, giữ cách sắp hiện tại');
+  }
+
+  function bindMotion(box) {
+    box.querySelectorAll('[data-motion]').forEach((b) => b.addEventListener('click', () => applyMotion(b.dataset.motion)));
+    $('btnMotionAi')?.addEventListener('click', () => arrangeMotionWithAi());
+    $('inpMotionAccent')?.addEventListener('input', (e) => {
+      getTextTargets(getSelectedClip()).filter(Motion.isMotion).forEach((c) => { c.mg = { ...c.mg, accent: e.target.value }; });
+      scheduleAutosave();
+      renderPreview();
+    });
+    const editLayout = () => {
+      const c = getSelectedClip();
+      const lines = $('inpMotionLines').value.split('\n').map((x) => x.trim()).filter(Boolean);
+      if (!c || !lines.length) return;
+      c.mg = { ...c.mg, src: c.text, lines, sub: $('inpMotionSub').value.trim() };
+      scheduleAutosave();
+      renderPreview();
+    };
+    $('inpMotionLines')?.addEventListener('input', editLayout);
+    $('inpMotionSub')?.addEventListener('input', editLayout);
+    box.querySelectorAll('[data-demo]').forEach((cv) => {
+      const tpl = Motion.get(cv.dataset.demo);
+      const demo = { type: 'text', text: tpl.demo.text, duration: tpl.demo.duration, start: 0, fontFamily: tpl.font, fontSize: 36, color: '#ffffff', yPos: 50, wrapWidth: 96, mg: { ...Motion.create(tpl.id, tpl.demo), src: tpl.demo.text, sub: tpl.demo.sub } };
+      const ctx = cv.getContext('2d');
+      const t0 = performance.now();
+      const paint = (now) => {
+        if (!cv.isConnected) return;
+        ctx.clearRect(0, 0, cv.width, cv.height);
+        Motion.draw(ctx, demo, ((now - t0) / 1000) % (demo.duration + 0.5), cv.width, cv.height);
+        requestAnimationFrame(paint);
+      };
+      document.fonts.load(`42px '${CaptionAss.fontInfo(tpl.font).face}'`, 'Aắệ').catch(() => {}).then(() => requestAnimationFrame(paint));
+    });
+  }
+
   function bindTextEffects(box) {
     box.querySelectorAll('[data-capanim]').forEach((btn) => btn.addEventListener('click', () => {
       const id = btn.dataset.capanim;
       const picked = getSelectedClip();
       if (!picked || picked.type !== 'text') addTextClip(DEFAULT_TEXT);
-      const n = applyTextStyle(getSelectedClip(), { captionAnim: id, karaoke: id === 'karaoke' }, 'Hiệu ứng chữ');
+      const n = applyTextStyle(getSelectedClip(), { captionAnim: id, karaoke: id === 'karaoke', mg: null }, 'Hiệu ứng chữ');
       renderMediaPanel();
       renderInspector();
       showToast(`${btn.querySelector('span').textContent}${n > 1 ? ` · ${n} chữ` : ''}`);
@@ -1474,6 +1582,7 @@
               </button>`).join('')}
           </div>`,
         effects: () => textEffectsHtml(cur),
+        motion: () => motionHtml(cur),
         ai: () => `
           <div class="quick-divider">Viết tiêu đề và kịch bản bằng AI · ${featureQuotaSummary('script')}</div>
           <textarea id="aiScriptPrompt" class="textarea-input" style="min-height:54px;" placeholder="Nhập chủ đề để AI viết hook, tiêu đề hoặc dịch phụ đề..."></textarea>
@@ -1499,7 +1608,7 @@
       body.innerHTML = `
         <div class="subtool-pane">
           <div class="text-sub-row">
-            ${subTabs([['fonts', 'Phông chữ'], ['effects', 'Hiệu ứng chữ'], ['ai', 'Viết bằng AI'], ['list', 'Danh sách']], sub, 'textsub')}
+            ${subTabs([['fonts', 'Phông chữ'], ['effects', 'Hiệu ứng chữ'], ['motion', 'Motion Graphics'], ['ai', 'Viết bằng AI'], ['list', 'Danh sách']], sub, 'textsub')}
             <label class="sync-text-toggle" title="Đổi phông, cỡ, màu, kiểu hoặc hiệu ứng cho mọi chữ cùng lớp"><input type="checkbox" id="chkSyncTextPanel" ${state.settings.syncText !== false ? 'checked' : ''} />Đồng bộ</label>
           </div>
           ${sections[sub]()}
@@ -1508,6 +1617,7 @@
       body.querySelectorAll('[data-textsub]').forEach((b) => b.addEventListener('click', () => { state.textSub = b.dataset.textsub; renderMediaPanel(); }));
       $('chkSyncTextPanel').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); });
       if (sub === 'effects') return bindTextEffects(body);
+      if (sub === 'motion') return bindMotion(body);
       $('btnAddDefaultText')?.addEventListener('click', () => addTextClip(DEFAULT_TEXT, null, 3, curFont));
       $('btnSaveJsonTpl')?.addEventListener('click', async () => {
         if (!AiAuto) return;
@@ -3192,6 +3302,57 @@
     ctx.restore();
   }
 
+  // Dựng từng clip motion graphics đúng cỡ khung xuất; khung đứng yên chỉ vẽ một lần, clip không đổi thì dùng lại
+  async function renderMotionClips(job, onProgress = () => {}, aborted = () => false) {
+    const list = job.motionSource || [];
+    delete job.motionSource;
+    if (!list.length) return [];
+    await Promise.all(list.map((c) => document.fonts.load(`42px '${CaptionAss.fontInfo(c.fontFamily).face}'`, 'Aắệ').catch(() => {})));
+    const { width, height, fps, previewWidth: W, previewHeight: H } = job;
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    const out = [];
+    for (const [n, clip] of list.entries()) {
+      onProgress(n, list.length);
+      const look = ['text', 'mg', 'fontFamily', 'fontSize', 'color', 'duration', 'wrapWidth', 'posX', 'posY', 'yPos', 'scale', 'rotation', 'opacity', 'blendEnabled', 'caption', 'textCase', 'caseMode'].map((k) => clip[k]);
+      const words = clip.caption ? CaptionAss.getTimedWords(clip).map((w) => Math.round((w.start - clip.start) * 1000)) : [];
+      const begun = await api.motionBegin({ key: JSON.stringify([Motion.RENDER_VERSION, width, height, fps, W, H, look, words]), fps });
+      if (begun.cached) { out.push({ filePath: begun.filePath, start: clip.start, duration: clip.duration }); continue; }
+      const total = Math.max(1, Math.ceil(clip.duration * fps - 1e-6));
+      let pending = null;
+      const flush = async () => {
+        if (!pending) return;
+        const p = pending;
+        pending = null;
+        if (!(await api.motionFrame(begun.id, p.bytes, p.repeat))) throw new Error('Không dựng được motion graphics');
+      };
+      try {
+        for (let f = 0; f < total; f++) {
+          if (aborted()) throw new Error('Đã hủy xuất');
+          const t = f / fps;
+          if (pending && pending.still && Motion.isStill(pending.plan, t)) { pending.repeat += 1; continue; }
+          await flush();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.clearRect(0, 0, width, height);
+          ctx.setTransform(width / W, 0, 0, height / H, 0, 0);
+          const { plan } = Motion.draw(ctx, clip, t, W, H, width / W);
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+          pending = { bytes: new Uint8Array(await blob.arrayBuffer()), repeat: 1, plan, still: Motion.isStill(plan, t) };
+        }
+        await flush();
+        const done = await api.motionEnd(begun.id);
+        if (!done.ok) throw new Error(done.error);
+        out.push({ filePath: done.filePath, start: clip.start, duration: clip.duration });
+      } catch (err) {
+        await api.motionEnd(begun.id, true).catch(() => {});
+        throw err;
+      }
+    }
+    return out;
+  }
+
   // Font đóng gói sẵn đứng trước để xem trước và ASS dùng cùng một tệp chữ
   function getCaptionFont(tc) {
     const fontMeta = Catalog.VIETNAMESE_FONTS.find((f) => f.id === tc.fontFamily) || Catalog.VIETNAMESE_FONTS[0];
@@ -3226,6 +3387,10 @@
 
   function renderAnimatedCaption(ctx, canvas, tc, t) {
     requestCaptionFont(tc);
+    if (Motion.isMotion(tc)) {
+      const b = Motion.draw(ctx, tc, t - tc.start, canvas.width, canvas.height);
+      return { clipId: tc.id, cx: b.cx, cy: b.cy, w: b.w, h: b.h, rotDeg: b.rotDeg };
+    }
     const st = CaptionAss.getStaticStyle(tc, canvas.width, canvas.height);
     const s = CaptionAss.getAnimState(tc, t - tc.start);
     const { meta, fontSize } = st;
@@ -3998,7 +4163,7 @@
 
     const activeTexts = flatClips
       .filter((c) => getTrackFamily(c.track) === 'T' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration)
-      .sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track));
+      .sort((a, b) => Motion.isMotion(b) - Motion.isMotion(a) || getTrackIndex(a.track) - getTrackIndex(b.track));
     activeTexts.forEach((tc) => {
       const box = renderAnimatedCaption(ctx, canvas, tc, t);
       if (box) state.renderedLayers.push(box);
@@ -5505,14 +5670,14 @@
   function paintExportRun() {
     const spent = (Date.now() - exportRun.startedAt) / 1000;
     const left = exportRun.percent >= 3 ? (spent * (100 - exportRun.percent)) / exportRun.percent : -1;
-    $('exportProgressLabel').textContent = `Đã chạy ${formatMmSs(spent)}${left >= 0 ? ` · Còn ${formatMmSs(left + 0.9)}` : ''}`;
+    $('exportProgressLabel').textContent = exportRun.note || `Đã chạy ${formatMmSs(spent)}${left >= 0 ? ` · Còn ${formatMmSs(left + 0.9)}` : ''}`;
     $('exportProgressPct').textContent = `${exportRun.percent}%`;
     $('exportProgressFill').style.width = `${exportRun.percent}%`;
     $('btnExportTop').textContent = `Xuất ${exportRun.percent}%`;
   }
 
   function beginExportRun() {
-    Object.assign(exportRun, { active: true, startedAt: Date.now(), percent: 0, outputPath: '' });
+    Object.assign(exportRun, { active: true, startedAt: Date.now(), percent: 0, outputPath: '', note: '', abort: false });
     $('exportProgressBox').dataset.state = 'run';
     $('btnStartExport').disabled = true;
     clearInterval(exportRun.timer);
@@ -5593,6 +5758,9 @@
 
     beginExportRun();
     try {
+      job.motionClips = await renderMotionClips(job, (i, n) => { exportRun.note = `Dựng Motion Graphics ${i + 1}/${n}`; paintExportRun(); }, () => exportRun.abort);
+      if (exportRun.abort) throw new Error('Đã hủy xuất');
+      Object.assign(exportRun, { note: '', startedAt: Date.now() });
       const res = await api.exportTimeline(job);
       if (res.ok) {
         finishExportRun(res.outputPath);
@@ -6083,6 +6251,7 @@
         togglePlay,
         getExportDimensions,
         collectExportClips,
+        renderMotionClips,
         ensureCaptionFonts,
         onGeminiDiffReady: (beforeClips, diff, agent) => {
           if (!state.geminiDiffBase) state.geminiDiffBase = beforeClips;
@@ -6661,7 +6830,7 @@
       const target = await api.exportTarget({ name: `${baseName}_${Date.now()}`, ext: 'mp4' }).catch(() => null);
       if (!target || !target.path) return showToast('Không mở được thư mục xuất');
       const outPath = target.path;
-      const res = await api.enqueueBatchJob({
+      const job = {
         outputPath: outPath,
         width: w, height: h,
         fps: Number($('exportFpsSelect')?.value) || 30,
@@ -6670,7 +6839,9 @@
         totalDuration: getTotalDuration(),
         targetLoudness: Number(state.settings.targetLoudness) || -16,
         ...exportClips
-      });
+      };
+      job.motionClips = await renderMotionClips(job);
+      const res = await api.enqueueBatchJob(job);
       if (res && res.ok) showToast(`Đã thêm vào hàng đợi: ${res.id}`);
     });
     $('btnRunBatchQueue')?.addEventListener('click', async () => {
@@ -7163,7 +7334,7 @@
     });
 
     $('btnStartExport').addEventListener('click', startExportJob);
-    $('btnCancelExport').addEventListener('click', () => { if (api) api.cancelExport(); closeModal('exportModal'); });
+    $('btnCancelExport').addEventListener('click', () => { exportRun.abort = true; if (api) api.cancelExport(); closeModal('exportModal'); });
 
     $('btnBrowseFfmpeg').addEventListener('click', async () => {
       if (!api) return;

@@ -35,11 +35,12 @@ for (const d of ['done', 'results', 'snapshots']) {
 const ai = require(path.join(APP, 'electron', 'ai-service.js'));
 const aiCalls = [];
 let aiErrors = [];
+let aiReply = null;
 ai.generateText = async (p) => {
   aiCalls.push(p.model);
   const status = aiErrors.shift();
   if (status) throw Object.assign(new Error(`Lỗi giả ${status}`), { status });
-  return { ok: true, text: 'NOI DUNG AI' };
+  return { ok: true, text: aiReply ? aiReply(p) : 'NOI DUNG AI' };
 };
 const ttsCalls = [];
 ai.textToSpeech = async (p) => { ttsCalls.push(p.geminiVoice); return { ok: true, mimeType: 'audio/wav', base64: fs.readFileSync(path.join(MEDIA, 'tone.wav')).toString('base64'), provider: 'gemini' }; };
@@ -513,6 +514,30 @@ const tests = [
     assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Kho chỉ có tệp của người dùng');
     await menu('go-home'); await sleep(700); await openProject(p); await openTab('media');
     assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Mở lại dự án cũng vậy');
+  }],
+  ['Motion Graphics: áp cả lớp, AI sắp chữ không được đổi lời, xuất khớp xem trước', async () => {
+    const cap = (id, words, start) => ({ ...text(id, words, start), duration: 2, color: '#ffffff', yPos: 50 });
+    const p = makeProject('MG', [{ ...video, duration: 4 }, cap('cap_1', 'Đang vô đềm câu ca', 0), cap('cap_2', 'Chẳng có ai mong chờ', 2)], media);
+    await openProject(p);
+    await js(`(()=>{const e=document.querySelector('[data-clip-id="cap_1"]');const r=e.getBoundingClientRect();for(const t of ['pointerdown','pointerup'])e.dispatchEvent(new PointerEvent(t,{bubbles:true,button:0,clientX:r.left+12,clientY:r.top+8}))})()`);
+    await openTab('text');
+    aiReply = (q) => { assert.strictEqual(JSON.parse(q.prompt).length, 2); return '[{"i":0,"lines":["Đang vô đềm"],"sub":"câu ca"},{"i":1,"lines":["Chẳng ai"],"sub":"chờ mong"}]'; };
+    await js(`document.querySelector('[data-textsub="motion"]').click();0`);
+    await js(`document.querySelector('[data-motion="drop_shadow"]').click();0`);
+    await until(() => js(`document.getElementById('btnMotionAi')&&!document.getElementById('btnMotionAi').disabled&&document.getElementById('inpMotionLines').value==='Đang vô đềm'`), 'AI sắp chữ');
+    aiReply = null;
+    await cmd([{ type: 'capture_snapshot', time: 1.2, filename: 'mg.jpg' }]);
+    const r = await cmd([{ type: 'export_video', filename: 'mg.mp4', width: 540, height: 960 }]);
+    assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
+    for (const f of ['mg.mp4', 'mg.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
+    await cmd([{ type: 'export_video', filename: 'mg2.mp4', width: 540, height: 960 }]);
+    assert.strictEqual(fs.readdirSync(path.join(DRAFT, '_media_cache')).filter((f) => /^motion_/.test(f)).length, 2, 'Xuất lại phải dùng tệp đã dựng');
+    await menu('go-home'); await sleep(700);
+    const c = Object.fromEntries(readJson(p).clips.map((x) => [x.id, x]));
+    assert.deepStrictEqual([c.cap_1.mg.lines, c.cap_1.mg.sub], [['Đang vô đềm'], 'câu ca']);
+    assert.strictEqual(`${c.cap_2.mg.lines.join(' ')} ${c.cap_2.mg.sub}`, 'Chẳng có ai mong chờ', 'AI đổi lời thì phải bỏ, giữ nguyên câu gốc');
+    await openProject(p);
+    assert.strictEqual((await js(`document.querySelectorAll('.tl-clip.text').length`)), 2);
   }],
   ['Chú thích di chuyển cùng nhau khi bật đồng bộ, tách riêng khi tắt', async () => {
     const cap = (id, start, o = {}) => ({ ...text(id, id, start), yPos: 78, posX: 0, posY: 0, ...o });
