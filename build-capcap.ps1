@@ -23,6 +23,11 @@ if ($LASTEXITCODE -ne 0) { Write-Error "Buoc truoc that bai, dung dong goi."; ex
 Write-Host "[4/4] Dong goi CapCap thanh file .exe (bo cai dat NSIS va ban Portable)..." -ForegroundColor Yellow
 $env:CSC_IDENTITY_AUTO_DISCOVERY = "false"
 npx electron-builder --win --x64
+if ($LASTEXITCODE -ne 0) {
+    # Windows chua bat Developer Mode co the chan buoc gan logo
+    Write-Host "Thu lai, bo qua buoc gan logo..." -ForegroundColor Yellow
+    npx electron-builder --win --x64 "-c.win.signAndEditExecutable=false"
+}
 if ($LASTEXITCODE -ne 0) { Write-Error "Dong goi that bai."; exit 1 }
 
 Write-Host ""

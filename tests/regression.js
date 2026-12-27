@@ -174,6 +174,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(pkg.updateRepo, 'iamwuyt/capcap-studio');
     assert.strictEqual(pkg.devDependencies.electron, '^32.2.5');
     assert.strictEqual(pkg.devDependencies['electron-builder'], '^25.1.8');
+    assert.strictEqual(pkg.build.win.signAndEditExecutable, true, 'Tắt cờ này thì .exe mất logo CapCap');
     assert(pkg.build.asarUnpack.includes('assets/fonts/**/*'), 'libass cần đọc phông ngoài app.asar');
     for (const need of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) assert(fs.existsSync(path.join(rootDir, need)) && pkg.build.files.includes(need), `Thiếu ${need}`);
     for (const { file: face } of Object.values(CaptionAss.FONTS).map((v) => ({ file: `capsub-${v.face.slice(-2)}.ttf` }))) assert(fs.existsSync(path.join(rootDir, 'assets', 'fonts', face)), `Thiếu ${face}`);

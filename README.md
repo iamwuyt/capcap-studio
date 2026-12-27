@@ -25,4 +25,9 @@ File cài đặt `CapCap-Setup-<phiên bản>.exe` và bản chạy ngay `CapCap
 
 ## Tải bản cài và cập nhật
 - Tải bản mới nhất tại [Releases](https://github.com/iamwuyt/capcap-studio/releases/latest).
+- Bộ cài chưa có chứng chỉ số nên Windows SmartScreen có thể cảnh báo: bấm **More info**, rồi chọn **Run anyway**.
 - Mỗi lần nhánh `main` có thay đổi, GitHub tự kiểm thử, đóng gói `.exe` và phát hành bản mới. Ứng dụng tự báo, bấm **Cập nhật** rồi thoát ra vào lại.
+
+## Giới hạn đã biết
+- Hiệu ứng phủ như mưa, tuyết hiện chỉ có ở bản xem trước, chưa có trong video xuất ra.
+- Tua ngược clip dài tốn nhiều RAM. Nên cắt ngắn clip trước khi tua ngược.

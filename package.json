@@ -1,6 +1,6 @@
 {
   "name": "capcap-studio",
-  "version": "1.7.3",
+  "version": "1.7.4",
   "description": "CapCap - Trình dựng video cục bộ kết hợp FFmpeg và AI Gemini + Groq",
   "main": "electron/main.js",
   "updateRepo": "iamwuyt/capcap-studio",
@@ -59,7 +59,7 @@
           ]
         }
       ],
-      "signAndEditExecutable": false
+      "signAndEditExecutable": true
     },
     "nsis": {
       "artifactName": "CapCap-Setup-${version}.${ext}",
