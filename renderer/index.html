@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self'; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self'; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; media-src 'self' file: data: blob: https://*.jamendo.com https://*.freesound.org https://*.wikimedia.org; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CapCap</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -634,6 +634,7 @@
             <div style="display:flex;justify-content:space-between;font-size:11.5px;">
               <span id="exportProgressLabel">Đang xuất video...</span>
               <span id="exportProgressPct">0%</span>
+              <button type="button" class="btn-secondary" id="btnExportLog" style="display:none;">Nhật ký</button>
             </div>
             <div class="progress-bar-wrap"><div class="progress-bar-fill" id="exportProgressFill"></div></div>
           </div>
@@ -1094,7 +1095,12 @@
       </div>
       <div class="modal-body" style="gap:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:12px;color:var(--text-secondary);">Chọn màn hình hoặc cửa sổ cần ghi · <strong id="screenRecSpecSummary" style="color:var(--cyan);">1080P · 30fps</strong></span>
+          <div class="media-subtabs" id="recModeTabs">
+            <button type="button" class="media-subtab active" data-recmode="screen">Màn hình</button>
+            <button type="button" class="media-subtab" data-recmode="window">Cửa sổ</button>
+            <button type="button" class="media-subtab" data-recmode="region">Vùng chọn</button>
+          </div>
+          <strong id="screenRecSpecSummary" style="color:var(--cyan);font-size:12px;margin-left:auto;"></strong>
           <div style="display:flex;gap:6px;">
             <button class="btn-secondary" id="btnOpenScreenRecSettings" type="button">⚙ Thông số</button>
             <button class="btn-secondary" id="btnRefreshScreenSources" type="button">↻ Làm mới</button>
@@ -1103,18 +1109,26 @@
         <div id="screenSourcesGrid" class="screen-sources-grid"></div>
         <div style="display:flex;gap:16px;flex-wrap:wrap;padding-top:4px;">
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-            <input type="checkbox" id="chkScreenMic" checked style="accent-color:var(--cyan);" />
-            <span>Thu âm thanh từ Micro</span>
+            <input type="checkbox" id="chkScreenMic" style="accent-color:var(--cyan);" />
+            <span>Micro</span>
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
-            <input type="checkbox" id="chkScreenMinOnRec" checked style="accent-color:var(--cyan);" />
-            <span>Thu nhỏ cửa sổ CapCap khi bắt đầu ghi</span>
+            <input type="checkbox" id="chkScreenSystem" style="accent-color:var(--cyan);" />
+            <span>Tiếng máy</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="chkScreenCam" style="accent-color:var(--cyan);" />
+            <span>Webcam</span>
+          </label>
+          <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+            <input type="checkbox" id="chkScreenMinOnRec" style="accent-color:var(--cyan);" />
+            <span>Thu nhỏ CapCap</span>
           </label>
         </div>
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close-modal="screenRecModal">Hủy</button>
-        <button class="btn-primary" id="btnStartScreenRec">⏺ Bắt đầu ghi màn hình</button>
+        <button class="btn-primary" id="btnStartScreenRec">⏺ Bắt đầu ghi</button>
       </div>
     </div>
   </div>
@@ -1162,14 +1176,6 @@
     </div>
   </div>
 
-  <!-- FLOATING SCREEN RECORDING INDICATOR -->
-  <div id="screenRecFloatingBar" class="screen-rec-bar">
-    <span class="screen-rec-dot"></span>
-    <span>Đang ghi màn hình</span>
-    <strong id="screenRecTimer">00:00</strong>
-    <button id="btnStopScreenRecFloat" class="screen-rec-stop-btn" type="button">⏹ Dừng và lưu</button>
-  </div>
-
   <!-- GEMINI PREVIEW / DIFF BRANCH BAR -->
   <div id="geminiDiffBar" class="gemini-diff-bar">
     <span id="geminiDiffLabel">Gemini: Không đổi</span>
@@ -1182,6 +1188,10 @@
   <script src="js/html-safe.js"></script>
   <script src="js/catalog.js"></script>
   <script src="js/caption-ass.js"></script>
+  <script src="js/library-catalog.js"></script>
+  <script src="js/library-panel.js"></script>
+  <script src="js/playback-engine.js"></script>
+  <script src="js/screen-recorder.js"></script>
   <script src="js/bgm-synth.js"></script>
   <script src="js/ai-router.js"></script>
   <script src="js/pro-engine.js"></script>

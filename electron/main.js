@@ -4,6 +4,8 @@ const fs = require('fs');
 const os = require('os');
 const ffmpegEngine = require('./ffmpeg-engine');
 const aiService = require('./ai-service');
+const freeAudio = require('./free-audio');
+const { setupRecording } = require('./rec-windows');
 
 let mainWindow = null;
 
@@ -221,7 +223,51 @@ ipcMain.handle('screen:list-sources', async () => {
     name: s.name,
     isScreen: s.id.startsWith('screen:'),
     thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
-  }));
+  })).filter((s) => s.isScreen || !/^(CapCap|Đang ghi|Chọn vùng)$/.test(s.name));
+});
+
+const mediaCacheDir = () => path.join(getDefaultProjectDir(), '_media_cache');
+
+// Tệp webm ghi trực tiếp không có thời lượng và mục lục, tua sẽ khựng: đóng gói lại không nén lại
+function remuxWebm(raw, target) {
+  return new Promise((resolve) => {
+    require('child_process').execFile(ffmpegEngine.resolveBinary('ffmpeg'), ['-y', '-v', 'error', '-i', raw, '-map', '0', '-c', 'copy', target], { windowsHide: true, timeout: 10 * 60 * 1000 }, (err) => {
+      if (!err && fs.existsSync(target)) { fs.rmSync(raw, { force: true }); resolve(target); } else { fs.renameSync(raw, target); resolve(target); }
+    });
+  });
+}
+
+setupRecording({
+  getMainWindow: () => mainWindow,
+  getCacheDir: mediaCacheDir,
+  finalize: async (raw, filename) => {
+    const filePath = await remuxWebm(raw, path.join(mediaCacheDir(), filename));
+    return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+  }
+});
+
+// Chép tệp thư viện ra khỏi gói ứng dụng để FFmpeg đọc được và dự án không hỏng khi cập nhật app
+ipcMain.handle('library:import', async (_e, relPath) => {
+  const root = path.join(__dirname, '..', 'assets', 'library');
+  const src = path.resolve(root, String(relPath || ''));
+  if (!isInside(root, src) || !fs.existsSync(src)) return { ok: false };
+  const dir = path.join(getDefaultProjectDir(), '_library');
+  const filePath = path.join(dir, path.basename(src));
+  if (!fs.existsSync(filePath)) {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(filePath, fs.readFileSync(src));
+  }
+  return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+});
+
+ipcMain.handle('audio:search-free', (_e, params) => freeAudio.search(params || {}));
+ipcMain.handle('audio:download-free', async (_e, item) => {
+  try {
+    const filePath = await freeAudio.download(item || {}, path.join(getDefaultProjectDir(), '_library', 'online'));
+    return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
 });
 
 ipcMain.handle('dialog:open-media', async () => {
@@ -473,6 +519,11 @@ ipcMain.handle('media:save-buffer', async (_e, { filename, base64 }) => {
   const safeName = String(filename || 'media.bin').replace(/[\\/:*?"<>|]/g, '_');
   const filePath = path.join(dir, `${Date.now()}_${safeName}`);
   fs.writeFileSync(filePath, Buffer.from(base64, 'base64'));
+  if (/\.webm$/i.test(filePath)) {
+    const raw = `${filePath}.part.webm`;
+    fs.renameSync(filePath, raw);
+    await remuxWebm(raw, filePath);
+  }
   const probe = await ffmpegEngine.probeMedia(filePath).catch(() => null);
   return { filePath, name: path.basename(filePath), probe };
 });
@@ -493,9 +544,18 @@ ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, duratio
 });
 
 ipcMain.handle('ffmpeg:export', async (_e, job) => {
-  return ffmpegEngine.exportTimeline(job, (progress) => {
-    mainWindow?.webContents.send('ffmpeg:export-progress', progress);
-  });
+  try {
+    return await ffmpegEngine.exportTimeline(job, (progress) => {
+      mainWindow?.webContents.send('ffmpeg:export-progress', progress);
+    });
+  } catch (err) {
+    let logPath = '';
+    if (err.log) {
+      logPath = path.join(app.getPath('userData'), 'loi-xuat.txt');
+      try { fs.writeFileSync(logPath, `${new Date().toLocaleString('vi-VN')} · CapCap ${app.getVersion()}\n${err.message}\n\n${err.log}`, 'utf8'); } catch (_) { logPath = ''; }
+    }
+    return { ok: false, error: err.message, logPath };
+  }
 });
 
 ipcMain.handle('ffmpeg:cancel-export', () => {

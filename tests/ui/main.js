@@ -143,6 +143,7 @@ const tests = [
   }],
   ['AI chỉ xoay model khi gặp 429 hoặc 503 và đánh dấu model hết lượt', async () => {
     await openTab('text');
+    await js(`document.querySelector('[data-textsub="ai"]').click();0`);
     const run = async (errors) => {
       aiErrors = errors;
       aiCalls.length = 0;
@@ -261,6 +262,124 @@ const tests = [
       assert.deepStrictEqual(bad, [], `Rộng ${w}`);
     }
     await js(`document.querySelectorAll('[data-update-btn]').forEach((b)=>{b.hidden=true})`);
+  }],
+  ['Kéo chuột quét chọn nhiều clip, dời cả nhóm, xóa và hoàn tác', async () => {
+    await openProject(makeProject('Q', [text('q1', 'MOT', 0), text('q2', 'HAI', 3), { ...video, id: 'q3', start: 0 }, { ...video, id: 'q4', start: 2 }], media));
+    const sel = () => js(`[...document.querySelectorAll('.tl-clip.selected')].map((n)=>n.dataset.clipId).sort().join()`);
+    const boxOf = (id) => js(`(()=>{const r=document.querySelector('[data-clip-id="${id}"]').getBoundingClientRect();return{x:r.left,y:r.top,r:r.right,b:r.bottom}})()`);
+    const mouse = (type, x, y, modifiers = []) => win.webContents.sendInputEvent({ type, x: Math.round(x), y: Math.round(y), button: 'left', clickCount: 1, modifiers });
+    const drag = async (x1, y1, x2, y2) => {
+      mouse('mouseMove', x1, y1); mouse('mouseDown', x1, y1);
+      for (let i = 1; i <= 8; i++) { mouse('mouseMove', x1 + ((x2 - x1) * i) / 8, y1 + ((y2 - y1) * i) / 8, ['leftButtonDown']); await sleep(25); }
+      mouse('mouseUp', x2, y2); await sleep(250);
+    };
+    const a = await boxOf('q2');
+    const v = await boxOf('q3');
+    await drag(a.r + 60, a.y - 4, v.x + 6, v.y + 12);
+    assert.strictEqual(await sel(), 'q1,q2,q3,q4', 'Quét qua cả hai lớp phải chọn đủ 4 clip');
+    await drag(a.r + 60, a.y - 4, a.x + 5, a.y + 14);
+    assert.strictEqual(await sel(), 'q2', 'Quét một clip chỉ chọn clip đó');
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'a',code:'KeyA',ctrlKey:true,bubbles:true}));0`);
+    assert.strictEqual(await sel(), 'q1,q2,q3,q4', 'Ctrl+A phải chọn tất cả');
+    const m = await boxOf('q4');
+    await drag(m.x + 40, m.y + 8, m.x + 160, m.y + 8);
+    const st = Object.fromEntries((await state()).clips.map((c) => [c.id, c.start]));
+    assert(st.q1 > 0.5, `Nhóm phải dời đi, ra ${JSON.stringify(st)}`);
+    for (const [id, off] of [['q2', 3], ['q3', 0], ['q4', 2]]) assert(Math.abs(st[id] - st.q1 - off) < 0.02, `Khoảng cách trong nhóm phải giữ nguyên ${JSON.stringify(st)}`);
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown',{key:'Delete',code:'Delete',bubbles:true}));0`);
+    assert.strictEqual((await state()).clips.length, 0, 'Delete phải xóa cả nhóm');
+    await click('btnUndo');
+    assert.strictEqual((await state()).clips.length, 4, 'Một lần hoàn tác phải trả lại đủ');
+  }],
+  ['Đổi phông, cỡ, hiệu ứng đồng bộ cả lớp chữ', async () => {
+    const p = makeProject('S', [text('s1', 'MOT', 0), text('s2', 'HAI', 3), { ...text('s3', 'BA', 0), track: 'T2' }]);
+    await openProject(p);
+    const pick = (id) => js(`(()=>{const e=document.querySelector('[data-clip-id="${id}"]');const r=e.getBoundingClientRect();for(const t of ['pointerdown','pointerup'])e.dispatchEvent(new PointerEvent(t,{bubbles:true,button:0,clientX:r.left+12,clientY:r.top+8}))})()`);
+    const set = (id, v, ev) => js(`(()=>{const e=document.getElementById('${id}');e.value='${v}';e.dispatchEvent(new Event('${ev}'))})()`);
+    const read = async () => { await menu('go-home'); await sleep(700); const d = readJson(p); await openProject(p); return Object.fromEntries(d.clips.map((c) => [c.id, c])); };
+    await pick('s1');
+    await set('inspTextFont', 'Lobster', 'change');
+    await set('inspFontSize', '77', 'input');
+    let c = await read();
+    assert.deepStrictEqual([c.s1, c.s2, c.s3].map((x) => `${x.fontFamily}${x.fontSize}`), ['Lobster77', 'Lobster77', 'Anton40'], 'Chỉ lớp T1 đổi theo');
+    assert.strictEqual(c.s2.text, 'HAI', 'Nội dung chữ không được đổi');
+    await pick('s1');
+    await js(`document.getElementById('chkSyncText').click();0`);
+    await set('inspFontSize', '50', 'input');
+    c = await read();
+    assert.deepStrictEqual([c.s1.fontSize, c.s2.fontSize], [50, 77], 'Tắt đồng bộ thì chỉ đổi một chữ');
+    await pick('s1');
+    await js(`document.getElementById('chkSyncText').click();0`);
+    await js(`document.querySelector('[data-ttab="effects"]').click();0`);
+    await js(`document.querySelector('#inspectorBody [data-capanim="typewriter"]').click();0`);
+    c = await read();
+    assert.deepStrictEqual([c.s1.captionAnim, c.s2.captionAnim], ['typewriter', 'typewriter']);
+    await openTab('captions');
+    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody [data-capanim]').length`), 0, 'Hiệu ứng chữ không còn nằm trong Chú thích');
+    await click('btnGoTextFx');
+    assert.strictEqual(await js(`document.querySelectorAll('#mediaBody [data-capanim]').length`), 32);
+  }],
+  ['Thêm nhạc, hiệu ứng âm thanh, nhãn dán có sẵn rồi xuất video', async () => {
+    await openProject(makeProject('T', [{ ...video, hasAudio: true }], media));
+    await openTab('audio');
+    await js(`document.querySelector('#mediaBody [data-add]').click();0`);
+    await until(async () => (await state()).clips.length === 2, 'thêm nhạc');
+    await js(`document.querySelector('[data-audiosub="sfx"]').click();0`);
+    await js(`document.querySelector('#mediaBody [data-add]').click();0`);
+    await until(async () => (await state()).clips.length === 3, 'thêm hiệu ứng âm thanh');
+    await openTab('stickers');
+    await js(`document.querySelector('.sticker-cell[data-row="e_1f525"]').click();0`);
+    const s = await until(async () => { const x = await state(); return x.clips.length === 4 && x; }, 'thêm nhãn dán');
+    assert.deepStrictEqual(s.clips.map((x) => x.track).sort(), ['A1', 'A2', 'V1', 'V2']);
+    const r = await cmd([{ type: 'export_video', filename: 'thuvien.mp4', width: 180, height: 320 }]);
+    assert(fs.existsSync(path.join(BRIDGE, 'exports', 'thuvien.mp4')), JSON.stringify(r).slice(0, 300));
+    fs.copyFileSync(path.join(BRIDGE, 'exports', 'thuvien.mp4'), path.join(TMP, 'thuvien.mp4'));
+  }],
+  ['Phát qua nhiều clip cùng nguồn không tua lại, không chớp đen', async () => {
+    const parts = [0, 1, 2, 3].map((i) => ({ ...video, id: `p${i}`, start: i, duration: 1, trimStart: [0, 1.5, 0.5, 1][i] }));
+    await openProject(makeProject('U', parts, media));
+    await cmd([{ type: 'seek', time: 0 }]);
+    await sleep(700);
+    const r = await js(`new Promise((done)=>{
+      const d=Object.getOwnPropertyDescriptor(HTMLMediaElement.prototype,'currentTime');let seeks=0,black=0,frames=0,back=0,last=0;const t0=performance.now();
+      Object.defineProperty(HTMLMediaElement.prototype,'currentTime',{get(){return d.get.call(this)},set(v){if(!this.paused)seeks++;d.set.call(this,v)},configurable:true});
+      const cv=document.getElementById('previewCanvas');const cx=cv.getContext('2d');
+      const tick=()=>{const p=cx.getImageData(cv.width/2,cv.height/2,1,1).data;frames++;if(p[0]<100)black++;
+        const x=new DOMMatrix(getComputedStyle(document.getElementById('playhead')).transform).e;if(x<last-0.5)back++;last=x;
+        if(performance.now()-t0<3400)requestAnimationFrame(tick);else{Object.defineProperty(HTMLMediaElement.prototype,'currentTime',d);document.getElementById('btnPlayPause').click();done({seeks,black,frames,back})}};
+      document.getElementById('btnPlayPause').click();requestAnimationFrame(tick)})`);
+    console.log(`UI_INFO phát: ${JSON.stringify(r)}`);
+    assert.strictEqual(r.black, 0, `Có ${r.black} khung đen khi qua clip`);
+    assert.strictEqual(r.back, 0, 'Kim phát không được chạy lùi');
+    assert(r.seeks <= 1, `Đang phát mà vẫn tua ${r.seeks} lần`);
+  }],
+  ['Ghi màn hình: đổi nguồn, tạm dừng, thanh điều khiển nổi', async () => {
+    await openProject(makeProject('W', []));
+    await openTab('media');
+    await click('qcScreenRec');
+    await until(() => js(`document.querySelectorAll('[data-screen-src]').length`), 'danh sách màn hình');
+    for (const id of ['chkScreenMic', 'chkScreenSystem', 'chkScreenCam', 'chkScreenMinOnRec']) await js(`document.getElementById('${id}').checked=${id === 'chkScreenMinOnRec'};0`);
+    await click('btnStartScreenRec');
+    const bar = await until(() => BrowserWindow.getAllWindows().find((w) => /rec-bar/.test(w.webContents.getURL())), 'thanh điều khiển');
+    const barJs = (c) => bar.webContents.executeJavaScript(c, true);
+    const clock = () => barJs(`document.getElementById('time').textContent`);
+    await until(async () => /^00:0[1-9]/.test(await clock()), 'đồng hồ chạy');
+    await barJs(`document.getElementById('swap').click();0`);
+    await until(() => barJs(`document.querySelectorAll('#list img').length`), 'danh sách nguồn trong thanh nổi');
+    await barJs(`document.querySelector('#list img').parentElement.click();0`);
+    await sleep(900);
+    await barJs(`document.getElementById('pause').click();0`);
+    await sleep(500);
+    const t1 = await clock();
+    await sleep(1500);
+    assert.strictEqual(await clock(), t1, 'Tạm dừng thì đồng hồ phải đứng');
+    await barJs(`document.getElementById('pause').click();0`);
+    await sleep(1200);
+    await barJs(`document.getElementById('stop').click();0`);
+    const s = await until(async () => { const x = await state(); return x.clips.length === 1 && x; }, 'bản ghi vào Timeline', 30000);
+    assert(s.clips[0].duration > 2 && s.clips[0].duration < 12, `Thời lượng bản ghi ${s.clips[0].duration}`);
+    assert.strictEqual(BrowserWindow.getAllWindows().length, 1, 'Thanh nổi phải đóng lại');
+    assert.strictEqual(win.isMinimized(), false, 'CapCap phải hiện lại');
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

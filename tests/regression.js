@@ -62,6 +62,23 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert(Math.abs((await dur(f)) - 3) < 0.05, 'Đổi tốc độ không được lệch thời lượng');
     console.log('  OK 16A: mat na, tach nen, thu phong, do mo, keyframe, tieng V2, khoang trong, toc do');
 
+    // Chuyển cảnh đứng sau chỗ cắt thẳng hoặc khoảng trống từng làm FFmpeg báo lệch mốc thời gian
+    f = await exportVideo({ fps: 60, videoClips: [clip('red.mp4'), clip('silent.mp4', { start: 1 }), clip('green.mp4', { start: 2, transition: 'fade' }), clip('red.mp4', { start: 3 }), clip('green.mp4', { start: 4, transition: 'wipeleft' })], audioClips: [clip('tone.wav', { type: 'audio', duration: 5 })] });
+    assert(Math.abs((await dur(f)) - 5) < 0.05, 'Cắt thẳng rồi chuyển cảnh: sai thời lượng');
+    near(rgb(f, 2.8, 90, 160), [0, 253, 0], 'Sau chuyển cảnh phải là clip thứ ba', 20);
+    f = await exportVideo({ videoClips: [clip('red.mp4', { start: 1 }), clip('green.mp4', { start: 2, transition: 'fade' })] });
+    assert(Math.abs((await dur(f)) - 3) < 0.05, 'Khoảng trống rồi chuyển cảnh: sai thời lượng');
+    await assert.rejects(exportVideo({ videoClips: [clip('khongco.mp4')] }), /Không tìm thấy tệp nguồn: khongco\.mp4/);
+    await assert.rejects(ffmpegEngine.exportTimeline({ width: 180, height: 320, videoClips: [clip('red.mp4')], outputPath: file('red.mp4') }), /trùng tệp nguồn/);
+    console.log('  OK 16A2: chuyen canh sau cho cat thang, bao loi tep nguon');
+
+    const freeAudio = require('../electron/free-audio.js');
+    assert(freeAudio.isAllowedUrl('https://prod-1.storage.jamendo.com/a.mp3') && !freeAudio.isAllowedUrl('http://jamendo.com/a') && !freeAudio.isAllowedUrl('https://jamendo.com.evil.io/a'));
+    assert(/license=cc0%2Cpdm%2Cby(&|$)/.test(freeAudio.buildSearchUrl({ q: 'vui', kind: 'music' })));
+    const Lib = require('../renderer/js/library-catalog.js');
+    for (const it of [...Lib.MUSIC, ...Lib.SFX, ...Lib.STICKERS]) assert(fs.existsSync(path.join(__dirname, '..', 'assets', 'library', it.file)), `Thiếu ${it.file}`);
+    console.log('  OK 16A3: thu vien du tep, tim nhac online chi nhan nguon cho phep');
+
     const weird = path.join(tmp, "Thư mục O'Brien, [1];100%");
     fs.mkdirSync(weird);
     const cube = path.join(weird, "mau d'or.cube");
@@ -188,17 +205,19 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const headless = process.platform === 'linux' && !process.env.DISPLAY;
     const hasXvfb = headless && spawnSync('which', ['xvfb-run']).status === 0;
     if (!electronBin || !fs.existsSync(electronBin) || (headless && !hasXvfb)) {
-      console.log('  BO QUA: may nay khong co Electron hoac man hinh, 13 ca giao dien CHUA duoc chay');
+      console.log('  BO QUA: may nay khong co Electron hoac man hinh, cac ca giao dien CHUA duoc chay');
       return;
     }
     const env = { ...process.env, CAPCAP_TEST_DIR: tmp };
     delete env.ELECTRON_RUN_AS_NODE;
     const args = [path.join(__dirname, 'ui')];
     if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');
-    const r = hasXvfb ? spawnSync('xvfb-run', ['-a', electronBin, ...args], { env, encoding: 'utf8', timeout: 240000 }) : spawnSync(electronBin, args, { env, encoding: 'utf8', timeout: 240000 });
+    const r = hasXvfb ? spawnSync('xvfb-run', ['-a', electronBin, ...args], { env, encoding: 'utf8', timeout: 400000 }) : spawnSync(electronBin, args, { env, encoding: 'utf8', timeout: 400000 });
     const lines = String(r.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('UI_'));
     lines.forEach((l) => console.log(`  ${l.replace('UI_OK', 'OK').replace('UI_LOI', 'LOI')}`));
     assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
+    const fire = rgb(path.join(tmp, 'thuvien.mp4'), 1, 90, 172);
+    assert(fire[0] > 200 && fire[1] > 90, `Nhãn dán phải có trong video xuất, ra ${fire}`);
     near(rgb(path.join(tmp, 'nhom.mp4'), 1, 90, 160), RED, 'Clip nhóm: nửa đầu');
     near(rgb(path.join(tmp, 'nhom.mp4'), 3, 90, 160), [0, 0, 253], 'Clip nhóm: nửa sau');
     console.log('  OK Clip nhom xuat dung mau tung phan');

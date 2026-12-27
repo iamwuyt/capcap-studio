@@ -571,7 +571,10 @@ function buildExportCommand(job, srtPath = '') {
 
   const args = ['-y'];
   const filterParts = [];
+  // Nhiều video 4K mở cùng lúc rất tốn RAM vì mỗi bộ giải mã giữ khung cho từng luồng
+  const manyVideos = [...clips, ...overlayClips].filter((c) => c.type !== 'image').length > 6;
   const pushInput = (clip, dur) => {
+    if (manyVideos && clip.type !== 'image' && clip.type !== 'audio') args.push('-threads', '2');
     if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', clip.filePath);
     else args.push('-ss', String(Math.max(0, Number(clip.trimStart) || 0)), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
@@ -625,8 +628,10 @@ function buildExportCommand(job, srtPath = '') {
     const foundTr = catalog.VIDEO_TRANSITIONS.find((t) => t.id === clip.transition);
     if (i > 0 && gap <= 0.02 && foundTr && foundTr.id !== 'none') {
       const td = Math.min(0.6, curDur * 0.4, durs[i] * 0.4).toFixed(3);
-      filterParts.push(`[${curV}]tpad=stop_mode=clone:stop_duration=${td}[vp${i}]`);
-      filterParts.push(`[vp${i}][v${i}]xfade=transition=${foundTr.xfade || 'fade'}:duration=${td}:offset=${curDur.toFixed(3)}[vx${i}]`);
+      filterParts.push(`[${curV}]tpad=stop_mode=clone:stop_duration=${td},fps=${fps},settb=1/${fps}[vp${i}]`);
+      // Sau concat mốc thời gian là 1/1000000, xfade đòi hai đầu vào cùng mốc và cùng fps
+      filterParts.push(`[v${i}]fps=${fps},settb=1/${fps}[vq${i}]`);
+      filterParts.push(`[vp${i}][vq${i}]xfade=transition=${foundTr.xfade || 'fade'}:duration=${td}:offset=${curDur.toFixed(3)}[vx${i}]`);
       filterParts.push(`[${curA}]apad=pad_dur=${td}[ap${i}]`);
       filterParts.push(`[ap${i}][a${i}]acrossfade=d=${td}:c1=tri:c2=tri[ay${i}]`);
     } else {
@@ -725,6 +730,29 @@ function parseTimeToSec(timeStr) {
   return Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]);
 }
 
+// Đổi lỗi kỹ thuật của FFmpeg thành một câu ngắn người dùng hiểu được
+function explainExportError(log, code) {
+  const missing = /Error opening input(?: file)?:? (.+?): No such file|Error opening input file (.+?)\.\s/.exec(log);
+  if (/same as Input #/i.test(log)) return 'Tệp xuất trùng tệp nguồn, hãy đổi tên';
+  if (/No space left on device/i.test(log)) return 'Ổ đĩa đã đầy';
+  if (/Cannot allocate memory|Error while decoding.*memory|std::bad_alloc|Out of memory/i.test(log)) return 'Không đủ RAM, hãy hạ độ phân giải hoặc fps';
+  if (/Error opening output[^\n]*|Could not open file/i.test(log) && /Permission denied|Device or resource busy/i.test(log)) return 'Tệp xuất đang mở ở chương trình khác hoặc không có quyền ghi';
+  if (missing) return `Không mở được tệp nguồn: ${path.basename((missing[1] || missing[2]).trim())}`;
+  const line = String(log).split(/[\r\n]+/).filter((l) => /error|invalid|failed|unable|do not match|cannot/i.test(l) && !/Conversion failed|Terminating thread|Task finished/i.test(l))[0];
+  return `FFmpeg lỗi ${code}${line ? `: ${line.replace(/^\[[^\]]*\]\s*/, '').slice(0, 160)}` : ''}`;
+}
+
+// Chặn sớm những lỗi chắc chắn làm hỏng lượt xuất
+function checkExportFiles(job) {
+  const norm = (f) => (process.platform === 'win32' ? path.resolve(f).toLowerCase() : path.resolve(f));
+  const out = norm(job.outputPath);
+  for (const c of [...(job.videoClips || []), ...(job.overlayClips || []), ...(job.audioClips || [])]) {
+    if (!c || !c.filePath || c.disabled) continue;
+    if (!fs.existsSync(c.filePath)) throw new Error(`Không tìm thấy tệp nguồn: ${path.basename(c.filePath)}`);
+    if (norm(c.filePath) === out) throw new Error('Tệp xuất trùng tệp nguồn, hãy đổi tên');
+  }
+}
+
 function runFfmpegOnce(ffmpegBin, args, totalDuration, onProgress) {
   return new Promise((resolve, reject) => {
     const proc = spawn(ffmpegBin, args, { windowsHide: true });
@@ -733,7 +761,7 @@ function runFfmpegOnce(ffmpegBin, args, totalDuration, onProgress) {
 
     proc.stderr.on('data', (chunk) => {
       const text = chunk.toString();
-      errTail = (errTail + text).slice(-1200);
+      errTail = (errTail + text).slice(-16000);
       const curSec = parseTimeToSec(text);
       if (curSec !== null && typeof onProgress === 'function') {
         const percent = Math.min(99, Math.max(0, Math.round((curSec / totalDuration) * 100)));
@@ -744,7 +772,7 @@ function runFfmpegOnce(ffmpegBin, args, totalDuration, onProgress) {
     proc.on('close', (code) => {
       activeExportProcess = null;
       if (code === 0) resolve({ ok: true });
-      else reject(new Error(`Xuất video thất bại (mã ${code}): ${errTail.slice(-500)}`));
+      else reject(Object.assign(new Error(explainExportError(errTail, code)), { log: errTail }));
     });
 
     proc.on('error', (err) => {
@@ -794,6 +822,7 @@ async function attachMediaInfo(job) {
 
 async function exportTimelineInner(job, onProgress) {
   const ffmpegBin = resolveBinary('ffmpeg');
+  checkExportFiles(job);
   fs.mkdirSync(path.dirname(path.resolve(job.outputPath)), { recursive: true });
   const scriptPath = path.join(os.tmpdir(), `capcap_fg_${process.pid}_${Date.now()}.txt`);
   let srtPath = '';

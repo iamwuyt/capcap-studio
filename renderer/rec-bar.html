@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data:; script-src 'self' file:; style-src 'self' file: 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <title>Đang ghi</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; font: 12px "Segoe UI", sans-serif; color: #f2f2f5; user-select: none; }
+    body { display: flex; flex-direction: column; justify-content: flex-end; }
+    .bar { height: 44px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 14px; background: #1a1a1f; border: 1px solid #3a3a44; border-radius: 22px; -webkit-app-region: drag; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: #ff4d4f; }
+    .paused .dot { background: #facc15; }
+    #time { flex: 1; margin-left: 6px; font-size: 14px; font-variant-numeric: tabular-nums; }
+    button { -webkit-app-region: no-drag; height: 30px; min-width: 32px; border: 0; border-radius: 15px; background: transparent; color: inherit; cursor: pointer; font: inherit; display: inline-flex; align-items: center; justify-content: center; }
+    button:hover { background: #2c2c34; }
+    button.on { color: #00d9e0; }
+    #stop { background: #ff4d4f; color: #fff; padding: 0 12px; font-weight: 600; margin-left: 4px; }
+    #list { display: none; flex: 1; min-height: 0; margin-bottom: 6px; padding: 8px; overflow-y: auto; background: #1a1a1f; border: 1px solid #3a3a44; border-radius: 12px; grid-template-columns: 1fr 1fr; gap: 6px; align-content: start; }
+    .open #list { display: grid; }
+    #list button { height: auto; border-radius: 8px; flex-direction: column; padding: 5px; min-width: 0; }
+    #list img { width: 100%; height: 66px; object-fit: contain; background: #000; border-radius: 5px; }
+    #list span { width: 100%; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #list .region { grid-column: 1 / -1; height: 30px; background: #2c2c34; }
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+</head>
+<body>
+  <div id="list"></div>
+  <div class="bar">
+    <span class="dot"></span><span id="time">00:00</span>
+    <button id="pause" title="Tạm dừng"><svg viewBox="0 0 24 24"><path id="pauseIcon" d="M8 5v14M16 5v14"/></svg></button>
+    <button id="swap" title="Đổi màn hình hoặc cửa sổ"><svg viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></svg></button>
+    <button id="cam" title="Webcam"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="12" height="12" rx="2"/><path d="M15 10l6-3v10l-6-3"/></svg></button>
+    <button id="stop" title="Dừng và lưu">Dừng</button>
+  </div>
+  <script src="js/rec-bar.js"></script>
+</body>
+</html>

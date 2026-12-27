@@ -26,6 +26,10 @@ const jsFiles = [
   'renderer/js/html-safe.js',
   'renderer/js/catalog.js',
   'renderer/js/caption-ass.js',
+  'renderer/js/library-catalog.js',
+  'renderer/js/library-panel.js',
+  'renderer/js/playback-engine.js',
+  'renderer/js/screen-recorder.js',
   'renderer/js/bgm-synth.js',
   'renderer/js/ai-router.js',
   'renderer/js/pro-engine.js',
@@ -254,7 +258,7 @@ for (const ca of catalog.CAPTION_ANIMATIONS) {
   assert(ca.mode && ca.style, `Hieu ung chu thich ${ca.id} thieu mode hoac style`);
 }
 assert(css.includes('.font-preview-strip') && css.includes('flex-shrink: 0'), 'Kho 30 phong chu khong duoc bi co hep mat chieu cao');
-assert(appJs.includes('data-cap-preset') && appJs.includes('state.selectedFontId'), 'Mau hieu ung phai o tab Chu thich va dung font tu tab Van ban');
+assert(appJs.includes("['effects', 'Hiệu ứng chữ']") && appJs.includes('bindTextEffects(body)') && appJs.includes('bindTextEffects(bodyEl)'), 'Hieu ung chu phai co tab rieng trong Van ban va trong bang Chi tiet');
 console.log('  OK 30 phong chu + 30x4 kho hieu ung/bo loc/chuyen tiep/chu thich');
 
 console.log('--- 6. Kiem tra che do Chi chon AI mien phi, han muc ngay va FFmpeg ---');
@@ -345,7 +349,7 @@ assert(
 );
 
 const delClipIdx = appJs.indexOf('function deleteSelectedClip()');
-const delClipBlock = appJs.slice(delClipIdx, delClipIdx + 650);
+const delClipBlock = appJs.slice(delClipIdx, delClipIdx + 1100);
 assert(delClipBlock.includes('renderMediaPanel()'), 'deleteSelectedClip phai goi renderMediaPanel() de cap nhat nhan Da them');
 
 const undoIdx = appJs.indexOf("$('btnUndo').addEventListener('click'");
@@ -358,7 +362,7 @@ assert(
 const srStartIdx = appJs.indexOf('async function startScreenRecording()');
 const srStartBlock = appJs.slice(srStartIdx, srStartIdx + 500);
 assert(
-  srStartBlock.includes('screenRecState.isStarting') && appJs.includes('screenRecState.isStarting = false;'),
+  srStartBlock.includes('screenRec.isStarting') && appJs.includes('screenRec.isStarting = false;'),
   'startScreenRecording phai co khoa chong bam dup trong luc dem nguoc'
 );
 

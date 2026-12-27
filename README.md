@@ -5,6 +5,9 @@
 - Tích hợp động cơ **FFmpeg** cục bộ, hỗ trợ cắt, tách, ghép, chỉnh tốc độ, lọc ồn, chỉnh màu, gắn phụ đề SRT và xuất H.264, HEVC, tận dụng tăng tốc phần cứng AMD AMF, NVIDIA NVENC hoặc Intel QSV nếu máy hỗ trợ.
 - Trung tâm **AI Gemini và Groq**: nhập API Key, kiểm tra kết nối trực tiếp, quét toàn bộ model đang khả dụng trên key và tự động gán model tối ưu cho từng tính năng AI gồm Phụ đề tự động, Kịch bản, Phân tích khung hình, Tạo ảnh AI và Đọc văn bản thành giọng nói.
 
+- Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; tìm thêm nhạc miễn phí qua Openverse. Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
+- Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
+
 ## Yêu cầu trên Windows để đóng gói .exe
 - Cài sẵn **Node.js 18 trở lên** từ trang chủ nodejs.org.
 

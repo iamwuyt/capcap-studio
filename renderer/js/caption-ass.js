@@ -81,11 +81,14 @@
     const start = Math.max(0, Number(tc.start) || 0);
     const dur = Math.max(0.1, Number(tc.duration) || 1);
     const saved = Array.isArray(tc.words) ? tc.words : [];
-    const fresh = saved.length === list.length
+    // Nhịp từng từ do AI nghe được vẫn dùng tiếp khi clip chỉ bị dời chỗ
+    const same = saved.length === list.length
       && saved.every((w, i) => String(w.word || '').toLowerCase() === list[i].toLowerCase())
-      && Math.abs(Number(saved[0].start) - start) < 0.05
-      && Math.abs(Number(saved[saved.length - 1].end) - (start + dur)) < 0.05;
-    if (fresh) return saved.map((w, i) => ({ word: list[i], start: Number(w.start), end: Number(w.end) }));
+      && Math.abs(Number(saved[saved.length - 1].end) - Number(saved[0].start) - dur) < 0.05;
+    if (same) {
+      const shift = start - Number(saved[0].start);
+      return saved.map((w, i) => ({ word: list[i], start: Number(w.start) + shift, end: Number(w.end) + shift }));
+    }
     const weights = list.map((w) => Math.max(1, w.replace(/[^\p{L}\p{N}]/gu, '').length));
     const sum = weights.reduce((a, b) => a + b, 0);
     let cursor = start;

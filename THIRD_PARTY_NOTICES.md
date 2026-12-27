@@ -10,6 +10,21 @@ Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành ph
 | FFprobe (tệp `ffprobe.exe` đi kèm) | 4.0.2 | GPL-3.0-or-later | https://ffmpeg.org/releases/ffmpeg-4.0.2.tar.xz |
 | Electron | 32.x | MIT | https://github.com/electron/electron |
 | Phông chữ phụ đề trong `assets/fonts` | bản rút gọn, đã đổi tên | SIL Open Font License 1.1 | Danh sách tác giả và nguồn trong `assets/fonts/OFL.txt` |
+| Nhạc nền trong `assets/library/music` | FreePD | CC0 1.0 | https://freepd.com (Kevin MacLeod, Alexander Nakarada, Bryan Teoh, Rafael Krux và các tác giả khác) |
+| Hiệu ứng âm thanh trong `assets/library/sfx` | gói npm `media-cut-workbench-sounds-sfx` 0.1.0 | CC0 1.0 | Kenney, Ben Burnes, The Motion Monkey, Wyzowl, code4fukui và các tác giả khác |
+| Nhãn cảm xúc trong `assets/library/stickers` | Fluent Emoji 3D | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji |
+
+Nhạc tìm online qua Openverse không đi kèm ứng dụng; mỗi bài giữ giấy phép riêng (CC0, phạm vi công cộng hoặc CC BY).
+
+## Fluent Emoji (MIT)
+
+MIT License. Copyright (c) Microsoft Corporation.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ## FFmpeg và FFprobe (GPL-3.0)
 

@@ -426,7 +426,7 @@
               artifacts.exports.push(expRes.outputPath);
               logs.push(`Đã xuất video thành công: ${expRes.outputPath}`);
             } else {
-              logs.push('Xuất video không thành công');
+              logs.push(`Xuất video không thành công${expRes && expRes.error ? `: ${expRes.error}` : ''}`);
             }
           }
         }

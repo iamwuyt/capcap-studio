@@ -6,7 +6,7 @@
   const RATIOS = ['9:16', '16:9', '1:1', '4:5'];
   const ID_KEYS = new Set(['id', 'mediaId', 'bgmTrackId']);
   const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor']);
-  const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow']);
+  const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow', 'credit']);
 
   function escapeHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"'`]/g, (ch) => `&#${ch.charCodeAt(0)};`);

@@ -12,6 +12,20 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   saveConfig: (partial) => ipcRenderer.invoke('config:save', partial),
   openMediaDialog: () => ipcRenderer.invoke('dialog:open-media'),
   listScreenSources: () => ipcRenderer.invoke('screen:list-sources'),
+  importLibraryAsset: (relPath) => ipcRenderer.invoke('library:import', relPath),
+  searchFreeAudio: (params) => ipcRenderer.invoke('audio:search-free', params),
+  downloadFreeAudio: (item) => ipcRenderer.invoke('audio:download-free', item),
+
+  // Ghi màn hình
+  recShowBar: () => ipcRenderer.invoke('rec:show-bar'),
+  recHideBar: (restore) => ipcRenderer.invoke('rec:hide-bar', restore),
+  recPushState: (s) => ipcRenderer.send('rec:state-push', s),
+  recKeepAwake: () => ipcRenderer.invoke('rec:keep-awake'),
+  recPickRegion: () => ipcRenderer.invoke('rec:pick-region'),
+  recFileOpen: () => ipcRenderer.invoke('rec:file-open'),
+  recFileAppend: (id, bytes) => ipcRenderer.invoke('rec:file-append', id, bytes),
+  recFileClose: (id, filename) => ipcRenderer.invoke('rec:file-close', id, filename),
+  onRecControl: (cb) => ipcRenderer.on('rec:control', (_e, msg) => cb(msg)),
   getPathForFile: (file) => {
     try { return webUtils && webUtils.getPathForFile ? webUtils.getPathForFile(file) : ((file && file.path) || ''); }
     catch (_) { return (file && file.path) || ''; }
