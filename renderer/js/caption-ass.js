@@ -1,8 +1,8 @@
 /* CapCap Studio - Phụ đề dùng chung: một bộ công thức cho cả Canvas xem trước và tệp ASS xuất video */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./catalog'));
-  else root.CapCapCaptionAss = factory(root.CapCapCatalog);
-})(typeof self !== 'undefined' ? self : this, function (Catalog) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./catalog'), require('./text-fx'));
+  else root.CapCapCaptionAss = factory(root.CapCapCatalog, root.CapCapTextFx);
+})(typeof self !== 'undefined' ? self : this, function (Catalog, TextFx) {
   const FONTS = {
     "Anton": { face: 'CapSub 01', file: 'capsub-01.ttf', ratio: 1.5054 },
     "Be Vietnam Pro": { face: 'CapSub 02', file: 'capsub-02.ttf', ratio: 1.265 },
@@ -179,6 +179,68 @@
     return { top: rnd(-m.actualBoundingBoxAscent - pad), h: rnd(m.actualBoundingBoxAscent + m.actualBoundingBoxDescent + pad * 2) };
   }
 
+  // ===== HIỆU ỨNG THEO ĐƠN VỊ (chữ cái, từ, dòng) =====
+  const unitFxOf = (tc) => (isKaraoke(tc) ? null : TextFx.get(resolveAnim(tc).id));
+
+  // Tách chữ thành đơn vị kèm vị trí tâm so với gốc chữ (px, trước khi phóng). width đo bằng font đang đặt
+  function layoutUnits(tc, def, lines, width) {
+    const st = getStaticStyle(tc, 1, 1);
+    const y0 = -((lines.length - 1) * st.lineStep) / 2;
+    const out = [];
+    let word = 0;
+    lines.forEach((ln, row) => {
+      const w = width(ln);
+      const left = st.align === 'left' ? 0 : (st.align === 'right' ? -w : -w / 2);
+      const y = y0 + row * st.lineStep;
+      if (def.u === 'l') { if (ln) out.push({ t: ln, x: left + w / 2, y, word }); return; }
+      const parts = def.u === 'w' ? ln.split(/(\s+)/) : Array.from(ln);
+      let done = '';
+      let inWord = false;
+      parts.forEach((p) => {
+        const blank = !p.trim();
+        if (blank && inWord) { word += 1; inWord = false; }
+        const from = width(done);
+        done += p;
+        if (blank) return;
+        inWord = true;
+        out.push({ t: p, x: rnd(left + (from + width(done)) / 2), y: rnd(y), word });
+      });
+      if (inWord) word += 1;
+    });
+    return out;
+  }
+
+  function unitStates(tc, def, units, localT) {
+    const dur = Math.max(0.1, Number(tc.duration) || 1);
+    const fs = Number(tc.fontSize) || 42;
+    const timed = def.timed || def.now ? getTimedWords(tc) : [];
+    const t0 = Math.max(0, Number(tc.start) || 0);
+    return units.map((u, i) => {
+      const w = timed[u.word];
+      return TextFx.stateOf(def, i, units.length, u.x / fs, localT, dur, w ? { start: w.start - t0, end: w.end - t0 } : { start: 0, end: dur });
+    });
+  }
+
+  // ctx đã đặt font, gốc tọa độ và tỷ lệ của clip
+  function drawUnits(ctx, tc, st, lines, localT, paint) {
+    const def = unitFxOf(tc);
+    const units = layoutUnits(tc, def, lines, (s) => ctx.measureText(s).width);
+    const states = unitStates(tc, def, units, localT);
+    const base = ctx.globalAlpha;
+    ctx.textAlign = 'center';
+    units.forEach((u, i) => {
+      const s = states[i];
+      if (s.a <= 0.004) return;
+      ctx.save();
+      ctx.globalAlpha = base * s.a;
+      ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize);
+      ctx.rotate((s.r * Math.PI) / 180);
+      ctx.scale(s.s * s.sx, s.s * s.sy);
+      paint(u.t);
+      ctx.restore();
+    });
+  }
+
   // Đo chữ bằng chính Canvas xem trước (ctx đã đặt font), để ASS ngắt dòng và đặt khung đúng như màn hình
   function measureLayout(ctx, tc, canvasW, wrapLines) {
     const width = (s) => rnd(ctx.measureText(s).width);
@@ -186,10 +248,13 @@
     // Canvas căn theo giữa khung em, libass căn theo giữa khung dòng: lưu độ lệch để bù
     ctx.textBaseline = 'middle';
     const m = ctx.measureText('Ag');
+    const fx = unitFxOf(tc);
+    const wrapped = wrapLines(ctx, text, wrapWidthOf(tc, canvasW));
     return {
+      units: fx ? layoutUnits(tc, fx, wrapped, (s) => ctx.measureText(s).width) : null,
       box: wordBox(ctx, Number(tc.fontSize) || 42),
       dy: rnd(((m.fontBoundingBoxDescent || 0) - (m.fontBoundingBoxAscent || 0)) / 2),
-      lines: wrapLines(ctx, text, wrapWidthOf(tc, canvasW)).map((t) => ({ t, w: width(t) })),
+      lines: wrapped.map((t) => ({ t, w: width(t) })),
       words: text.trim().split(/\s+/).filter(Boolean).map((t) => ({ t, w: width(t), adv: width(`${t} `) })),
       full: width(text.trim().split(/\s+/).join(' '))
     };
@@ -225,7 +290,9 @@
       lines.push(line);
     }
     const words = displayTextOf(tc).trim().split(/\s+/).filter(Boolean);
+    const fx = unitFxOf(tc);
     return {
+      units: fx ? layoutUnits(tc, fx, lines, width) : null,
       lines: lines.map((t) => ({ t, w: width(t) })),
       words: words.map((t) => ({ t, w: width(t), adv: width(`${t} `) })),
       full: width(words.join(' '))
@@ -344,6 +411,54 @@
       return out;
     }
 
+    const fx = unitFxOf(tc);
+    if (fx) {
+      const units = lay.units || estimateLayout(tc, canvasW).units;
+      const k0 = Math.ceil(start * fps - 1e-6);
+      const k1 = Math.max(k0, Math.ceil((start + dur) * fps - 1e-6) - 1);
+      const rot = (st.rotation * Math.PI) / 180;
+      const still = { scale: 1, dx: 0, dy: 0, rot: 0, alpha: 1, spacing: Number(tc.letterSpacing) || 0 };
+      const live = units.map(() => null);
+      const sh = tc.shadow ? String(tc.shadow) : '';
+      const hard = /^[34]px/.test(sh);
+      const soft = /1[24]px/.test(sh);
+      if (st.bgColor) {
+        lay.lines.forEach((ln, i) => {
+          const h = st.fontSize + 14;
+          const bx = st.align === 'left' ? -14 : (st.align === 'right' ? -ln.w - 14 : -ln.w / 2 - 14);
+          emit(0, (k0 - 0.5) / fps, (k1 + 0.5) / fps, boxTags(still, place(st, still, bx, (i - (lay.lines.length - 1) / 2) * st.lineStep - h / 2), st.bgColor), rectText(ln.w + 28, h));
+        });
+      }
+      const close = (u, run) => {
+        const s = run.s;
+        if (s.a <= 0.004) return;
+        const bs = st.baseScale;
+        const lx = (u.x + s.x * st.fontSize) * bs;
+        const ly = (u.y + s.y * st.fontSize) * bs;
+        const ang = rot + (s.r * Math.PI) / 180;
+        const off = dy * bs * s.s * s.sy;
+        const pos = { x: rnd(st.x + lx * Math.cos(rot) - ly * Math.sin(rot) - off * Math.sin(ang)), y: rnd(st.y + lx * Math.sin(rot) + ly * Math.cos(rot) + off * Math.cos(ang)) };
+        const state = { ...still, scale: s.s, rot: s.r, alpha: s.a };
+        const stretch = Math.abs(s.sx - 1) + Math.abs(s.sy - 1) > 0.002 ? `\\fscx${rnd(100 * s.sx, 1)}\\fscy${rnd(100 * s.sy, 1)}` : '';
+        const from = (run.from - 0.5) / fps;
+        const to = (run.to + 0.5) / fps;
+        const body = assEscape(u.t);
+        if (hard || soft) emit(1, from, to, `${textTags(state, { x: pos.x + (hard ? 3 : 0), y: pos.y + (hard ? 4 : 0) }, 5, { color: '#000000', stroke: '#000000' })}${stretch}${soft ? '\\blur6' : ''}`, body);
+        emit(3, from, to, textTags(state, pos, 5) + stretch, body);
+      };
+      for (let k = k0; k <= k1; k++) {
+        unitStates(tc, fx, units, k / fps - start).forEach((s, i) => {
+          const key = [rnd(s.x, 3), rnd(s.y, 3), rnd(s.s, 3), rnd(s.sx, 3), rnd(s.sy, 3), rnd(s.r, 1), rnd(s.a)].join('|');
+          const run = live[i];
+          if (run && run.key === key) { run.to = k; return; }
+          if (run) close(units[i], run);
+          live[i] = { key, s, from: k, to: k };
+        });
+      }
+      units.forEach((u, i) => { if (live[i]) close(u, live[i]); });
+      return out;
+    }
+
     // Chụp trạng thái theo từng khung hình rồi gộp các khung giống nhau
     const firstK = Math.ceil(start * fps - 1e-6);
     const lastK = Math.max(firstK, Math.ceil((start + dur) * fps - 1e-6) - 1);
@@ -423,5 +538,5 @@
     ].join('\n');
   }
 
-  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, wordBox, getTimedWords, getAnimState, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
+  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, wordBox, getTimedWords, getAnimState, unitFxOf, drawUnits, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
 });

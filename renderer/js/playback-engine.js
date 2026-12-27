@@ -32,7 +32,7 @@
     return Math.max(0, Math.min(1, g));
   }
 
-  function createEngine({ getClips, getUrl, getTrackState, MotionFx, applyAudioFx, onFrame, createPlayer }) {
+  function createEngine({ getClips, getUrl, getTrackState, MotionFx, applyAudioFx, onFrame, createPlayer, getTail = () => null }) {
     const players = new Map();
     let masterId = null;
     let holdUntil = 0;
@@ -161,6 +161,9 @@
         const el = ensure(clip);
         if (el && !el.seeking) seek(el, sourceTime(clip, t));
       }
+      const tail = getTail(t);
+      const el = tail && ensure(tail);
+      if (el && !el.seeking) seek(el, sourceTime(tail, tail.start + tail.duration - 0.03));
       sweep(getClips().filter(isMedia), t);
     }
 

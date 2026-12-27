@@ -6,6 +6,7 @@ const catalog = require('../renderer/js/catalog');
 const motionFx = require('../renderer/js/motion-fx-engine');
 const colorVoiceTts = require('../renderer/js/color-voice-tts');
 const captionAss = require('../renderer/js/caption-ass');
+const fxPack = require('../renderer/js/fx-pack');
 
 let customFfmpegPath = '';
 let customFfprobePath = '';
@@ -379,6 +380,12 @@ function getClipMotion(clip, T, view, isOverlay) {
   else if (anim === 'zoom_in') scale = mul(scale, `1+min(0.25,${T}*0.04)`);
   else if (anim === 'zoom_out') scale = mul(scale, `max(1,1.25-${T}*0.04)`);
   else if (anim === 'pulse') scale = mul(scale, `1+0.04*sin(${T}*5)`);
+  const mv = fxPack.effectFx(clip.effect).mv || {};
+  const at = (e) => fxPack.toFf(e, 't', T);
+  if (mv.x) x = add(x, `(${at(mv.x)})*${num(view.width)}`);
+  if (mv.y) y = add(y, `(${at(mv.y)})*${num(view.height)}`);
+  if (mv.s) scale = mul(scale, at(mv.s));
+  if (mv.o) opacity = mul(opacity, at(mv.o));
 
   // Lớp V2+ không nối tiếp nhau nên chuyển cảnh là hiệu ứng vào 0,6 giây như xem trước
   const tr = isOverlay ? String(clip.transition || 'none') : 'none';
@@ -394,7 +401,7 @@ function getClipMotion(clip, T, view, isOverlay) {
     else if (tr === 'zoomin' || tr === 'circleopen') { scale = mul(scale, `0.55+0.45*${p}`); opacity = mul(opacity, p); }
     else opacity = mul(opacity, `0.35+0.65*${p}`);
   }
-  return { x, y, scale, opacity };
+  return { x, y, scale, opacity, sx: mv.sx ? at(mv.sx) : '1', sy: mv.sy ? at(mv.sy) : '1', spin: mv.r ? at(mv.r) : '' };
 }
 
 function getMaxScale(clip) {
@@ -409,7 +416,8 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const srcH = Number(clip.srcHeight) || H;
   const fit = Math.min(W / srcW, H / srcH);
   const motion = getClipMotion(clip, 't', view, isOverlay);
-  const pre = isConst(motion.scale) ? Number(motion.scale) : Math.max(0.05, Math.min(2, getMaxScale(clip) * 1.07));
+  const steady = isConst(motion.scale) && motion.sx === '1' && motion.sy === '1';
+  const pre = steady ? Number(motion.scale) : Math.max(0.05, Math.min(2, getMaxScale(clip) * 1.07));
   const lw = even(srcW * fit * pre);
   const lh = even(srcH * fit * pre);
 
@@ -417,12 +425,18 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const mask = motionFx.buildMaskFfmpegFilter(clip.mask, lw, lh);
   const rot = ((Number(clip.rotation) || 0) % 360 + 360) % 360;
   const freeRot = rot % 90 !== 0;
-  const needAlpha = Boolean(clip.hasAlpha || chroma || mask || freeRot || motion.opacity !== '1');
+  const needAlpha = Boolean(clip.hasAlpha || chroma || mask || freeRot || motion.spin || motion.opacity !== '1');
 
   const head = [`scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
   if (clip.opticalFlow) head.push(`minterpolate=fps=${fps}:mi_mode=blend`);
   const color = buildColorFilters(clip);
   let cur = `${key}c0`;
+  const px = fxPack.effectFx(clip.effect).px;
+  const applyPx = () => {
+    if (!px) return;
+    fxPack.pxFf(px, parts, cur, `${key}px`, `${key}q`, lw, lh);
+    cur = `${key}px`;
+  };
   if (needAlpha) {
     parts.push(`[${inLabel}]${head.join(',')},format=${clip.hasAlpha ? 'yuva420p' : 'yuv420p'},split=2[${key}c0][${key}k0]`);
     const alpha = chroma ? ['format=rgba', chroma, 'alphaextract', 'format=gray'] : (clip.hasAlpha ? ['alphaextract', 'format=gray'] : ['format=gray', 'lut=c0=255']);
@@ -440,12 +454,14 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
     }
     if (color.length) { parts.push(`[${cur}]${color.join(',')}[${key}c1]`); cur = `${key}c1`; }
     if (clip.lutPath) { pushLut(parts, cur, `${key}c2`, key, clip.lutPath, clip.lutIntensity); cur = `${key}c2`; }
+    applyPx();
     parts.push(`[${cur}]format=yuva420p[${key}c3]`);
     parts.push(`[${key}c3][${al}]alphamerge[${key}a]`);
     cur = `${key}a`;
   } else {
     parts.push(`[${inLabel}]${[...head, ...color].join(',')}[${key}c0]`);
     if (clip.lutPath) { pushLut(parts, cur, `${key}c2`, key, clip.lutPath, clip.lutIntensity); cur = `${key}c2`; }
+    applyPx();
   }
 
   const tail = [];
@@ -458,12 +474,13 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
     const a = (rot * Math.PI / 180).toFixed(5);
     tail.push(`rotate=${a}:ow='rotw(${a})':oh='roth(${a})':c=black@0`);
   }
-  if (!isConst(motion.scale)) {
+  if (motion.spin) tail.push(`rotate=a='(${motion.spin})*PI/180':ow='hypot(iw,ih)':oh='hypot(iw,ih)':c=black@0`);
+  if (!steady) {
     const s = mul(motion.scale, num(1 / pre, 6));
-    tail.push(`scale=w='max(2,trunc(iw*(${s})/2)*2)':h='max(2,trunc(ih*(${s})/2)*2)':eval=frame`);
+    tail.push(`scale=w='max(2,trunc(iw*(${mul(s, motion.sx)})/2)*2)':h='max(2,trunc(ih*(${mul(s, motion.sy)})/2)*2)':eval=frame`);
   }
   if (tail.length) { parts.push(`[${cur}]${tail.join(',')}[${key}t]`); cur = `${key}t`; }
-  return { label: cur, motion, plain: !needAlpha && rot === 0 && isConst(motion.scale) && Number(motion.scale) === 1 && motion.x === '0' && motion.y === '0' };
+  return { label: cur, motion, plain: !needAlpha && rot === 0 && steady && Number(motion.scale) === 1 && motion.x === '0' && motion.y === '0' };
 }
 
 // Đặt lớp lên nền, kèm chế độ hòa trộn khi người dùng chọn khác Bình thường
@@ -492,17 +509,37 @@ function compositeLayer(parts, base, layer, clip, key, out, opts) {
   parts.push(`[${key}b2][${key}bm]overlay=0:0,format=yuv420p[${out}]`);
 }
 
+// Lớp phủ (hạt rơi, khung, ánh sáng) dựng sẵn thành đoạn lặp, nằm trên toàn khung hình
+function pushOverlayLoop(parts, inLabel, clip, key, dur, startSec, view, out) {
+  const ov = fxPack.effectFx(clip.effect).ov;
+  const file = ov && view.fxFiles && view.fxFiles[`ov:${ov}`];
+  if (!file || !view.addInput) return inLabel;
+  const i = view.addInput(['-stream_loop', '-1', '-t', num(dur + 0.2, 3), '-i', file]);
+  const enable = startSec > 0 ? `:enable='between(t,${num(startSec, 3)},${num(startSec + dur - 0.5 / view.fps, 3)})'` : '';
+  parts.push(`[${i}:v]fps=${view.fps},format=rgba,setpts=PTS-STARTPTS+${num(startSec, 3)}/TB[${key}ov]`);
+  parts.push(`[${inLabel}][${key}ov]overlay=0:0:eof_action=pass${enable},format=yuv420p[${out}]`);
+  return out;
+}
+
 function buildV1Segment(parts, inLabel, clip, key, dur, view, out) {
+  const target = out;
+  if (fxPack.effectFx(clip.effect).ov) out = `${key}raw`;
+  const finish = () => {
+    if (out === target) return;
+    if (pushOverlayLoop(parts, out, clip, key, dur, 0, view, target) !== target) parts.push(`[${out}]null[${target}]`);
+  };
   const { width: W, height: H, fps } = view;
   const layer = buildClipLayer(parts, inLabel, clip, key, dur, view, false);
   if (layer.plain && (clip.blendEnabled === false || !['multiply', 'overlay'].includes(clip.blendMode))) {
     parts.push(`[${layer.label}]pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p,fps=${fps}[${out}]`);
+    finish();
     return;
   }
   const d = dur.toFixed(3);
   parts.push(`color=c=black:s=${W}x${H}:r=${fps}:d=${d},setsar=1,format=yuv420p[${key}bg]`);
   compositeLayer(parts, `${key}bg`, layer.label, clip, key, `${key}o`, { startSec: 0, dur, view, isOverlay: false });
   parts.push(`[${key}o]setsar=1,format=yuv420p[${out}]`);
+  finish();
 }
 
 // Chuỗi lọc đầy đủ của một clip đứng riêng trên nền đen
@@ -599,8 +636,11 @@ function buildExportCommand(job, srtPath = '') {
     return room >= 0.1 ? Math.min(own, room) : own;
   });
 
+  clips.forEach((clip, idx) => pushInput(clip, durs[idx]));
+  let nextInputIdx = clips.length;
+  view.fxFiles = job.fxFiles || {};
+  view.addInput = (list) => { args.push(...list); return nextInputIdx++; };
   clips.forEach((clip, idx) => {
-    pushInput(clip, durs[idx]);
     buildV1Segment(filterParts, `${idx}:v`, clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
       filterParts.push(`[${idx}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
@@ -626,6 +666,7 @@ function buildExportCommand(job, srtPath = '') {
     }
     curDur += gap;
   };
+  const trFrames = fxPack.planTransitions(clips, fps);
   clips.forEach((clip, i) => {
     const gap = Number.isFinite(Number(clip.start)) ? Number(clip.start) - curDur : 0;
     if (gap > 0.02) appendGap(gap, String(i));
@@ -636,7 +677,28 @@ function buildExportCommand(job, srtPath = '') {
       return;
     }
     const foundTr = catalog.VIDEO_TRANSITIONS.find((t) => t.id === clip.transition);
-    if (i > 0 && gap <= 0.02 && foundTr && foundTr.id !== 'none') {
+    const pack = fxPack.transitionFx(clip.transition);
+    const files = pack && view.fxFiles[`tr:${clip.transition}:${trFrames[i]}`];
+    if (pack && files && trFrames[i]) {
+      // Khung cuối của phần trước đứng yên làm cảnh cũ, ghép với đoạn đầu của clip mới rồi nối lại
+      const n = trFrames[i];
+      const td = num(n / fps, 5);
+      const inputs = {};
+      for (const k of ['mask', 'over']) if (files[k]) inputs[k] = view.addInput(['-i', files[k]]);
+      const same = `fps=${fps},settb=1/${fps}`;
+      const norm = 'setsar=1,format=yuv420p';
+      // Khóa số khung theo timeline: khung cuối của đoạn trước đôi khi không mang thời lượng nên fps có thể bỏ mất
+      const exact = (sec) => `tpad=stop_mode=clone:stop=4,${same},trim=end_frame=${Math.round(sec * fps)}`;
+      const from = Math.round(curDur * fps);
+      filterParts.push(`[${curV}]${exact(curDur)},split=2[ta${i}][tb${i}]`);
+      filterParts.push(`[tb${i}]tpad=stop_mode=clone:stop_duration=${num((n + 2) / fps, 5)},trim=start_frame=${from},setpts=PTS-STARTPTS,trim=end_frame=${n}[tc${i}]`);
+      filterParts.push(`[v${i}]${exact(durs[i])},split=2[td${i}][te${i}]`);
+      filterParts.push(`[td${i}]trim=end_frame=${n},setpts=PTS-STARTPTS[tf${i}]`, `[te${i}]trim=start_frame=${n},setpts=PTS-STARTPTS,${norm},${same}[tg${i}]`);
+      fxPack.transitionFf(pack, filterParts, `tc${i}`, `tf${i}`, `th${i}`, `t${i}x`, width, height, fps, n, inputs);
+      // concat tính độ dài từng đoạn theo thời lượng khung cuối, nên mỗi đoạn phải đi qua fps sau cùng
+      filterParts.push(`[ta${i}]${norm},${same}[ti${i}]`, `[th${i}]${same},tpad=stop_mode=clone:stop=2,trim=end_frame=${n},${same}[tj${i}]`, `[ti${i}][tj${i}][tg${i}]concat=n=3:v=1:a=0,fps=${fps}[vx${i}]`);
+      filterParts.push(`[${curA}]apad=pad_dur=${td}[ap${i}]`, `[ap${i}][a${i}]acrossfade=d=${td}:c1=tri:c2=tri[ay${i}]`);
+    } else if (i > 0 && gap <= 0.02 && foundTr && foundTr.id !== 'none') {
       const td = Math.min(0.6, curDur * 0.4, durs[i] * 0.4).toFixed(3);
       filterParts.push(`[${curV}]tpad=stop_mode=clone:stop_duration=${td},fps=${fps},settb=1/${fps}[vp${i}]`);
       // Sau concat mốc thời gian là 1/1000000, xfade đòi hai đầu vào cùng mốc và cùng fps
@@ -658,7 +720,6 @@ function buildExportCommand(job, srtPath = '') {
   filterParts.push(`[${curV}]null[vbase]`, `[${curA}]anull[abase]`);
 
   let finalVideoLabel = 'vbase';
-  let nextInputIdx = clips.length;
   const mixLabels = [];
   const pushMixAudio = (clip, inputIndex, dur, label) => {
     const delayMs = Math.max(0, Math.round((Number(clip.start) || 0) * 1000));
@@ -675,7 +736,7 @@ function buildExportCommand(job, srtPath = '') {
     const layer = buildClipLayer(filterParts, `${inIdx}:v`, oc, key, dur, view, true);
     filterParts.push(`[${layer.label}]setpts=PTS-STARTPTS+${startSec.toFixed(3)}/TB[${key}s]`);
     compositeLayer(filterParts, finalVideoLabel, `${key}s`, oc, key, `vov${oIdx}`, { startSec, dur, view, isOverlay: true });
-    finalVideoLabel = `vov${oIdx}`;
+    finalVideoLabel = pushOverlayLoop(filterParts, `vov${oIdx}`, oc, `ob${oIdx}`, dur, startSec, view, `vow${oIdx}`);
     if (oc.type !== 'image' && oc.hasAudio !== false) pushMixAudio(oc, inIdx, dur, `ao${oIdx}`);
   });
 

@@ -515,6 +515,19 @@ const tests = [
     await menu('go-home'); await sleep(700); await openProject(p); await openTab('media');
     assert.strictEqual(await js(`document.querySelectorAll('#mediaBody .media-card').length`), media.length, 'Mở lại dự án cũng vậy');
   }],
+  ['Gói mẫu mở rộng: chuyển tiếp, hiệu ứng, bộ lọc, chữ xuất khớp xem trước', async () => {
+    const shot = (i, o) => ({ id: `g${i}`, mediaId: i % 2 ? 'mi' : 'mv', type: i % 2 ? 'image' : 'video', track: 'V1', name: 'g', filePath: file(i % 2 ? 'blue.png' : 'red.mp4'), start: i, trimStart: 0, duration: 1, sourceDuration: 3, speed: 1, scale: 100, volume: 100, hasAudio: !(i % 2), effect: 'none', ...o });
+    await openProject(makeProject('GOI', [shot(0, { effect: 'o_confetti' }), shot(1, { transition: 't2_torn', filterPreset: 'x_swap' }), shot(2, { transition: 't2_deck', effect: 'm_jelly' }), shot(3, { transition: 't2_vortex', effect: 'o_viewfinder' }), { ...text('gt', 'Xin chào bạn'), duration: 4, captionAnim: 'ch_popup', color: '#ffffff', yPos: 50 }], media));
+    for (const [i, t] of [0.5, 1.2, 2.2, 3.1, 3.7].entries()) await cmd([{ type: 'capture_snapshot', time: t, filename: `goi${i}.jpg` }]);
+    const r = await cmd([{ type: 'export_video', filename: 'goi.mp4', width: 360, height: 640 }]);
+    assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
+    for (const f of ['goi.mp4', 'goi0.jpg', 'goi1.jpg', 'goi2.jpg', 'goi3.jpg', 'goi4.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
+    for (const [tab, n] of [['effects', 80], ['transitions', 80], ['filters', 80]]) {
+      await openTab(tab);
+      assert.strictEqual(await js(`document.querySelectorAll('.preset-grid-compact .preset-card-rich').length`), n);
+    }
+    await menu('go-home'); await sleep(500);
+  }],
   ['Tách chú thích dài thành câu 4–6 chữ, giữ lời, giữ kiểu, nối liền thời gian', async () => {
     const cap = (id, words, start, duration) => ({ ...text(id, words, start), duration, caption: true, color: '#ffcc00', yPos: 60 });
     const long = 'Lời yêu thương chưa từng muốn nói rằng';
@@ -553,8 +566,10 @@ const tests = [
     const r = await cmd([{ type: 'export_video', filename: 'mg.mp4', width: 540, height: 960 }]);
     assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
     for (const f of ['mg.mp4', 'mg.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
+    const built = () => fs.readdirSync(path.join(DRAFT, '_media_cache')).filter((f) => /^motion_/.test(f)).length;
+    const before = built();
     await cmd([{ type: 'export_video', filename: 'mg2.mp4', width: 540, height: 960 }]);
-    assert.strictEqual(fs.readdirSync(path.join(DRAFT, '_media_cache')).filter((f) => /^motion_/.test(f)).length, 2, 'Xuất lại phải dùng tệp đã dựng');
+    assert.strictEqual(built(), before, 'Xuất lại phải dùng tệp đã dựng');
     await menu('go-home'); await sleep(700);
     const c = Object.fromEntries(readJson(p).clips.map((x) => [x.id, x]));
     assert.deepStrictEqual([c.cap_1.mg.lines, c.cap_1.mg.sub], [['Đang vô đềm'], 'câu ca']);

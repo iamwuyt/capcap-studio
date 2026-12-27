@@ -2,6 +2,7 @@
   const api = window.capcapAPI || null;
   const Router = window.CapCapAIRouter;
   const Ratios = window.CapCapRatios;
+  const FxPack = window.CapCapFxPack;
   const Motion = window.CapCapMotion;
   const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
@@ -498,13 +499,91 @@
     return fx ? fx.id : 'none';
   }
 
+  // ===== Ô MẪU SỐNG: vẽ bằng đúng công thức của bản xuất, chỉ chạy khi ô đang nằm trong tầm nhìn =====
+  const demoImages = {};
+  function demoImage(name) {
+    if (!demoImages[name]) { demoImages[name] = new Image(); demoImages[name].src = `../assets/sample-scene-${name}.jpg`; }
+    return demoImages[name];
+  }
+  const coverDraw = (ctx, img, w, h) => {
+    if (!img.naturalWidth) return;
+    const k = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+    ctx.drawImage(img, (w - img.naturalWidth * k) / 2, (h - img.naturalHeight * k) / 2, img.naturalWidth * k, img.naturalHeight * k);
+  };
+  const DEMO_PAINT = {
+    effect(ctx, w, h, t, id) {
+      const fx = FxPack.effectFx(id);
+      const val = (k, d) => (fx.mv && fx.mv[k] ? FxPack.ev(fx.mv[k], t) : d);
+      const base = getScratchCanvas(20, w, h).getContext('2d');
+      if (fx.g) base.filter = `url(#cf-${id})`;
+      coverDraw(base, demoImage('a'), w, h);
+      base.filter = 'none';
+      let src = base.canvas;
+      if (fx.px) { const o = getScratchCanvas(21, w, h).getContext('2d'); FxPack.drawPx(fx.px, o, src, w, h, t); src = o.canvas; }
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, w, h);
+      ctx.save();
+      ctx.globalAlpha = val('o', 1);
+      ctx.translate(w / 2 + val('x', 0) * w, h / 2 + val('y', 0) * h);
+      ctx.scale(val('s', 1) * val('sx', 1), val('s', 1) * val('sy', 1));
+      ctx.rotate((val('r', 0) * Math.PI) / 180);
+      ctx.drawImage(src, -w / 2, -h / 2, w, h);
+      ctx.restore();
+      if (fx.ov) FxPack.drawOverlay(fx.ov, ctx, w, h, t);
+    },
+    trans(ctx, w, h, t, id) {
+      const p = Math.max(0, Math.min(1, ((t % 2) - 0.4) / 0.9));
+      const scene = (slot, name) => { const o = getScratchCanvas(slot, w, h).getContext('2d'); coverDraw(o, demoImage(name), w, h); return o.canvas; };
+      const [a, b] = [scene(20, 'a'), scene(21, 'b')];
+      if (p <= 0 || p >= 1) ctx.drawImage(p <= 0 ? a : b, 0, 0);
+      else FxPack.drawTransition(FxPack.transitionFx(id), ctx, a, b, w, h, p, (s) => getScratchCanvas(22 + s, w, h));
+    },
+    textfx(ctx, w, h, t, id) {
+      const tc = { type: 'text', text: 'Văn bản', captionAnim: id, start: 0, duration: 2.4, fontFamily: 'Be Vietnam Pro', fontSize: h * 0.36, strokeWidth: 0, color: getComputedStyle(ctx.canvas).color, yPos: 50, wrapWidth: 100 };
+      ctx.clearRect(0, 0, w, h);
+      renderAnimatedCaption(ctx, ctx.canvas, tc, t % 2.4);
+    },
+    motion(ctx, w, h, t, id, cv) {
+      const tpl = Motion.get(id);
+      const demo = cv._demo || (cv._demo = { type: 'text', text: tpl.demo.text, duration: tpl.demo.duration, start: 0, fontFamily: tpl.font, fontSize: 36, color: '#ffffff', yPos: 50, wrapWidth: 96, mg: { ...Motion.create(tpl.id, tpl.demo), src: tpl.demo.text, sub: tpl.demo.sub } });
+      requestCaptionFont(demo);
+      ctx.clearRect(0, 0, w, h);
+      const k = tpl.spec ? 0.7 : 1;
+      ctx.save();
+      ctx.scale(k, k);
+      Motion.draw(ctx, demo, t % (demo.duration + 0.4), w / k, h / k, k);
+      ctx.restore();
+    }
+  };
+  const demoSeen = new Set();
+  let demoRunning = false;
+  let demoLast = 0;
+  const demoWatch = new IntersectionObserver((list) => {
+    list.forEach((e) => { if (e.isIntersecting) demoSeen.add(e.target); else demoSeen.delete(e.target); });
+    if (demoSeen.size && !demoRunning) { demoRunning = true; requestAnimationFrame(runDemos); }
+  });
+  function runDemos(now) {
+    demoSeen.forEach((cv) => { if (!cv.isConnected) { demoWatch.unobserve(cv); demoSeen.delete(cv); } });
+    if (!demoSeen.size) { demoRunning = false; return; }
+    requestAnimationFrame(runDemos);
+    // Đang phát video thì nhường máy cho khung xem trước
+    if (state.isPlaying || now - demoLast < 40) return;
+    demoLast = now;
+    demoSeen.forEach((cv) => {
+      const [kind, id] = cv.dataset.live.split(':');
+      const t0 = cv._t0 || (cv._t0 = now);
+      try { DEMO_PAINT[kind](cv.getContext('2d'), cv.width, cv.height, (now - t0) / 1000, id, cv); } catch (_) { demoSeen.delete(cv); }
+    });
+  }
+  const watchDemos = (box) => box.querySelectorAll('canvas[data-live]').forEach((cv) => demoWatch.observe(cv));
+
   function textEffectsHtml(clip) {
     const active = clip && clip.type === 'text' ? textEffectOf(clip) : '';
     return `
       <div class="caption-anim-grid">
         ${favFirst('textfx', Catalog.TEXT_EFFECTS).map((fx) => `
           <button type="button" class="preset-card-rich ${active === fx.id ? 'active' : ''}" data-capanim="${fx.id}">
-            <div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>
+            ${CaptionAss.unitFxOf({ captionAnim: fx.id }) ? `<canvas class="preset-swatch fx-swatch" data-live="textfx:${fx.id}" width="180" height="72"></canvas>` : `<div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>`}
             <span>${fx.name}</span>${fx.id === 'none' ? '' : favStar('textfx', fx.id)}
           </button>`).join('')}
       </div>`;
@@ -516,7 +595,7 @@
     const lay = mg ? Motion.layoutOf(clip) : null;
     const card = (id, name) => `
       <button type="button" class="preset-card-rich motion-card ${(mg ? mg.tpl : 'none') === id && clip && clip.type === 'text' ? 'active' : ''}" data-motion="${id}">
-        ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : `<canvas class="motion-demo" data-demo="${id}" width="300" height="220"></canvas>`}
+        ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : `<canvas class="motion-demo" data-live="motion:${id}" width="240" height="176"></canvas>`}
         <span>${name}</span>${id === 'none' ? '' : favStar('motion', id)}
       </button>`;
     return `
@@ -600,22 +679,11 @@
     };
     $('inpMotionLines')?.addEventListener('input', editLayout);
     $('inpMotionSub')?.addEventListener('input', editLayout);
-    box.querySelectorAll('[data-demo]').forEach((cv) => {
-      const tpl = Motion.get(cv.dataset.demo);
-      const demo = { type: 'text', text: tpl.demo.text, duration: tpl.demo.duration, start: 0, fontFamily: tpl.font, fontSize: 36, color: '#ffffff', yPos: 50, wrapWidth: 96, mg: { ...Motion.create(tpl.id, tpl.demo), src: tpl.demo.text, sub: tpl.demo.sub } };
-      const ctx = cv.getContext('2d');
-      const t0 = performance.now();
-      const paint = (now) => {
-        if (!cv.isConnected) return;
-        ctx.clearRect(0, 0, cv.width, cv.height);
-        Motion.draw(ctx, demo, ((now - t0) / 1000) % (demo.duration + 0.5), cv.width, cv.height);
-        requestAnimationFrame(paint);
-      };
-      document.fonts.load(`42px '${CaptionAss.fontInfo(tpl.font).face}'`, 'Aắệ').catch(() => {}).then(() => requestAnimationFrame(paint));
-    });
+    watchDemos(box);
   }
 
   function bindTextEffects(box) {
+    watchDemos(box);
     box.querySelectorAll('[data-capanim]').forEach((btn) => btn.addEventListener('click', () => {
       const id = btn.dataset.capanim;
       const picked = getSelectedClip();
@@ -1821,15 +1889,16 @@
           <div class="preset-grid-compact">
             ${favFirst('effect', Catalog.VIDEO_EFFECTS).map((ef) => `
               <button class="preset-card-rich ${cur && cur.effect === ef.id ? 'active' : ''}" data-effect="${ef.id}">
-                <div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
+                ${ef.fx ? `<canvas class="preset-thumb-img-wrap" data-live="effect:${ef.id}" width="150" height="104"></canvas>` : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
                   <img src="../assets/sample-scene-a.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
-                </div>
+                </div>`}
                 <span>${ef.name}</span>${ef.id === 'none' ? '' : favStar('effect', ef.id)}
               </button>
             `).join('')}
           </div>
         </div>
       `;
+      watchDemos(body);
       body.querySelectorAll('[data-effect]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = getSelectedClip();
@@ -1860,17 +1929,18 @@
           <div class="preset-grid-compact">
             ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).map((tr) => `
               <button class="preset-card-rich ${cur && cur.transition === tr.id ? 'active' : ''}" data-trans="${tr.id}">
-                <div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
+                ${tr.tr ? `<canvas class="trans-thumb-wrap" data-live="trans:${tr.id}" width="150" height="104"></canvas>` : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
                   <img class="tr-img-b" src="../assets/sample-scene-b.jpg" alt="${tr.name}" />
                   <div class="trans-seam"></div>
-                </div>
+                </div>`}
                 <span>${tr.name}</span>${tr.id === 'none' ? '' : favStar('transition', tr.id)}
               </button>
             `).join('')}
           </div>
         </div>
       `;
+      watchDemos(body);
       body.querySelectorAll('[data-trans]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = getSelectedClip();
@@ -1880,7 +1950,7 @@
           renderMediaPanel();
           renderTimeline();
           renderPreview();
-          showToast(`Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
+          showToast(FxPack.transitionFx(c.transition) && c.track === 'V1' && !findJoin(getFlatClips(), c) ? 'Chuyển tiếp cần một clip nằm sát phía trước' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
         });
       });
       return;
@@ -3314,7 +3384,56 @@
   }
 
   // Dựng từng clip motion graphics đúng cỡ khung xuất; khung đứng yên chỉ vẽ một lần, clip không đổi thì dùng lại
+  // Dựng lớp phủ và mặt nạ chuyển tiếp mà dự án dùng tới; tệp đã dựng được giữ lại cho lần sau
+  async function renderFxAssets(job, onProgress, aborted) {
+    const { width: W, height: H, fps } = job;
+    const todo = new Map();
+    const usable = (l) => (l || []).filter((c) => c.filePath && !c.disabled);
+    const line = usable(job.videoClips);
+    job.fxFiles = {};
+    for (const c of [...line, ...usable(job.overlayClips)]) {
+      const ov = FxPack.effectFx(c.effect).ov;
+      const n = Math.max(1, Math.round(FxPack.LOOP * fps));
+      if (ov) todo.set(`ov:${ov}`, { n, set: (f) => { job.fxFiles[`ov:${ov}`] = f; }, draw: (x, k) => FxPack.drawOverlay(ov, x, W, H, (k * FxPack.LOOP) / n) });
+    }
+    FxPack.planTransitions(line, fps).forEach((n, i) => {
+      const tr = n && FxPack.transitionFx(line[i].transition);
+      if (!tr) return;
+      const key = `tr:${line[i].transition}:${n}`;
+      const files = job.fxFiles[key] || (job.fxFiles[key] = {});
+      for (const part of ['mask', 'over']) if (tr[part]) todo.set(`${key}:${part}`, { n, set: (f) => { files[part] = f; }, draw: (x, k) => tr[part](x, W, H, k / n) });
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = W;
+    canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    let done = 0;
+    for (const [key, item] of todo) {
+      onProgress(done++, todo.size, 'hiệu ứng');
+      const begun = await api.motionBegin({ key: JSON.stringify(['fx', FxPack.RENDER_VERSION, key, W, H, fps]), fps });
+      if (begun.cached) { item.set(begun.filePath); continue; }
+      try {
+        for (let k = 0; k < item.n; k++) {
+          if (aborted()) throw new Error('Đã hủy xuất');
+          ctx.save();
+          ctx.clearRect(0, 0, W, H);
+          item.draw(ctx, k);
+          ctx.restore();
+          const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+          if (!(await api.motionFrame(begun.id, new Uint8Array(await blob.arrayBuffer()), 1))) throw new Error('Không dựng được hiệu ứng');
+        }
+        const res = await api.motionEnd(begun.id);
+        if (!res.ok) throw new Error(res.error);
+        item.set(res.filePath);
+      } catch (err) {
+        await api.motionEnd(begun.id, true).catch(() => {});
+        throw err;
+      }
+    }
+  }
+
   async function renderMotionClips(job, onProgress = () => {}, aborted = () => false) {
+    await renderFxAssets(job, onProgress, aborted);
     const list = job.motionSource || [];
     delete job.motionSource;
     if (!list.length) return [];
@@ -3467,6 +3586,31 @@
     }
 
     const lines = Pro.wrapLines(ctx, s.text, CaptionAss.wrapWidthOf(tc, canvas.width));
+    if (CaptionAss.unitFxOf(tc)) {
+      const maxW = Math.max(60, ...lines.map((ln) => ctx.measureText(ln || ' ').width));
+      if (st.bgColor) {
+        lines.forEach((ln, i) => {
+          const w = ctx.measureText(ln).width;
+          const h = fontSize + 14;
+          ctx.fillStyle = st.bgColor;
+          ctx.fillRect(st.align === 'left' ? -14 : (st.align === 'right' ? -w - 14 : -w / 2 - 14), (i - (lines.length - 1) / 2) * st.lineStep - h / 2, w + 28, h);
+        });
+      }
+      if (tc.shadow) {
+        const hard = /^[34]px/.test(tc.shadow);
+        ctx.shadowColor = '#000000';
+        ctx.shadowBlur = /1[24]px/.test(tc.shadow) ? 12 : 0;
+        ctx.shadowOffsetX = hard ? 3 : 0;
+        ctx.shadowOffsetY = hard ? 4 : 0;
+      }
+      ctx.fillStyle = st.color;
+      CaptionAss.drawUnits(ctx, tc, st, lines, t - tc.start, (text) => {
+        if (st.strokeW > 0) ctx.strokeText(text, 0, 0);
+        ctx.fillText(text, 0, 0);
+      });
+      ctx.restore();
+      return box(maxW + 24, Math.max(fontSize * 1.3, lines.length * st.lineStep) + 16);
+    }
     const startY = -((lines.length - 1) * st.lineStep) / 2;
     let remaining = s.reveal;
     lines.forEach((rawLine, i) => {
@@ -3922,6 +4066,7 @@
         getUrl: (clip) => getMediaSrc(state.mediaLibrary.find((m) => m.id === clip.mediaId)),
         getTrackState: (tr) => state.trackState[tr],
         MotionFx,
+        getTail: clipBeforeJoin,
         applyAudioFx: (el, clip) => { Pro.applyClipAudioFX(el, clip); Pro.updateNoiseGate(el, clip); },
         onFrame: () => { if (!state.isPlaying) renderPreview(); },
         createPlayer: (type) => {
@@ -3939,6 +4084,23 @@
   function getClipVisual(clip) {
     if (clip.type !== 'video') return state.mediaElements.get(clip.mediaId);
     return getPlayback().get(clip.id) || getPlayback().ensure(clip) || state.mediaElements.get(clip.mediaId);
+  }
+
+  // Clip V1 có chuyển tiếp thuộc gói mở rộng và nối liền clip trước: trả về clip trước cùng số khung chuyển
+  function findJoin(clips, clip) {
+    if (!FxPack.transitionFx(clip.transition)) return null;
+    const line = clips.filter((c) => c.track === 'V1' && c.type !== 'adjustment' && !c.disabled && c.filePath).sort((a, b) => a.start - b.start);
+    const i = line.findIndex((c) => c.id === clip.id);
+    const frames = i > 0 ? FxPack.planTransitions(line, state.project.fps)[i] : 0;
+    return frames ? { prev: line[i - 1], frames } : null;
+  }
+
+  // Khi dừng giữa chuyển tiếp, clip trước phải đứng ở khung cuối của nó
+  function clipBeforeJoin(t) {
+    const clips = getFlatClips();
+    const cur = clips.find((c) => c.track === 'V1' && !c.disabled && t >= c.start && t < c.start + 0.6 && FxPack.transitionFx(c.transition));
+    const join = cur && findJoin(clips, cur);
+    return join && join.prev.type === 'video' ? join.prev : null;
   }
 
   function renderPreview() {
@@ -3993,10 +4155,9 @@
     const activeAdjs = ColorVoiceTts ? ColorVoiceTts.getActiveAdjustmentsAt(flatClips, t) : [];
     const adjCssGlobal = activeAdjs.map((a) => ColorVoiceTts.buildCssFilterFromAdjust(a.adjust)).filter(Boolean).join(' ');
 
-    activeVideos.forEach((activeVideo) => {
+    const drawLayer = (ctx, activeVideo, localT, quiet = false) => {
       const el = getClipVisual(activeVideo);
       if (!el) return;
-      const localT = Math.max(0, t - activeVideo.start);
       const srcW = el.videoWidth || el.naturalWidth || canvas.width;
       const srcH = el.videoHeight || el.naturalHeight || canvas.height;
       if (srcW > 0 && srcH > 0) {
@@ -4011,6 +4172,12 @@
           else if (efObj.anim === 'zoom_out') { animScale = Math.max(1, 1.25 - localT * 0.04); }
           else if (efObj.anim === 'pulse') { animScale = 1 + 0.04 * Math.sin(localT * 5); }
         }
+        const fx = FxPack.effectFx(activeVideo.effect);
+        const mv = fx.mv || {};
+        const val = (k, d) => (mv[k] ? FxPack.ev(mv[k], localT) : d);
+        animX += val('x', 0) * canvas.width;
+        animY += val('y', 0) * canvas.height;
+        animScale *= val('s', 1);
 
         const kfVal = MotionFx ? MotionFx.evaluateKeyframes(activeVideo, localT) : { posX: Number(activeVideo.posX) || 0, posY: Number(activeVideo.posY) || 0, scale: Number(activeVideo.scale) || 100, opacity: activeVideo.opacity ?? 100 };
         const fitScale = Math.min(canvas.width / srcW, canvas.height / srcH) * ((kfVal.scale || 100) / 100) * animScale;
@@ -4020,17 +4187,19 @@
         const cy = canvas.height / 2 + (Number(kfVal.posY) || 0) + animY;
         ctx.save();
         if (activeVideo.blendEnabled !== false) {
-          ctx.globalAlpha = Math.max(0, Math.min(1, (kfVal.opacity ?? 100) / 100));
+          ctx.globalAlpha = Math.max(0, Math.min(1, ((kfVal.opacity ?? 100) / 100)));
           if (activeVideo.blendMode && activeVideo.blendMode !== 'normal') {
             ctx.globalCompositeOperation = activeVideo.blendMode;
           }
         }
+        ctx.globalAlpha *= val('o', 1);
         const baseCss = cssFilterForClip(activeVideo);
         ctx.filter = [baseCss, adjCssGlobal].filter(Boolean).join(' ') || 'none';
         ctx.translate(cx, cy);
-        ctx.rotate(((activeVideo.rotation || 0) * Math.PI) / 180);
+        ctx.scale(val('sx', 1), val('sy', 1));
+        ctx.rotate(((val('r', 0) + (activeVideo.rotation || 0)) * Math.PI) / 180);
         ctx.scale(Boolean(activeVideo.flipH) !== (activeVideo.effect === 'mirror_h') ? -1 : 1, Boolean(activeVideo.flipV) !== (activeVideo.effect === 'flip_v') ? -1 : 1);
-        if (activeVideo.transition && activeVideo.transition !== 'none' && localT < 0.6) {
+        if (activeVideo.transition && activeVideo.transition !== 'none' && localT < 0.6 && !(activeVideo.track === 'V1' && FxPack.transitionFx(activeVideo.transition))) {
           const p = Math.max(0, Math.min(1, localT / 0.6));
           const tr = activeVideo.transition;
           if (tr === 'fade' || tr === 'dissolve' || tr === 'fadeblack' || tr === 'fadewhite') {
@@ -4058,7 +4227,7 @@
         }
         const keyed = Boolean(MotionFx && activeVideo.chromaKey && activeVideo.chromaKey.enabled);
         const clipLut = ColorVoiceTts && activeVideo.lutPath ? state.lutCache.get(activeVideo.lutPath) : null;
-        if (keyed || clipLut) {
+        if (keyed || clipLut || fx.px) {
           // Cùng thứ tự với bản xuất: tách nền trên ảnh gốc, chỉnh màu, rồi LUT của riêng clip này
           const offW = Math.max(2, Math.min(canvas.width * 2, Math.round(drawW)));
           const offH = Math.max(2, Math.min(canvas.height * 2, Math.round(drawH)));
@@ -4083,13 +4252,29 @@
             ctx.filter = adjCssGlobal || 'none';
             src = graded;
           }
+          if (fx.px) {
+            const warped = getScratchCanvas(2, offW, offH);
+            const wctx = warped.getContext('2d');
+            let from = src;
+            if (!clipLut && baseCss) {
+              const tinted = getScratchCanvas(3, offW, offH);
+              const tctx = tinted.getContext('2d');
+              tctx.filter = baseCss;
+              tctx.drawImage(src, 0, 0);
+              tctx.filter = 'none';
+              ctx.filter = adjCssGlobal || 'none';
+              from = tinted;
+            }
+            FxPack.drawPx(fx.px, wctx, from, offW, offH, localT);
+            src = warped;
+          }
           ctx.drawImage(src, -drawW / 2, -drawH / 2, drawW, drawH);
         } else {
           drawFrame(ctx, el, -drawW / 2, -drawH / 2, drawW, drawH);
         }
         ctx.restore();
 
-        state.renderedLayers.push({
+        if (!quiet) state.renderedLayers.push({
           clipId: activeVideo.id,
           cx: canvas.width / 2 + (Number(activeVideo.posX) || 0),
           cy: canvas.height / 2 + (Number(activeVideo.posY) || 0),
@@ -4098,13 +4283,32 @@
           rotDeg: Number(activeVideo.rotation) || 0
         });
 
-        if (efObj && efObj.overlay) {
+        if (fx.ov) FxPack.drawOverlay(fx.ov, ctx, canvas.width, canvas.height, localT);
+        else if (efObj && efObj.overlay) {
           drawVideoEffectOverlay(ctx, canvas, efObj.overlay, localT);
         }
         if (activeVideo.adjust && Number(activeVideo.adjust.vignette)) {
           drawVideoEffectOverlay(ctx, canvas, 'vignette', localT);
         }
       }
+    };
+    activeVideos.forEach((clip) => {
+      const localT = Math.max(0, t - clip.start);
+      const join = clip.track === 'V1' ? findJoin(flatClips, clip) : null;
+      const p = join ? Math.floor(localT * state.project.fps + 0.01) / join.frames : 1;
+      if (!join || p >= 1) return drawLayer(ctx, clip, localT);
+      // Chuyển tiếp: vẽ trọn cảnh cũ và cảnh mới ra hai khung riêng rồi ghép như lúc xuất
+      const [W, H] = [canvas.width, canvas.height];
+      const scene = (slot, c, at, quiet) => {
+        const o = getScratchCanvas(slot, W, H).getContext('2d');
+        o.fillStyle = '#000';
+        o.fillRect(0, 0, W, H);
+        drawLayer(o, c, at, quiet);
+        return o.canvas;
+      };
+      const oldScene = scene(10, join.prev, Math.max(0, join.prev.duration - 1 / state.project.fps), true);
+      const newScene = scene(11, clip, localT, false);
+      return FxPack.drawTransition(FxPack.transitionFx(clip.transition), ctx, oldScene, newScene, W, H, p, (slot) => getScratchCanvas(12 + slot, W, H));
     });
 
     // LUT của lớp chỉnh màu phủ lên toàn khung; LUT của clip đã áp riêng ở trên
@@ -5830,7 +6034,7 @@
 
     beginExportRun();
     try {
-      job.motionClips = await renderMotionClips(job, (i, n) => { exportRun.note = `Dựng Motion Graphics ${i + 1}/${n}`; paintExportRun(); }, () => exportRun.abort);
+      job.motionClips = await renderMotionClips(job, (i, n, what = 'Motion Graphics') => { exportRun.note = `Dựng ${what} ${i + 1}/${n}`; paintExportRun(); }, () => exportRun.abort);
       if (exportRun.abort) throw new Error('Đã hủy xuất');
       Object.assign(exportRun, { note: '', startedAt: Date.now() });
       const res = await api.exportTimeline(job);
@@ -6228,6 +6432,7 @@
   }
 
   async function init() {
+    document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${FxPack.svgDefs()}</svg>`);
     applyCanvasAspectRatio();
 
     if (api) {

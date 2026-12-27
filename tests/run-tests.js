@@ -28,6 +28,9 @@ const jsFiles = [
   'electron/claude-bridge/pack.js',
   'electron/boot.js',
   'renderer/js/ratios.js',
+  'renderer/js/fx-pack.js',
+  'renderer/js/text-fx.js',
+  'renderer/js/motion-pack.js',
   'renderer/js/motion-graphics.js',
   'renderer/js/caption-split.js',
   'electron/motion-cache.js',
@@ -258,10 +261,10 @@ for (const f of catalog.VIETNAMESE_FONTS) {
   assert(f.sample && f.sample.length > 0);
 }
 assert.strictEqual(new Set(catalog.VIETNAMESE_FONTS.map((f) => f.sample)).size, 30, '30 mau van ban phai khac nhau');
-assert.strictEqual(catalog.VIDEO_EFFECTS.length, 30);
-assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 30);
-assert.strictEqual(catalog.COLOR_FILTERS.length, 30);
-assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 30);
+assert.strictEqual(catalog.VIDEO_EFFECTS.length, 80);
+assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 80);
+assert.strictEqual(catalog.COLOR_FILTERS.length, 80);
+assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 80);
 for (const ca of catalog.CAPTION_ANIMATIONS) {
   assert(ca.mode && ca.style, `Hieu ung chu thich ${ca.id} thieu mode hoac style`);
 }
@@ -839,6 +842,23 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
 
   // 13E. Free TTS catalog & chunk splitter
   assert(ColorVoiceTts.FREE_TTS_VOICES.length >= 6, 'Phai co danh sach giong Free TTS tieng Viet va tieng Anh');
+  const FxPack = require('../renderer/js/fx-pack');
+  const TextFx = require('../renderer/js/text-fx');
+  const Ass = require('../renderer/js/caption-ass');
+  require('../renderer/js/motion-pack');
+  const MotionList = require('../renderer/js/motion-graphics').TEMPLATES;
+  const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
+  for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
+  for (const list of [FxPack.VIDEO_EFFECTS, FxPack.VIDEO_TRANSITIONS, FxPack.COLOR_FILTERS, TextFx.LIST, MotionList.slice(1)]) assert.strictEqual(list.length, 50);
+  assert(uniq(FxPack.VIDEO_EFFECTS, (e) => JSON.stringify(e.fx)) && uniq(MotionList.slice(1), (m) => JSON.stringify([m.spec.back, m.spec.front])), 'Moi mau phai co cach ve rieng');
+  // Hai bo loc bat ky phai cho mau khac nhau ro tren cung mot bang mau
+  const bang = [0.05, 0.3, 0.55, 0.85].flatMap((r) => [0.1, 0.45, 0.9].flatMap((g) => [0.05, 0.5, 0.9].map((b) => [r, g, b])));
+  const ra = FxPack.COLOR_FILTERS.map((f) => bang.flatMap((c) => FxPack.colorAt(f.g, c)));
+  ra.forEach((a, i) => ra.slice(0, i).forEach((b, j) => {
+    const lech = (a.reduce((n, v, k) => n + Math.abs(v - b[k]), 0) / a.length) * 255;
+    assert(lech > 5, `Bo loc ${FxPack.COLOR_FILTERS[i].name} qua giong ${FxPack.COLOR_FILTERS[j].name}: ${lech.toFixed(1)}`);
+  }));
+  for (const f of TextFx.LIST) assert(!/NaN|undefined/.test(Ass.buildCaptionAss([{ type: 'text', track: 'T1', text: 'Xin chào các bạn', start: 0.5, duration: 1.2, captionAnim: f.id, fontSize: 40 }])), `Hieu ung chu ${f.id} sinh so loi`);
   const CaptionSplit = require('../renderer/js/caption-split');
   const loi = 'Tình ta muốn ké mộng mơ muốn trao về em trong một chiều mưa'.split(' ');
   const phan = CaptionSplit.sizesOf(loi, CaptionSplit.get('4-6'));

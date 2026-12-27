@@ -251,6 +251,13 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
     const fire = rgb(path.join(tmp, 'thuvien.mp4'), 1, 90, 172);
     assert(fire[0] > 200 && fire[1] > 90, `Nhãn dán phải có trong video xuất, ra ${fire}`);
+    const pic = (args) => run([...args, '-frames:v', '1', '-vf', 'scale=90:160:flags=area,format=rgb24', '-f', 'rawvideo', '-']);
+    [0.5, 1.2, 2.2, 3.1, 3.7].forEach((t, i) => {
+      const a = pic(['-i', path.join(tmp, `goi${i}.jpg`)]);
+      const b = pic(['-ss', String(t - 0.01), '-i', path.join(tmp, 'goi.mp4')]);
+      const bad = a.reduce((n, v, k) => n + (Math.abs(v - b[k]) > 70 ? 1 : 0), 0) / a.length;
+      assert(a.length === b.length && bad < 0.03, `Gói mẫu tại ${t}s lệch bản xem trước ${(bad * 100).toFixed(1)}%`);
+    });
     // Khung xuất của Motion Graphics phải trùng khung xem trước
     const gray = (args) => run([...args, '-frames:v', '1', '-vf', 'scale=135:240,format=gray', '-f', 'rawvideo', '-']);
     const shotA = gray(['-i', path.join(tmp, 'mg.jpg')]);

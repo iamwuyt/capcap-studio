@@ -1,10 +1,10 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory();
+    module.exports = factory(require('./fx-pack'), require('./text-fx'));
   } else {
-    root.CapCapCatalog = factory();
+    root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx);
   }
-})(typeof self !== 'undefined' ? self : this, function () {
+})(typeof self !== 'undefined' ? self : this, function (FxPack, TextFx) {
   // 30 phông chữ tiếng Việt kèm kiểu hiển thị riêng biệt (dùng nháy đơn để không vỡ HTML style)
   const VIETNAMESE_FONTS = [
     { id: 'Anton', name: 'Anton', family: "'Anton', Impact, sans-serif", category: 'Tiêu đề', sample: 'TIÊU ĐỀ BÙNG NỔ', color: '#fde047', stroke: '#111111', bg: '', upper: true, weight: 700 },
@@ -253,6 +253,15 @@
     { id: 'gradient_fire', name: 'Nhấp nháy' },
     { id: 'glitch_neon', name: 'Glitch' }
   ];
+
+  // Gói mở rộng: 50 mẫu mỗi loại, công thức nằm ở fx-pack.js và text-fx.js
+  VIDEO_EFFECTS.push(...FxPack.VIDEO_EFFECTS);
+  VIDEO_TRANSITIONS.push(...FxPack.VIDEO_TRANSITIONS);
+  COLOR_FILTERS.push(...FxPack.COLOR_FILTERS);
+  for (const { id, name } of TextFx.LIST) {
+    CAPTION_ANIMATIONS.push({ id, name, desc: name, badge: '', mode: 'units', style: id, accent: '#ffffff', glow: '', activeColor: '#ffffff', boxColor: '' });
+    TEXT_EFFECTS.push({ id, name });
+  }
 
   return {
     TEXT_EFFECTS,
