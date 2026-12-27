@@ -1,0 +1,14 @@
+name: thu
+on: { push: { branches: [thu-cap-nhat] } }
+jobs:
+  thu:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - shell: bash
+        run: |
+          cat > t.js <<'X'
+          const f=require('./electron/free-audio.js');const fs=require('fs');
+          (async()=>{for(const [q,kind] of [['happy','music'],['whoosh','sfx']]){const r=await f.search({q,kind});console.log('KQ',q,r.ok,r.error||'',(r.items||[]).length,r.more);const seen=new Set();for(const i of r.items||[]){const h=new URL(i.url).hostname;if(seen.has(h))continue;seen.add(h);try{const p=await f.download(i,'dl');console.log('KQ tai',h,i.ext,i.duration,fs.statSync(p).size,fs.readFileSync(p).subarray(0,4).toString('hex'))}catch(e){console.log('KQ loi',h,i.url,e.message)}}}})();
+          X
+          node t.js
