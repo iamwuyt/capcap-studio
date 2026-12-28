@@ -266,7 +266,7 @@
             if (act.start !== undefined) c.start = Math.max(0, Number(act.start));
             if (act.duration !== undefined) c.duration = Math.max(0.1, Number(act.duration));
             if (act.trimStart !== undefined) c.trimStart = Math.max(0, Number(act.trimStart));
-            if (act.text !== undefined) c.text = String(act.text);
+            if (act.text !== undefined) { if (global.CapCapMotion) global.CapCapMotion.setText(c, String(act.text)); else c.text = String(act.text); }
             if (act.fontFamily !== undefined) c.fontFamily = String(act.fontFamily);
             if (act.fontSize !== undefined) c.fontSize = Number(act.fontSize);
             if (act.color !== undefined) c.color = String(act.color);

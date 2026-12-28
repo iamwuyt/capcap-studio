@@ -42,8 +42,46 @@
   function layoutOf(clip) {
     const mg = clip.mg || {};
     const lines = (Array.isArray(mg.lines) ? mg.lines : []).map(spaces).filter(Boolean).slice(0, 3);
-    if (mg.src === clip.text && lines.length) return { lines, sub: spaces(mg.sub) };
+    // Đang xóa trắng chữ chính để gõ lại thì vẫn giữ dòng phụ
+    if (mg.src === clip.text && (lines.length || !spaces(clip.text))) return { lines: lines.length ? lines : [''], sub: spaces(mg.sub) };
     return localLayout(clip.text);
+  }
+
+  // Chữ chính nằm ở clip.text. Dòng phụ hoặc là phần sau của câu (chú thích, câu dài), hoặc là chữ viết thêm chỉ lưu trong mg.sub
+  const isGroup = (mg) => Boolean((get(mg && mg.tpl) || {}).group);
+  const subInText = (clip, l) => Boolean(l.sub) && plain(`${l.lines.join(' ')} ${l.sub}`) === plain(clip.text);
+  const hasOwnSub = (clip) => { const l = layoutOf(clip); return Boolean(l.sub) && !subInText(clip, l); };
+  function splitLines(text) {
+    const rows = String(text || '').split(/\r?\n/).map(spaces).filter(Boolean);
+    if (rows.length > 1) return rows.length > 3 ? [rows[0], rows[1], rows.slice(2).join(' ')] : rows;
+    const w = wordsOf(text);
+    if (w.length < 5 || w.join(' ').length <= 24) return balance(w);
+    const n = Math.ceil(w.length / 3);
+    return [w.slice(0, n), w.slice(n, n * 2), w.slice(n * 2)].map((x) => x.join(' ')).filter(Boolean);
+  }
+  // Sửa chữ chính ở bất kỳ ô nào: dòng phụ viết thêm được giữ nguyên
+  function setText(clip, text) {
+    if (isMotion(clip)) {
+      const l = layoutOf(clip);
+      if (isGroup(clip.mg)) clip.mg = { ...clip.mg, src: '' };
+      else clip.mg = { ...clip.mg, src: text, ...(hasOwnSub(clip) ? { lines: splitLines(text), sub: l.sub } : localLayout(text)) };
+    }
+    clip.text = text;
+  }
+  // Sửa từng dòng của mẫu: clip.text đổi theo để mọi ô nhập và dòng thời gian cùng một nội dung
+  function setLayout(clip, lines, sub) {
+    const joined = subInText(clip, layoutOf(clip));
+    clip.text = joined ? [...lines, spaces(sub)].filter(Boolean).join(' ') : lines.join('\n');
+    clip.mg = { ...clip.mg, src: clip.text, lines, sub: spaces(sub) };
+  }
+  // Dự án lưu từ bản trước có thể còn chữ cũ trong clip.text; trả về true nếu vừa sửa
+  function heal(clip) {
+    if (!isMotion(clip) || isGroup(clip.mg)) return false;
+    const l = layoutOf(clip);
+    if (!plain(l.lines.join(' ')) || `${plain(clip.text)} `.startsWith(`${plain(l.lines.join(' '))} `)) return false;
+    clip.text = l.lines.join('\n');
+    clip.mg = { ...clip.mg, src: clip.text };
+    return true;
   }
 
   // strict: chú thích phải giữ đúng từng từ và đúng thứ tự vì đang khớp lời nói
@@ -266,7 +304,11 @@ Chỉ trả về JSON: [{"i":0,"lines":["..."],"sub":"..."}]`,
   function create(id, clip) {
     const tpl = get(id);
     if (!tpl) return null;
-    return { tpl: id, src: clip.text, ...localLayout(clip.text), accent: (clip.mg && clip.mg.accent) || tpl.accent };
+    // Đổi sang mẫu khác thì giữ cách chia dòng và dòng phụ đang có
+    let lay = isMotion(clip) ? layoutOf(clip) : localLayout(clip.text);
+    const rows = String(clip.text || '').split(/\r?\n/).map(spaces).filter(Boolean);
+    if (isMotion(clip) && isGroup(clip.mg) && !tpl.group && rows.length > 1) lay = { lines: splitLines(rows[0]), sub: rows.slice(1).join(' ') };
+    return { tpl: id, src: clip.text, ...lay, accent: (clip.mg && clip.mg.accent) || tpl.accent };
   }
 
   // Vẽ clip tại thời điểm t (giây tính từ đầu clip). W, H là hệ tọa độ khung xem trước; k là tỷ lệ phóng khi xuất
@@ -291,5 +333,5 @@ Chỉ trả về JSON: [{"i":0,"lines":["..."],"sub":"..."}]`,
     return t > pl.inEnd && t < pl.outAt && !(pl.shineAt >= 0 && t > pl.shineAt - 0.25 && t < pl.shineAt + pl.shineLen + 0.25);
   }
 
-  return { RENDER_VERSION, TEMPLATES, GROUPS, groupOf, fontsOf, get, isMotion, create, layoutOf, localLayout, checkLayout, buildAiPrompt, parseAiReply, draw, isStill };
+  return { RENDER_VERSION, TEMPLATES, GROUPS, groupOf, fontsOf, get, isMotion, create, setText, setLayout, hasOwnSub, heal, layoutOf, localLayout, checkLayout, buildAiPrompt, parseAiReply, draw, isStill };
 });

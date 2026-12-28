@@ -536,6 +536,18 @@ const tests = [
     await sleep(300);
     assert(await js(`window._luoi.isConnected && document.querySelector('.motion-grid')===window._luoi && window._luoi.querySelectorAll('.active').length===1 && window._luoi.children[9].classList.contains('active')`), 'Danh sách phải được giữ nguyên');
     assert.strictEqual(await js(`[...document.querySelectorAll('.live-thumb')].filter((e) => !e.style.backgroundImage).length`), 0);
+    // Hai ô nhập là một nội dung, dòng phụ viết thêm không được mất
+    const go = (id, v) => js(`{const e=document.getElementById('${id}');e.focus();e.value=${JSON.stringify(v)};e.dispatchEvent(new Event('input',{bubbles:true}))}0`);
+    const o = () => js(`['inspTextContent','inpMotionLines','inpMotionSub'].map((i)=>document.getElementById(i).value).concat(document.querySelector('.tl-clip.text').textContent.replace(/\\s+/g,' ').trim())`);
+    await js(`window._luoi.children[1].click();0`); await sleep(300);
+    await go('inpMotionLines', 'CHÚC MỪNG\nNĂM MỚI'); await go('inpMotionSub', 'Hành trình vươn tới');
+    let v = await o();
+    assert(v[0] === 'CHÚC MỪNG\nNĂM MỚI' && v[3].includes('CHÚC MỪNG NĂM MỚI'), JSON.stringify(v));
+    await go('inspTextContent', ''); await go('inspTextContent', 'Xuân sang rực rỡ');
+    v = await o();
+    assert(v[1] === 'Xuân sang\nrực rỡ' && v[2] === 'Hành trình vươn tới' && v[3].includes('Xuân sang rực rỡ'), JSON.stringify(v));
+    await js(`window._luoi.children[2].click();0`); await sleep(300);
+    assert.strictEqual((await o())[2], 'Hành trình vươn tới', 'Đổi mẫu phải giữ dòng phụ');
     await js(`for (const i of [4, 7]) window._luoi.children[i].dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));0`);
     await until(() => js(`document.querySelectorAll('.live-thumb canvas').length===1 && window._luoi.children[7].contains(document.querySelector('.live-thumb canvas'))`), 'chạy thử ô đang rê');
     await js(`document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));0`);

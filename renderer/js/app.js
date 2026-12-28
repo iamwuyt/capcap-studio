@@ -730,7 +730,9 @@
     if (!picked || picked.type !== 'text') addTextClip(id === 'none' ? DEFAULT_TEXT : (tpl.group ? tpl.demo.text : 'Khởi đầu mới'), null, tpl && tpl.group ? tpl.demo.duration : 3);
     else pushHistory('Motion Graphics');
     const targets = getTextTargets(getSelectedClip());
+    // Mẫu nhiều dòng đọc thẳng nội dung chữ, nên dòng phụ viết thêm phải nằm trong đó
     targets.forEach((c) => {
+      if (tpl && tpl.group && Motion.isMotion(c) && !Motion.get(c.mg.tpl).group) { const l = Motion.layoutOf(c); if (l.sub) c.text = `${l.lines.join(' ')}\n${l.sub}`; }
       c.mg = Motion.create(id, c);
       if (tpl) Object.assign(c, { fontFamily: tpl.font, fontSize: 36 });
     });
@@ -738,7 +740,8 @@
     renderInspector();
     renderPreview();
     showToast(`${tpl ? tpl.name : 'Đã bỏ Motion Graphics'}${targets.length > 1 ? ` · ${targets.length} chữ` : ''}`);
-    if (tpl && !tpl.group && getAiCandidates('script').length) arrangeMotionWithAi(true);
+    // Đã có dòng phụ viết thêm thì không để AI tự viết đè
+    if (tpl && !tpl.group && !targets.some(Motion.hasOwnSub) && getAiCandidates('script').length) arrangeMotionWithAi(true);
   }
 
   async function arrangeMotionWithAi(quiet = false) {
@@ -811,6 +814,18 @@
     return res;
   }
 
+  // Một chữ, nhiều ô nhập: sửa ở ô này thì các ô kia đổi theo, trừ ô đang gõ
+  function showClipText(c, ...typing) {
+    c.name = c.text.replace(/\s+/g, ' ').trim().slice(0, 26) || 'Văn bản';
+    const put = (id, v) => { const el = $(id); if (el && !typing.includes(el) && el.value !== v) el.value = v; };
+    put('inspTextContent', c.text);
+    if (!Motion.isMotion(c)) return;
+    const l = Motion.layoutOf(c);
+    put('inpMotionText', c.text);
+    put('inpMotionLines', l.lines.join('\n'));
+    put('inpMotionSub', l.sub);
+  }
+
   function bindMotion(box) {
     const cur = getSelectedClip();
     const list = mountGrid('motion', 'motion', cur && cur.type === 'text' ? (Motion.isMotion(cur) ? cur.mg.tpl : 'none') : '', applyMotion);
@@ -831,9 +846,8 @@
     $('inpMotionText')?.addEventListener('input', (e) => {
       const c = getSelectedClip();
       if (!c || !e.target.value.trim()) return;
-      c.text = e.target.value;
-      c.mg = { ...c.mg, src: '' };
-      if ($('inspTextContent')) $('inspTextContent').value = c.text;
+      Motion.setText(c, e.target.value);
+      showClipText(c, e.target);
       scheduleAutosave();
       renderTimeline();
       renderPreview();
@@ -853,8 +867,10 @@
       const c = getSelectedClip();
       const lines = $('inpMotionLines').value.split('\n').map((x) => x.trim()).filter(Boolean);
       if (!c || !lines.length) return;
-      c.mg = { ...c.mg, src: c.text, lines, sub: $('inpMotionSub').value.trim() };
+      Motion.setLayout(c, lines, $('inpMotionSub').value);
+      showClipText(c, $('inpMotionLines'), $('inpMotionSub'));
       scheduleAutosave();
+      renderTimeline();
       renderPreview();
     };
     $('inpMotionLines')?.addEventListener('input', editLayout);
@@ -1958,8 +1974,8 @@
         inp.addEventListener('input', (e) => {
           const tc = state.clips.find((x) => x.id === inp.dataset.subEdit);
           if (!tc) return;
-          tc.text = e.target.value;
-          tc.name = e.target.value.slice(0, 28) || 'Văn bản';
+          Motion.setText(tc, e.target.value);
+          showClipText(tc, e.target);
           renderTimeline();
           renderPreview();
         });
@@ -2323,6 +2339,7 @@
 
     // ===== TEXT INSPECTOR (image_f0a80f, image_f0a779, image_f0a6f7, image_f0a3f5) =====
     if (clip.type === 'text') {
+      if (Motion.heal(clip)) { showClipText(clip); renderTimeline(); }
       const textTab = state.textInspectorTab === 'effects' ? 'effects' : 'style';
       const targetCount = getTextTargets(clip).length;
       const picked = getSelectedClips().filter((c) => c.type === 'text').length;
@@ -2486,7 +2503,7 @@
 
       footerEl.innerHTML = `<button class="btn-secondary" id="btnDeselectClip">Về Chi tiết dự án</button>`;
 
-      $('inspTextContent').addEventListener('input', (e) => { clip.text = e.target.value; clip.name = e.target.value.slice(0, 26); renderTimeline(); renderPreview(); });
+      $('inspTextContent').addEventListener('input', (e) => { Motion.setText(clip, e.target.value); showClipText(clip, e.target); scheduleAutosave(); renderTimeline(); renderPreview(); });
       bindSync();
       $('inspTextFont').addEventListener('change', (e) => { applyTextStyle(clip, { fontFamily: e.target.value }, 'Đổi phông chữ'); });
       const syncSize = (val) => { applyTextStyle(clip, { fontSize: Math.max(10, Math.min(120, Number(val) || 36)) }, 'Đổi cỡ chữ'); $('inspFontSize').value = clip.fontSize; $('inspFontSizeNum').value = clip.fontSize; };
@@ -5158,7 +5175,7 @@
         if (Array.isArray(arr)) {
           chunk.forEach((c, idx) => {
             if (arr[idx]) {
-              c.text = String(arr[idx]).trim();
+              Motion.setText(c, String(arr[idx]).trim());
               c.name = c.text.slice(0, 28);
             }
           });
