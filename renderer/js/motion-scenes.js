@@ -383,8 +383,8 @@
     // Clip ngắn hơn 3 giây thì tăng nhịp để diễn đủ
     return { U, W, H, dur, r, k: Math.min(1, Math.max(0.35, (dur - outLen) / 2.9)), outLen, outAt: dur - outLen, inEnd: x[7] ? dur : Math.min(dur, 3.2), shineAt: -1, shineLen: 0, size: U * 14, width: x[5] * U, total: x[6] * U, blur: 1, face };
   }
-  const OWN_EXIT = new Set(['scroll', 'curtain', 'slit', 'dust', 'band', 'selectbox', 'ransom', 'tapes', 'ranking']);
-  function draw(c, clip, t, pl, id) {
+  const OWN_EXIT = new Set(['versus', 'television', 'train', 'balloons', 'plane', 'parcel', 'scroll', 'curtain', 'slit', 'dust', 'band', 'selectbox', 'ransom', 'tapes', 'ranking']);
+  function draw(c, clip, t, pl, id, D) {
     c.save();
     c.scale(pl.U, pl.U);
     const S = kit(c, clip, t, { ...pl, blur: pl.blur / 14 * 3 });
@@ -396,7 +396,7 @@
     D[id](S);
     c.restore();
   }
-  const TEMPLATES = X.map((x) => ({ font2: /S\.f2/.test(D[x[0]].toString()) ? 'Dancing Script' : '', fonts: x[0] === 'ransom' ? ['Playfair Display', 'Oswald', 'Bangers', 'Lora', 'JetBrains Mono'] : [], id: `sc_${x[0]}`, name: x[1], font: x[2], accent: x[3], group: 'Cảnh đồ họa', spec: { scene: 1 }, demo: { text: x[4], sub: '', duration: 4 }, plan: (ctx, clip, W, H, face) => plan(ctx, clip, W, H, face, x), draw: (ctx, clip, t, pl) => draw(ctx, clip, t, pl, x[0]) }));
-  Motion.TEMPLATES.push(...TEMPLATES);
-  return { TEMPLATES, roles, kit, plan, cl, out, io, back, drop, rnd, rgb, css, mix, luma, on, INK, WHITE, POP };
+  const add = (X, D) => { const list = X.map((x) => ({ font2: /S\.f2/.test(D[x[0]].toString()) ? 'Dancing Script' : '', fonts: x[0] === 'ransom' ? ['Playfair Display', 'Oswald', 'Bangers', 'Lora', 'JetBrains Mono'] : [], id: `sc_${x[0]}`, name: x[1], font: x[2], accent: x[3], group: 'Cảnh đồ họa', spec: { scene: 1 }, demo: { text: x[4], sub: '', duration: 4 }, plan: (ctx, clip, W, H, face) => plan(ctx, clip, W, H, face, x), draw: (ctx, clip, t, pl) => draw(ctx, clip, t, pl, x[0], D) })); Motion.TEMPLATES.push(...list); return list; };
+  const TEMPLATES = add(X, D);
+  return { TEMPLATES, add, roles, kit, plan, cl, out, io, back, drop, rnd, rgb, css, mix, luma, on, INK, WHITE, POP };
 });

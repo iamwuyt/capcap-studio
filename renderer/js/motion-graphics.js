@@ -4,7 +4,7 @@
   else root.CapCapMotion = factory(root.CapCapCaptionAss);
 })(typeof self !== 'undefined' ? self : this, function (CaptionAss) {
   // Đổi cách vẽ thì tăng số này để không dùng lại tệp đã dựng trước đó
-  const RENDER_VERSION = 1;
+  const RENDER_VERSION = 2;
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const easeOut = (p) => 1 - Math.pow(1 - clamp01(p), 3);
   const spaces = (s) => String(s || '').replace(/\s+/g, ' ').trim();

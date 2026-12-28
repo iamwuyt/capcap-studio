@@ -1,4 +1,4 @@
-/* CapCap Studio - 130 mẫu chữ phối nhiều phông: ghép bố cục, kiểu tô, cách vào chữ và trang trí riêng cho từng mẫu */
+/* CapCap Studio - 172 mẫu chữ phối nhiều phông: ghép bố cục, kiểu tô, cách vào chữ và trang trí riêng cho từng mẫu */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-graphics'), require('./motion-scenes'));
   else root.CapCapMotionDuo = factory(root.CapCapMotion, root.CapCapMotionScenes);
@@ -42,7 +42,7 @@
       const L = R.length > 1 ? R.slice(0, 4) : S.rows(R[0], 3, 8); const Z = L.map((s) => S.fit(s, 30, 74, S.f1)); const H = Z.map((z) => z * 1.06); const k = Math.min(1, 82 / H.reduce((a, b) => a + b, 0)); let y = (-H.reduce((a, b) => a + b, 0) * k) / 2; return L.map((s, i) => { y += H[i] * k; return { s, f: 0, z: Z[i] * k, x: 0, y: y - (H[i] * k) / 2, role: i === L.length - 1 && L.length > 1 ? 't' : 'm', solid: 1 }; });
     },
     side(S, R) {
-      const [m, a, b] = R; const z = S.fit(m, 21, a ? 50 : 86, S.f1); const mw = S.w(m, z, S.f1); const za = S.fit(a || '', 8, 30, S.f2); const zb = S.fit(b || '', 4.6, 30, S.f1); const rw = Math.max(S.w(a || '', za, S.f2), S.w(b || '', zb, S.f1)); const x0 = -(mw + (a ? 7 + rw : 0)) / 2; const o = [{ s: m, f: 0, z, x: x0 + mw / 2, y: 0, role: 'm' }]; if (a) o.push({ s: a, f: 1, z: za, x: x0 + mw + 7 + S.w(a, za, S.f2) / 2, y: b ? -3.5 : 0, role: 't' }); if (b) o.push({ s: b, f: 0, z: zb, x: x0 + mw + 7 + S.w(b, zb, S.f1) / 2, y: 5, role: 'f' }); o.bar = a ? x0 + mw + 3.5 : null; return o;
+      const [m, a, b] = R; const z = S.fit(m, 21, a ? 50 : 86, S.f1); const mw = S.w(m, z, S.f1); const za = S.fit(a || '', 8, 30, S.f2); const zb = S.fit(b || '', 4.6, 30, S.f1); const rw = Math.max(S.w(a || '', za, S.f2), S.raw(b || '', zb, S.f1)); const x0 = -(mw + (a ? 7 + rw : 0)) / 2; const o = [{ s: m, f: 0, z, x: x0 + mw / 2, y: 0, role: 'm' }]; if (a) o.push({ s: a, f: 1, z: za, x: x0 + mw + 7 + S.w(a, za, S.f2) / 2, y: b ? -3.5 : 0, role: 't' }); if (b) o.push({ s: b, f: 0, z: zb, x: x0 + mw + 7 + S.raw(b, zb, S.f1) / 2, y: 5, role: 'f' }); o.bar = a ? x0 + mw + 3.5 : null; return o;
     },
     script(S, R) {
       const [m, f, g] = R; const L = S.rows(m, 2, 14); const z = Math.min(27, ...L.map((l) => S.fit(l, 27, 86, S.f2))); const o = L.map((s, i) => ({ s, f: 1, z, x: L.length > 1 ? (i ? 6 : -6) : 0, y: (i - (L.length - 1) / 2) * z * 0.9, r: -0.05, role: 'm' })); if (f) o.push({ s: S.up(f), f: 0, z: S.fit(S.up(f), 5.6, 62, S.f1), x: 0, y: o[o.length - 1].y + z * 0.5 + 6, role: 'f', sp: 0.18 }); if (g) o.push({ s: g, f: 0, z: S.fit(g, 4, 62, S.f1), x: 0, y: o[L.length].y + 7, role: 'f' }); return o;
@@ -51,13 +51,29 @@
       const [m, f] = R; const w = m.split(' '); const a = w.slice(0, Math.max(1, Math.floor(w.length / 2))).join(' '); const b = w.slice(Math.max(1, Math.floor(w.length / 2))).join(' ') || ''; const za = S.fit(a, b ? 13 : 24, 80, S.f1); const zb = S.fit(b, 27, 88, S.f1); const o = [{ s: a, f: 0, z: za, x: b ? -S.w(b, zb, S.f1) / 2 + S.w(a, za, S.f1) / 2 : 0, y: b ? -zb * 0.5 - 2 : 0, role: 't', solid: 1 }]; if (b) o.push({ s: b, f: 0, z: zb, x: 0, y: za * 0.42, role: 'm' }); else o[0].role = 'm'; if (f) o.push({ s: f, f: 1, z: S.fit(f, 9, 66, S.f2), x: b ? S.w(b, zb, S.f1) / 2 - S.w(f, S.fit(f, 9, 66, S.f2), S.f2) / 2 : 0, y: za * 0.42 + zb * 0.55 + 5, role: 'f' }); return o;
     },
     corner(S, R) {
-      const [t, m, f] = R.length > 1 ? R : ['', R[0]]; const z = S.fit(m, 22, 84, S.f1); const w = S.w(m, z, S.f1); const o = [{ s: m, f: 0, z, x: 0, y: 0, role: 'm' }]; if (t) { const q = S.fit(t, 8, 60, S.f2); o.unshift({ s: t, f: 1, z: q, x: -w / 2 + S.w(t, q, S.f2) / 2, y: -z * 0.55 - 5, role: 't' }); } if (f) { const q = S.fit(f, 5, 60, S.f1); o.push({ s: f, f: 0, z: q, x: w / 2 - S.w(f, q, S.f1) / 2, y: z * 0.55 + 4, role: 'f' }); } return o;
+      const [t, m, f] = R.length > 1 ? R : ['', R[0]]; const z = S.fit(m, 22, 84, S.f1); const w = S.w(m, z, S.f1); const o = [{ s: m, f: 0, z, x: 0, y: 0, role: 'm' }]; if (t) { const q = S.fit(t, 8, 60, S.f2); o.unshift({ s: t, f: 1, z: q, x: -w / 2 + S.w(t, q, S.f2) / 2, y: -z * 0.55 - 5, role: 't' }); } if (f) { const q = S.fit(f, 5, 60, S.f1); o.push({ s: f, f: 0, z: q, x: w / 2 - S.raw(f, q, S.f1) / 2, y: z * 0.55 + 4, role: 'f' }); } return o;
     },
     wide(S, R) {
       const [m, f] = R; const L = S.rows(S.up(m), 2, 10); const z = Math.min(13, ...L.map((l) => S.fit(l, 13, 66, S.f1))); const o = L.map((s, i) => ({ s, f: 0, z, x: 0, y: (i - (L.length - 1) / 2) * z * 1.35, role: 'm', sp: 0.22 })); if (f) o.push({ s: f, f: 1, z: S.fit(f, 9.5, 70, S.f2), x: 0, y: o[o.length - 1].y + z * 0.6 + 7, role: 't' }); return o;
     },
     slant(S, R) {
       const L = R.length > 1 ? R.slice(0, 3) : S.rows(R[0], 3, 8); return L.map((s, i) => { const f = i === 1 ? 0 : 1; const z = S.fit(s, i === 1 ? 24 : 12, i === 1 ? 82 : 52, f ? S.f2 : S.f1); return { s, f, z, x: (i - 1) * 14 * (i === 1 ? 0 : 1), y: (i - (L.length > 2 ? 1 : 0.5)) * 16, r: -0.12, role: i === 1 ? 'm' : 't' }; });
+    },
+    // Chữ lớn, một từ nhỏ treo bên phải, dòng hai nghiêng nằm dưới
+    tag(S, R) {
+      const [m, t, f] = R; const z = S.fit(m, 20, t ? 58 : 84, S.f1); const mw = S.w(m, z, S.f1); const zt = S.fit(t || '', 8, 84 - mw, S.f1); const zf = S.fit(f || '', 17, 82, S.f2); const w = mw + (t ? 2 + S.w(t, zt, S.f1) : 0); const o = [{ s: m, f: 0, z, x: -w / 2 + mw / 2, y: 0, role: 'm' }]; if (t) o.push({ s: t, f: 0, z: zt, x: w / 2 - S.w(t, zt, S.f1) / 2, y: -z * 0.24, role: 't', solid: 1 }); if (f) o.push({ s: f, f: 1, z: zf, x: 0, y: z * 0.5 + zf * 0.55, role: 't' }); return o;
+    },
+    // Dòng dẫn kèm chữ viết tay ở cuối, chữ lớn nằm dưới
+    pair(S, R) {
+      const [t, m, k] = R.length > 1 ? R : ['', R[0]]; const z = S.fit(m, 23, 84, S.f1); const zt = S.fit(t, 9.5, 50, S.f1); const tw = S.w(t, zt, S.f1); const zk = S.fit(k || '', 13, 34, S.f2); const kw = S.w(k || '', zk, S.f2); const all = tw + (k ? kw + 1 : 0); const o = []; if (t) o.push({ s: t, f: 0, z: zt, x: -all / 2 + tw / 2, y: -z * 0.52 - 5, role: 't', solid: 1 }); o.push({ s: m, f: 0, z, x: 0, y: 0, role: 'm' }); if (k) o.push({ s: k, f: 1, z: zk, x: all / 2 - kw / 2, y: -z * 0.52 - 3, r: -0.1, role: 't', over: 1 }); return o;
+    },
+    // Ba dòng căn trái, mỗi dòng một màu
+    left(S, R) {
+      const L = R.length > 1 ? R.slice(0, 4) : S.rows(R[0], 3, 10); const z = Math.min(14, ...L.map((l) => S.fit(l, 14, 84, S.f1))); const w = Math.max(...L.map((l) => S.w(l, z, S.f1))); return L.map((s, i) => ({ s, f: 0, z, x: -w / 2 + S.w(s, z, S.f1) / 2, y: (i - (L.length - 1) / 2) * z * 1.22, role: 'm', tone: i }));
+    },
+    // Dòng dẫn và chữ viết tay cùng căn trái theo chữ lớn
+    flag(S, R) {
+      const [t, m, f] = R.length > 1 ? R : ['', R[0]]; const z = S.fit(m, 19, 84, S.f1); const w = S.w(m, z, S.f1); const o = [{ s: m, f: 0, z, x: 0, y: 0, role: 'm' }]; if (t) { const q = S.fit(t, 5, 60, S.f1); o.unshift({ s: t, f: 0, z: q, x: -w / 2 + S.raw(t, q, S.f1) / 2, y: -z * 0.62 - 3.5, role: 'f' }); } if (f) { const q = S.fit(f, 11, 74, S.f2); o.push({ s: f, f: 1, z: q, x: -w / 2 + S.w(f, q, S.f2) / 2 + 2, y: z * 0.5 + 7.5, role: 't' }); } return o;
     },
     arc(S, R) {
       const [m, f, g] = R; const z = S.fit(m, 17, 82, S.f1); const o = [{ s: m, f: 0, z, x: 0, y: 0, role: 'm', arc: 62 }]; if (f) o.push({ s: f, f: 1, z: S.fit(f, 11, 60, S.f2), x: 0, y: 12, role: 't' }); if (g) o.push({ s: g, f: 0, z: S.fit(g, 4.4, 56, S.f1), x: 0, y: 21, role: 'f' }); return o;
@@ -110,6 +126,9 @@
     rgb: (S) => [(c, g, z) => { const j = Math.floor(S.t * 14); const d = z * (0.028 + (rnd(j, 1) > 0.78 ? 0.05 : 0)); c.globalAlpha *= 0.85; c.fillStyle = '#00e5ff'; c.fillText(g.ch, -d, rnd(j, 2) * z * 0.02); c.fillStyle = '#ff1f5a'; c.fillText(g.ch, d, 0); }, (c, g) => fillT(c, g, S.col)],
     duo: (S) => [(c, g) => { soft(S, c, 0.7); fillT(c, g, S.col); none(c); }, (c, g, z) => { c.beginPath(); c.rect(-z, -z * 0.35, z * 2, z); c.clip(); fillT(c, g, S.acc); }],
     stitch: (S) => [(c, g, z) => { soft(S, c, 0.8); lineT(c, g, z * 0.2, S.acc); none(c); }, (c, g, z) => { c.setLineDash([z * 0.05, z * 0.04]); lineT(c, g, z * 0.12, mix(S.acc, WHITE, 0.6)); c.setLineDash([]); }, (c, g, z) => lineT(c, g, z * 0.1, S.acc), (c, g) => fillT(c, g, S.col)],
+    cycle: (S) => { const k = hue((S.t * 0.22 + 0.12) % 1, 0.62); return [(c, g, z) => { c.shadowColor = css(k); for (const b of [4, 1.8]) { c.shadowBlur = S.sh * b; fillT(c, g, k); } none(c); }, (c, g) => fillT(c, g, mix(k, WHITE, 0.62))]; },
+    tones: (S, l) => [(c, g) => { soft(S, c, 0.7); fillT(c, g, [S.col, S.acc, S.ac2, S.ac3][(l.tone || 0) % 4]); none(c); }],
+    satin: (S) => [(c, g, z, L) => { soft(S, c, 0.7); const k = 0.5 + 0.5 * Math.sin(S.t * 1.6 - 0.6); fillT(c, g, across(c, g, L, [[0, S.acc], [k * 0.9, mix(S.acc, WHITE, 0.15)], [k * 0.9 + 0.1, mix(S.acc, WHITE, 0.85)], [1, S.acc]])); none(c); }],
     echo: (S) => [(c, g, z) => { for (let i = 4; i > 0; i--) { c.save(); c.translate(0, i * z * 0.12 * (1 + 0.15 * Math.sin(S.t * 2.5))); c.globalAlpha *= 0.5 - i * 0.09; lineT(c, g, z * 0.022, S.acc); c.restore(); } }, (c, g) => fillT(c, g, S.col)]
   };
 
@@ -192,7 +211,7 @@
     hearts(S, B) { for (let i = 0; i < 10; i++) { const l = (S.t * 0.4 + rnd(i, 1)) % 1; S.in(() => { S.alpha(Math.sin(l * Math.PI) * S.p(0.4, 0.4)); S.heart(B.x + rnd(i, 2) * B.w + Math.sin(l * 7 + i) * 2, B.y + 4 - l * 16, 0.7 + rnd(i, 3) * 1.4, S.acc); }); } }
   };
   const ALIVE = new Set(['twinkle', 'embers', 'bokeh', 'rays', 'dots', 'pulse', 'grid', 'speed', 'caret', 'rain', 'snow', 'hearts']);
-  const LIVEFILL = new Set(['rainbow', 'fire', 'stripe', 'rgb', 'echo']);
+  const LIVEFILL = new Set(['cycle', 'satin', 'rainbow', 'fire', 'stripe', 'rgb', 'echo']);
   // Chuyển động giữ nhịp sau khi chữ đã vào
   const LIVE = {
     beat: (S) => ({ s: 1 + 0.06 * Math.exp(-6 * ((S.t * 1.9) % 1)) * S.p(0.8, 0.1) }),
@@ -213,6 +232,12 @@
     const S = kit(ctx, clip, 0, { ...pl, blur: 1 });
     S.f1 = clip.fontFamily;
     S.f2 = (clip.mg && clip.mg.font2) || T.font2;
+    // Mẫu in hoa phải đo bằng chữ hoa ngay từ đầu; raw dành cho dòng chân giữ nguyên chữ thường
+    S.raw = S.w;
+    if (T.caps) {
+      S.w = (str, s, f) => S.raw(f === S.f1 ? S.up(str) : str, s, f);
+      S.fit = (str, s, max, f) => Math.min(s, (max / Math.max(1, S.w(str, 1000, f))) * 1000);
+    }
     const L = LAY[T.lay](S, split(clip, T.slots));
     if (T.caps) L.forEach((l) => { if (!l.f && l.role !== 'f') { const w0 = S.w(l.s, l.z, S.f1); l.s = S.up(l.s); const w1 = S.w(l.s, l.z, S.f1); if (w1 > 88) l.z *= 88 / w1; else if (w1 > w0 && T.lay === 'justify') l.z *= w0 / w1; } });
     let at = 0.05;
@@ -286,7 +311,7 @@
       const keep = S.col;
       if (dark) S.col = dark;
       if (l.role === 'f' && !dark) S.col = mix(S.col, S.acc, 0.18);
-      const passes = FILL[name](S);
+      const passes = FILL[name](S, l);
       if (l.over) passes.unshift((g2, g, z) => { g2.shadowColor = 'rgba(10,12,22,.85)'; g2.shadowBlur = S.sh * 1.4; lineT(g2, g, z * 0.05, 'rgba(10,12,22,.55)'); g2.shadowColor = 'transparent'; });
       S.in(() => {
         c.translate(l.x, l.y);
@@ -450,7 +475,49 @@ Tươi mát|slant|Phudu|Pacifico|#70e000|hard,solid|wave,write||float|Mát lạn
 Thử thách|num|Bangers|Bangers|#ff4365|hard,solid|zoom,pop|rays|beat|7/Ngày thử thách/Bạn dám không|H
 Phố đêm mưa|over|Tourney|Neonderthaw|#29e7cd|hollow,neon|glitch,flick|rain|buzz|Phố đêm/Ướt mưa|H
 Lụa đỏ|corner|Playfair Display|Mea Culpa|#c9184a|rose,solid|drift,write|bokeh||Áo dài/Lụa tơ tằm/Dệt tay từng sợi|
-Kết phim|four|Oswald|Alex Brush|#ffffff|solid,solid|mask,write||push|Kịch bản/Tên của bạn/Dựng phim/Tên của bạn|H`.trim().split('\n');
+Kết phim|four|Oswald|Alex Brush|#ffffff|solid,solid|mask,write||push|Kịch bản/Tên của bạn/Dựng phim/Tên của bạn|H
+Lấp lánh chào hàng|stack|League Spartan|Alex Brush|#ffc46b|satin,solid|fall,write|||Dự án mới/Ánh Dương|H
+Tím mộng mơ|under|Yeseva One|Sedgwick Ave Display|#c77dff|glow,accent|blur,draw|twinkle||Bộ ảnh/Mùa yêu|H
+Cam rực gọi điện|stack|Paytone One|Pacifico|#ff8a1f|glow,accent|swing,fade||breath|Nhanh tay/Đặt lịch/Còn vài chỗ trống|
+Sắp ra mắt|pair|Big Shoulders|Sedgwick Ave Display|#ff7a18|satin,glow|zoom,fade|||Sản phẩm/Ra mắt/sắp|H
+Cam kết vàng|stack|Unbounded|Sedgwick Ave Display|#f4c430|tint,solid|track,write|rules||Chúng tôi/Giữ lời/Đúng như đã hẹn|H
+Đảm bảo trọn gói|flag|Unbounded|Merienda|#2ee6c5|satin,accent|slide,write|||Chúng tôi lo/Trọn gói/Bạn chỉ việc dùng|H
+Giá mềm|under|Big Shoulders|Great Vibes|#e8d5a3|halo,accent|slide,write|||Giá mềm/Dễ mua|H
+Trọn vẹn sum vầy|flag|Oswald|Style Script|#d08cff|glow,accent|slide,fade||breath|Hôm nay/Đoàn tụ/Bên nhau|H
+Nhiễu kênh hai dòng|justify|Unbounded|Merienda|#ff5a4d|rgb,solid|glitch,glitch|||Khởi động/Lại từ đầu|H
+Vàng ngọt viết tay|script|Quicksand|Playball|#ffd166|glow,solid|write,write|twinkle||Khởi hành/Tận hưởng chuyến đi/Đặt chỗ hôm nay|
+Không thể bỏ qua|flag|League Spartan|Allura|#3ad6a0|solid,accent|type,write|||Bạn/Không nên/Bỏ lỡ điều này|H
+Sống chuẩn gu|script|Rokkitt|Great Vibes|#fff1cc|halo,solid|spark,fade|twinkle||Dựng xây/Lối sống riêng|
+Lễ hội xanh neon|stack|Big Shoulders|Sedgwick Ave Display|#2dffa7|neon,glow|flick,write|dots||Đêm hội/Tri ân/Hẹn bạn cuối tuần|H
+Mái nhà nhỏ|under|Rokkitt|Sedgwick Ave Display|#8fb8ff|glow,solid|slide,write||float|Mái nhà/Ấm áp|
+Mua hôm nay|tag|League Spartan|Merienda|#ff9a3c|solid,accent|slide,write|||Mua/ngay/Hôm nay|H
+Đổi màu liên tục|stack|Big Shoulders|Merienda|#ffe14d|cycle,cycle|fade,fade||beat|Cơ hội/Siêu khuyến mãi/Chỉ một ngày|H
+Phồn thịnh|over|Yeseva One|Great Vibes|#e9bd55|tint,accent|slide,write|||Tương lai/Phồn thịnh|H
+Thương hiệu Việt|under|Oswald|Playball|#ff6a2b|halo,accent|blur,write|rules||Hàng Việt/Chất lượng/Có mặt toàn quốc|H
+Ba dòng ba màu|left|League Spartan|Merienda|#3d8bff|tones,solid|type,type|||Thật sự/Khó mà/Tin nổi|H
+Vươn lên từng chữ|left|Unbounded|Merienda|#8affc1|tones,solid|rise,rise|bars||Mạnh mẽ/Vươn xa/Mỗi ngày|H
+Xanh lá viết tay|script|Quicksand|Sedgwick Ave Display|#7dff3a|neon,solid|blur,fade||buzz|Tươi xanh/Chuẩn vườn nhà|
+Ưu đãi ánh kim|stack|Cormorant|Corinthia|#f3c969|satin,solid|blur,fade|leaves||Gửi tặng/500.000đ|
+Giảm sâu vui nhộn|over|Coiny|Coiny|#ff3d6e|extrude,sticker|pop,pop|rays|jump|Xả hàng/-80%|
+Dấu ấn riêng|script|League Spartan|Water Brush|#39b6ff|hollow,solid|brush,fade|embers||Dấu ấn/Làm nên khác biệt|
+Gửi người thương|flag|Rokkitt|VT323|#5aa9ff|accent,solid|type,type|caret||Gửi/Người thương/Nhớ nhiều lắm|
+Nhạc lên rồi|mixed|Phudu|Tektur|#3a86ff|hard,accent|shrink,flick|pulse|beat|Nhạc lên rồi nha/Quẩy thôi|H
+Ít nhưng chất|side|League Spartan|Alex Brush|#ffffff|outline,accent|track,write|||Ít/Mà chất/Vừa đủ dùng|H
+Rơi giá sốc|num|Rokkitt|Playball|#ffd23f|duo,solid|fall,fall|||79K/Hạ giá/Chỉ hôm nay|H
+Cần một chút lặng|wide|Poiret One|Poiret One|#e2e8f0|halo,solid|blur,blur||push|Lặng một chút/Những ngày vội|
+Chill cuối tuần|slant|Phudu|Pacifico|#ffd166|solid,accent|wave,wave||sway|Sống/Chậm thôi/Thở sâu nhé|H
+Hàng thật|corner|Black Ops One|Merienda|#ff4b4b|accent,solid|stamp,fade|frame||Cam đoan/Hàng thật/Sai hoàn tiền|H
+Cảm ơn bạn đã tới|over|Lora|Allura|#ffd6e0|solid,accent|petal,write|hearts||Cảm ơn/Đã ghé chơi|
+Cắt băng ngày vui|stack|Vina Sans|Merienda|#4cc9f0|accent,solid|mask,mask|under||Tưng bừng/Mừng lễ/Ưu đãi cả tuần|H
+Miễn phí giao|slant|Rowdies|Style Script|#ffc83d|accent,solid|pop,write|dots||Bất ngờ/Free ship/Toàn quốc|H
+Bút dạ tô giá|flag|Patrick Hand|Merienda|#ffe45c|hard,accent|brush,brush|under||Chỉ hôm nay/Giảm nửa giá/Đến hết đêm|
+Xu hướng mới|under|Coiny|Pacifico|#ff5fa2|sticker,solid|pop,write|||Bắt trend/Mới về|H
+Thời gian trôi|wide|Yeseva One|Corinthia|#e0c068|accent,solid|spin,fade|||Đừng chờ/Thời gian trôi|H
+Điều quan trọng|flag|Yeseva One|Great Vibes|#4d8dff|solid,accent|fade,write|under||Điều quan trọng/Bắt đầu/Rồi sẽ quen|
+Mỗi ngày một niềm vui|left|Coiny|Pacifico|#ff7eb6|rainbow,solid|jelly,jelly|||Mỗi ngày/Thêm một/Niềm vui|H
+Xuân sang|corner|Rokkitt|Water Brush|#ffd34d|glow,accent|gather,brush|twinkle||Chúc xuân/An vui/Muôn nhà|H
+Chạy đua|left|Vina Sans|Playball|#3a7bff|tones,solid|sides,sides|speed||Sống là/Phải chạy/Hết mình|H
+Tặng một ly|tag|Rowdies|Pacifico|#ff8fab|extrude,solid|flip,write|||Mua 1/tặng 1/Uống là mê|H`.trim().split('\n');
 
   const slug = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]+/g, '_');
   const TEMPLATES = ROWS.map((row, n) => {

@@ -9,7 +9,7 @@
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
 - Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dự án, đổi được trong **Cài đặt › Bản nháp**.
-- **708 mẫu:** 100 hiệu ứng, 100 chuyển tiếp, 100 bộ lọc màu, 100 hiệu ứng chữ, 308 Motion Graphics; ô mẫu chạy thật, xuất khớp bản xem trước.
+- **774 mẫu:** 100 hiệu ứng, 100 chuyển tiếp, 100 bộ lọc màu, 100 hiệu ứng chữ, 374 Motion Graphics; ô mẫu chạy thật, xuất khớp bản xem trước.
 - **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
 - Các công cụ AI về hình và tách giọng chạy ngay trên máy, không gửi tệp đi đâu. Lần đầu dùng sẽ tải mô hình (13–120 MB mỗi loại). Máy có card đồ họa chạy nhanh hơn nhiều.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.

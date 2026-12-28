@@ -33,6 +33,7 @@ const jsFiles = [
   'renderer/js/motion-pack.js',
   'renderer/js/motion-graphics.js',
   'renderer/js/motion-scenes.js',
+  'renderer/js/motion-scenes-more.js',
   'renderer/js/motion-duo.js',
   'renderer/js/font-catalog.js',
   'renderer/js/fonts.js',
@@ -865,10 +866,11 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   const MotionLib = require('../renderer/js/motion-graphics');
   const MotionList = MotionLib.TEMPLATES.filter((t) => !t.group);
   const Scenes = require('../renderer/js/motion-scenes').TEMPLATES;
+  const More = require('../renderer/js/motion-scenes-more').TEMPLATES;
   const Duo = require('../renderer/js/motion-duo').TEMPLATES;
-  assert.strictEqual(Scenes.length + Duo.length, 208, 'Phai du 208 mau Motion moi');
-  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.id)).size, 308);
-  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.name.toLowerCase())).size, 308, 'Ten mau Motion khong duoc trung');
+  assert.strictEqual(Scenes.length + More.length + Duo.length, 274, 'Phai du 274 mau Motion moi');
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.id)).size, 374);
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.name.toLowerCase())).size, 374, 'Ten mau Motion khong duoc trung');
   assert.strictEqual(new Set(Duo.map((t) => JSON.stringify([t.spec.lay, t.spec.fill, t.spec.in]))).size, Duo.length, 'Moi mau chu phoi phai co cach ghep rieng');
   const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
   for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
