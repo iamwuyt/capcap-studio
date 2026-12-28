@@ -803,19 +803,21 @@
       }
     });
 
+    function fullState() {
+      const snap = buildStateSnapshot(ctx);
+      const status = agentCtrl.getStatus();
+      snap.resumeInSec = agentCtrl.getResumeInSec();
+      // Dừng do người dùng chạm timeline sẽ tự hết, nên không báo ra ngoài là đang tạm dừng
+      snap.agentStatus = status === 'paused_timeline' ? 'ready_soon' : status;
+      snap.agentVisual = status === 'paused_timeline' ? 'idle' : agentCtrl.getVisualState();
+      snap.agentNote = agentNote(status, snap.resumeInSec);
+      snap.guide = agentGuide(ctx.Catalog);
+      return snap;
+    }
+
     async function publishStateNow() {
       if (!api || !api.bridgePublishState) return;
-      try {
-        const snap = buildStateSnapshot(ctx);
-        snap.agentStatus = agentCtrl.getStatus();
-        snap.resumeInSec = agentCtrl.getResumeInSec();
-        // Dừng do người dùng chạm timeline sẽ tự hết, nên không báo ra ngoài là đang tạm dừng
-        snap.agentVisual = snap.agentStatus === 'paused_timeline' ? 'idle' : agentCtrl.getVisualState();
-        if (snap.agentStatus === 'paused_timeline') snap.agentStatus = 'ready_soon';
-        snap.agentNote = agentNote(agentCtrl.getStatus(), snap.resumeInSec);
-        snap.guide = agentGuide(ctx.Catalog);
-        await api.bridgePublishState(snap);
-      } catch (_) {}
+      try { await api.bridgePublishState(fullState()); } catch (_) {}
     }
 
     function scheduleStatePublish(delay = 320) {
@@ -855,8 +857,7 @@
               if (!agentCtrl.isPaused()) showLiveBanner(lastStepText, false);
             }
           });
-          const stateSummary = buildStateSnapshot(ctx);
-          stateSummary.agentStatus = agentCtrl.getStatus();
+          const stateSummary = fullState();
           await api.bridgePublishState(stateSummary);
           await api.bridgeWriteResult(id, {
             ok: true,
