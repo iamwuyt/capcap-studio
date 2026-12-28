@@ -17,7 +17,10 @@
   const ColorVoiceTts = window.CapCapColorVoiceTts || null;
   const AiAuto = window.CapCapAiAutomation || null;
   const CaptionAss = window.CapCapCaptionAss;
-  const Library = window.CapCapLibrary;
+  const Covers = window.CapCapCovers;
+  const Core = window.CapCapToolsCore;
+  const Painted = window.CapCapPainted;
+  const Tools = window.CapCapTools;
   const LibraryPanel = window.CapCapLibraryPanel;
   const Playback = window.CapCapPlayback;
   const { escapeHtml, sanitizeProjectData } = window.CapCapHtml;
@@ -201,8 +204,8 @@
         .sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track) || a.start - b.start),
       adjustmentClips: visible.filter((c) => c.type === 'adjustment'),
       audioClips: live.filter((c) => getTrackFamily(c.track) === 'A' && !ts(c).muted),
-      motionSource: visible.filter((c) => c.type === 'text' && Motion.isMotion(c)),
-      captions: visible.filter((c) => getTrackFamily(c.track) === 'T' && !Motion.isMotion(c)).map((c) => ({ ...c, _layout: measureCaption(c) })),
+      motionSource: visible.filter((c) => c.type === 'text' && (Motion.isMotion(c) || Painted.isPainted(c))),
+      captions: visible.filter((c) => getTrackFamily(c.track) === 'T' && !Motion.isMotion(c) && !Painted.isPainted(c)).map((c) => ({ ...c, _layout: measureCaption(c) })),
       previewWidth: $('previewCanvas').width,
       previewHeight: $('previewCanvas').height
     };
@@ -502,7 +505,7 @@
   // ===== Ô MẪU SỐNG: vẽ bằng đúng công thức của bản xuất, chỉ chạy khi ô đang nằm trong tầm nhìn =====
   const demoImages = {};
   function demoImage(name) {
-    if (!demoImages[name]) { demoImages[name] = new Image(); demoImages[name].src = `../assets/sample-scene-${name}.jpg`; }
+    if (!demoImages[name]) { demoImages[name] = new Image(); demoImages[name].src = name === 'p' ? '../assets/sample-portrait.jpg' : `../assets/sample-scene-${name}.jpg`; }
     return demoImages[name];
   }
   const coverDraw = (ctx, img, w, h) => {
@@ -516,7 +519,7 @@
       const val = (k, d) => (fx.mv && fx.mv[k] ? FxPack.ev(fx.mv[k], t) : d);
       const base = getScratchCanvas(20, w, h).getContext('2d');
       if (fx.g) base.filter = `url(#cf-${id})`;
-      coverDraw(base, demoImage('a'), w, h);
+      coverDraw(base, demoImage('p'), w, h);
       base.filter = 'none';
       let src = base.canvas;
       if (fx.px) { const o = getScratchCanvas(21, w, h).getContext('2d'); FxPack.drawPx(fx.px, o, src, w, h, t); src = o.canvas; }
@@ -734,12 +737,14 @@
   }
 
   async function addLibraryItem(id, atSec = null, track = null) {
-    const item = Library.get(id);
+    const item = LibraryPanel.find(id);
     if (!item || !api) return;
-    const res = await api.importLibraryAsset(item.file).catch(() => null);
-    if (!res || !res.ok) return showToast('Không lấy được tệp từ thư viện');
-    const isSticker = item.file.startsWith('stickers/');
-    const [m] = addMediaItems([{ name: item.name, filePath: res.filePath, probe: res.probe, type: isSticker ? 'image' : 'audio', duration: isSticker ? 3 : item.duration }]);
+    const kho = LibraryPanel.isKho(item);
+    const res = await (kho ? api.getKhoAsset(item.file) : api.importLibraryAsset(item.file)).catch(() => null);
+    if (!res || !res.ok) return showToast(kho ? 'Không tải được từ kho, kiểm tra mạng' : 'Không lấy được tệp từ thư viện');
+    const isSticker = /^(stickers|nhan-dan|nhan-dan-dong)\//.test(item.file);
+    const moving = item.file.endsWith('.webm');
+    const [m] = addMediaItems([{ name: item.name, filePath: res.filePath, probe: res.probe, type: isSticker ? (moving ? 'video' : 'image') : 'audio', duration: isSticker && !moving ? 3 : item.duration }]);
     if (!m) return;
     const start = atSec === null ? state.currentTime : Math.max(0, atSec);
     const wanted = isSticker
@@ -756,7 +761,7 @@
   }
 
   async function addOnlineAudio(item) {
-    const res = await api.downloadFreeAudio(item).catch(() => null);
+    const res = await (item.id.startsWith('fs_') ? api.downloadOnline(item) : api.downloadFreeAudio(item)).catch(() => null);
     if (!res || !res.ok) return showToast('Không tải được tệp này');
     const [m] = addMediaItems([{ name: item.title, filePath: res.filePath, probe: res.probe, type: 'audio' }]);
     if (!m) return;
@@ -764,14 +769,33 @@
     addMediaToTimeline(m.id, state.currentTime);
   }
 
+  async function addPixabay(item) {
+    const res = await api.downloadOnline(item).catch(() => null);
+    if (!res || !res.ok) return showToast('Không tải được tệp này');
+    const [m] = addMediaItems([{ name: item.title, filePath: res.filePath, probe: res.probe, type: item.type }]);
+    if (!m) return;
+    m.credit = `${item.creator} · Pixabay`;
+    addMediaToTimeline(m.id);
+  }
+
+  // Có key Pixabay thì bìa nhạc lấy ảnh đúng chủ đề từng nhóm
+  function useOnlineCovers(on) {
+    Covers.setLoader(on && api ? (q) => api.onlineCovers(q).then((l) => l.map(toFileUrl)) : null);
+  }
+
   function libraryContext() {
     return {
       favFirst,
       favStar,
+      isFav: (kind, id) => favList(kind).includes(id),
       rerender: renderMediaPanel,
+      onNeedKey: () => { openModal('aiModal'); $('pixabayKeyInput').scrollIntoView({ block: 'center' }); },
+      searchPixabay: (q) => (api ? api.searchOnline({ ...q, source: 'pixabay' }).catch(() => null) : Promise.resolve(null)),
+      onAddPixabay: addPixabay,
+      openPage: (url) => api && api.openSourcePage(url),
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
-      searchOnline: (q) => (api ? api.searchFreeAudio(q).catch(() => null) : Promise.resolve(null)),
+      searchOnline: (q) => (api ? (q.kind === 'freesound' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchFreeAudio(q)).catch(() => null) : Promise.resolve(null)),
       onAddOnline: addOnlineAudio,
       onCopyCredit: (text) => navigator.clipboard.writeText(text).then(() => showToast('Đã chép dòng ghi nguồn')),
       synthTracks: Catalog.BGM_TRACKS,
@@ -1211,7 +1235,6 @@
       enhance: false,
       denoiseVideo: false,
       opticalFlow: false,
-      aiRemove: false,
       // Âm thanh cơ bản & nâng cao
       audioBasicEnabled: true,
       volumeDb: 0,
@@ -1257,6 +1280,13 @@
     shadow: ''
   });
 
+  const textClipBase = () => ({
+    ...plainTextStyle(),
+    fontSize: 36, bold: false, underline: false, italic: false, textCase: 'none', letterSpacing: 0, lineHeight: 0,
+    alignH: 'center', alignV: 'middle', wrapWidth: 90, scale: 100, uniformScale: true, posX: 0, posY: 0, rotation: 0,
+    blendEnabled: true, opacity: 100, yPos: 82, disabled: false
+  });
+
   function addTextClip(text, startSec = null, durationSec = 3, fontId = null, preferredTrack = null) {
     pushHistory();
     const start = Math.max(0, startSec !== null ? startSec : state.currentTime);
@@ -1273,27 +1303,8 @@
       text,
       start: Math.max(0, start),
       duration: Math.max(0.5, durationSec),
-      ...plainTextStyle(),
-      ...(fontId ? { fontFamily: fontId } : {}),
-      fontSize: 36,
-      bold: false,
-      underline: false,
-      italic: false,
-      textCase: 'none',
-      letterSpacing: 0,
-      lineHeight: 0,
-      alignH: 'center',
-      alignV: 'middle',
-      wrapWidth: 90,
-      scale: 100,
-      uniformScale: true,
-      posX: 0,
-      posY: 0,
-      rotation: 0,
-      blendEnabled: true,
-      opacity: 100,
-      yPos: 82,
-      disabled: false
+      ...textClipBase(),
+      ...(fontId ? { fontFamily: fontId } : {})
     };
     state.clips.push(clip);
     state.selectedClipId = clip.id;
@@ -1357,8 +1368,9 @@
     const sub = {
       media: [state.mediaSubTab, state.sharedAssetCat, state.mediaFilter.type, state.mediaFilter.query],
       audio: [v.audioTab, v.musicCat, v.sfxCat],
-      stickers: [v.stickerCat],
-      text: [state.textSub || 'fonts']
+      stickers: [v.stickerKind, v.stickerCat],
+      text: [state.textSub || 'fonts'],
+      tools: [Tools.view.open]
     }[state.activeTab] || [];
     _textPanelClip = state.selectedClipId;
     keepScroll($('mediaBody'), [state.activeTab, ...sub].join('|'), drawMediaPanel);
@@ -1415,11 +1427,18 @@
       const subBarHtml = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
           <div class="media-subtabs">
-            <button type="button" class="media-subtab ${state.mediaSubTab !== 'shared' ? 'active' : ''}" data-msub="project">Dự án</button>
+            <button type="button" class="media-subtab ${!['shared', 'pixabay'].includes(state.mediaSubTab) ? 'active' : ''}" data-msub="project">Dự án</button>
+            <button type="button" class="media-subtab ${state.mediaSubTab === 'pixabay' ? 'active' : ''}" data-msub="pixabay">Pixabay</button>
             <button type="button" class="media-subtab ${state.mediaSubTab === 'shared' ? 'active' : ''}" data-msub="shared">Kho chung</button>
           </div>
-          ${state.mediaSubTab !== 'shared' && mine.length > 0 ? '<button class="btn-secondary" id="btnMoreImport">+ Nhập</button>' : ''}
+          ${!['shared', 'pixabay'].includes(state.mediaSubTab) && mine.length > 0 ? '<button class="btn-secondary" id="btnMoreImport">+ Nhập</button>' : ''}
         </div>`;
+
+      if (state.mediaSubTab === 'pixabay') {
+        body.innerHTML = `<div class="media-content">${subBarHtml}<div id="libraryMount" class="library-mount"></div></div>`;
+        body.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { state.mediaSubTab = b.dataset.msub; renderMediaPanel(); }));
+        return LibraryPanel.renderPixabay($('libraryMount'), libraryContext());
+      }
 
       if (state.mediaSubTab === 'shared' && SharedAssetsMod) {
         body.innerHTML = `<div class="media-content">${subBarHtml}<div id="sharedAssetsMount"></div></div>`;
@@ -1856,7 +1875,7 @@
             ${favFirst('filter', Catalog.COLOR_FILTERS).map((p) => `
               <button class="preset-card-rich ${cur && cur.filterPreset === p.id ? 'active' : ''}" data-filter="${p.id}">
                 <div class="preset-thumb-img-wrap">
-                  <img src="../assets/sample-scene-a.jpg" alt="${p.name}" style="filter:${p.css || 'none'};" />
+                  <img src="../assets/sample-portrait.jpg" alt="${p.name}" style="filter:${p.css || 'none'};" />
                 </div>
                 <span>${p.name}</span>${p.id === 'none' ? '' : favStar('filter', p.id)}
               </button>
@@ -1889,8 +1908,8 @@
           <div class="preset-grid-compact">
             ${favFirst('effect', Catalog.VIDEO_EFFECTS).map((ef) => `
               <button class="preset-card-rich ${cur && cur.effect === ef.id ? 'active' : ''}" data-effect="${ef.id}">
-                ${ef.fx ? `<canvas class="preset-thumb-img-wrap" data-live="effect:${ef.id}" width="150" height="104"></canvas>` : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
-                  <img src="../assets/sample-scene-a.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
+                ${ef.fx ? `<canvas class="preset-thumb-img-wrap" data-live="effect:${ef.id}" width="180" height="125"></canvas>` : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
+                  <img src="../assets/sample-portrait.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
                 </div>`}
                 <span>${ef.name}</span>${ef.id === 'none' ? '' : favStar('effect', ef.id)}
               </button>
@@ -1913,6 +1932,11 @@
       return;
     }
 
+    if (tab === 'tools') {
+      body.innerHTML = '<div class="subtool-pane tool-pane"></div>';
+      return Tools.render(body.firstChild);
+    }
+
     if (tab === 'stickers') {
       body.innerHTML = '<div class="subtool-pane"><div id="libraryMount" class="library-mount"></div></div>';
       return LibraryPanel.renderStickers($('libraryMount'), libraryContext());
@@ -1929,7 +1953,7 @@
           <div class="preset-grid-compact">
             ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).map((tr) => `
               <button class="preset-card-rich ${cur && cur.transition === tr.id ? 'active' : ''}" data-trans="${tr.id}">
-                ${tr.tr ? `<canvas class="trans-thumb-wrap" data-live="trans:${tr.id}" width="150" height="104"></canvas>` : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
+                ${tr.tr ? `<canvas class="trans-thumb-wrap" data-live="trans:${tr.id}" width="180" height="125"></canvas>` : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
                   <img class="tr-img-b" src="../assets/sample-scene-b.jpg" alt="${tr.name}" />
                   <div class="trans-seam"></div>
@@ -2458,7 +2482,7 @@
             <div class="cc-feature-info"><span class="cc-feature-title">Xóa bằng AI</span><span class="cc-feature-sub">Đánh dấu tách nền hoặc xóa vật thể bằng AI</span></div>
             <div style="display:flex;align-items:center;gap:4px;">
               <button class="cc-icon-btn" id="btnResetAiRem" title="Đặt lại">↺</button>
-              <label class="cc-switch"><input type="checkbox" id="chkVidAiRem" ${clip.aiRemove ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
+              <label class="cc-switch"><input type="checkbox" id="chkVidAiRem" ${clip.origin ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
             </div>
           </div>
         </div>
@@ -2528,8 +2552,16 @@
       $('chkVidEnh').addEventListener('change', (e) => { clip.enhance = e.target.checked; renderPreview(); });
       $('chkVidDenoise').addEventListener('change', (e) => { clip.denoiseVideo = e.target.checked; });
       $('chkVidOptFlow').addEventListener('change', (e) => { clip.opticalFlow = e.target.checked; });
-      $('chkVidAiRem').addEventListener('change', (e) => { clip.aiRemove = e.target.checked; if (clip.aiRemove) showToast('Đã bật chế độ Xóa bằng AI cho clip'); });
-      $('btnResetAiRem').addEventListener('click', () => { clip.aiRemove = false; renderInspector(); });
+      // Bật: tách nền thật bằng AI trên máy. Tắt: trả lại tệp gốc
+      const backToOrigin = () => { if (!clip.origin) return; pushHistory('Về bản gốc'); const { origin } = clip; delete clip.origin; Object.assign(clip, origin); refreshAll(); };
+      $('chkVidAiRem').addEventListener('change', async (e) => {
+        if (!e.target.checked) return backToOrigin();
+        if (Tools.busy()) { e.target.checked = false; return showToast('Đang có một công cụ chạy'); }
+        setActiveTab('tools');
+        await Tools.run(clip.type === 'image' ? 'xoa-nen-anh' : 'xoa-nen-video', {});
+        renderInspector();
+      });
+      $('btnResetAiRem').addEventListener('click', backToOrigin);
       return;
     }
 
@@ -3447,9 +3479,11 @@
     for (const [n, clip] of list.entries()) {
       onProgress(n, list.length);
       const look = ['text', 'mg', 'fontFamily', 'fontSize', 'color', 'duration', 'wrapWidth', 'posX', 'posY', 'yPos', 'scale', 'rotation', 'opacity', 'blendEnabled', 'caption', 'textCase', 'caseMode'].map((k) => clip[k]);
-      const words = clip.caption ? CaptionAss.getTimedWords(clip).map((w) => Math.round((w.start - clip.start) * 1000)) : [];
+      const own = Painted.isPainted(clip);
+      if (own) look.push('painted', ...['follow', 'wave', 'behind', 'captionAnim', 'karaoke', 'hot', 'hotColor', 'strokeWidth', 'strokeColor', 'strokeEnabled', 'bgColor', 'bgEnabled', 'shadow', 'alignH', 'lineHeight', 'letterSpacing', 'italic'].map((k) => clip[k]));
+      const words = clip.caption || own ? CaptionAss.getTimedWords(clip).map((w) => Math.round((w.start - clip.start) * 1000)) : [];
       const begun = await api.motionBegin({ key: JSON.stringify([Motion.RENDER_VERSION, width, height, fps, W, H, look, words]), fps });
-      if (begun.cached) { out.push({ filePath: begun.filePath, start: clip.start, duration: clip.duration }); continue; }
+      if (begun.cached) { out.push({ filePath: begun.filePath, start: clip.start, duration: clip.duration, under: Boolean(clip.behind) }); continue; }
       const total = Math.max(1, Math.ceil(clip.duration * fps - 1e-6));
       let pending = null;
       const flush = async () => {
@@ -3462,19 +3496,20 @@
         for (let f = 0; f < total; f++) {
           if (aborted()) throw new Error('Đã hủy xuất');
           const t = f / fps;
-          if (pending && pending.still && Motion.isStill(pending.plan, t)) { pending.repeat += 1; continue; }
+          if (pending && pending.still && (own || Motion.isStill(pending.plan, t))) { pending.repeat += 1; continue; }
           await flush();
           ctx.setTransform(1, 0, 0, 1, 0, 0);
           ctx.clearRect(0, 0, width, height);
           ctx.setTransform(width / W, 0, 0, height / H, 0, 0);
-          const { plan } = Motion.draw(ctx, clip, t, W, H, width / W);
+          let plan = null;
+          if (own) { ctx.capK = width / W; renderAnimatedCaption(ctx, { width: W, height: H }, clip, clip.start + t); ctx.capK = 1; } else plan = Motion.draw(ctx, clip, t, W, H, width / W).plan;
           const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-          pending = { bytes: new Uint8Array(await blob.arrayBuffer()), repeat: 1, plan, still: Motion.isStill(plan, t) };
+          pending = { bytes: new Uint8Array(await blob.arrayBuffer()), repeat: 1, plan, still: own ? Painted.still(clip) : Motion.isStill(plan, t) };
         }
         await flush();
         const done = await api.motionEnd(begun.id);
         if (!done.ok) throw new Error(done.error);
-        out.push({ filePath: done.filePath, start: clip.start, duration: clip.duration });
+        out.push({ filePath: done.filePath, start: clip.start, duration: clip.duration, under: Boolean(clip.behind) });
       } catch (err) {
         await api.motionEnd(begun.id, true).catch(() => {});
         throw err;
@@ -3521,6 +3556,9 @@
       const b = Motion.draw(ctx, tc, t - tc.start, canvas.width, canvas.height);
       return { clipId: tc.id, cx: b.cx, cy: b.cy, w: b.w, h: b.h, rotDeg: b.rotDeg };
     }
+    if (Painted.isWave(tc)) return Painted.drawWave(ctx, tc, t - tc.start, canvas.width, canvas.height);
+    tc = Painted.at(tc, t - tc.start, canvas.width, canvas.height);
+    const K = ctx.capK || 1; // bóng đổ của canvas không tự phóng theo khung xuất
     const st = CaptionAss.getStaticStyle(tc, canvas.width, canvas.height);
     const s = CaptionAss.getAnimState(tc, t - tc.start);
     const { meta, fontSize } = st;
@@ -3599,9 +3637,9 @@
       if (tc.shadow) {
         const hard = /^[34]px/.test(tc.shadow);
         ctx.shadowColor = '#000000';
-        ctx.shadowBlur = /1[24]px/.test(tc.shadow) ? 12 : 0;
-        ctx.shadowOffsetX = hard ? 3 : 0;
-        ctx.shadowOffsetY = hard ? 4 : 0;
+        ctx.shadowBlur = /1[24]px/.test(tc.shadow) ? 12 * K : 0;
+        ctx.shadowOffsetX = hard ? 3 * K : 0;
+        ctx.shadowOffsetY = hard ? 4 * K : 0;
       }
       ctx.fillStyle = st.color;
       CaptionAss.drawUnits(ctx, tc, st, lines, t - tc.start, (text) => {
@@ -3613,6 +3651,7 @@
     }
     const startY = -((lines.length - 1) * st.lineStep) / 2;
     let remaining = s.reveal;
+    const firsts = s.wordIdx >= 0 ? [s.wordIdx] : CaptionAss.lineStarts(lines);
     lines.forEach((rawLine, i) => {
       let line = rawLine;
       if (remaining === 0) return;
@@ -3630,13 +3669,13 @@
       }
       if (st.glowColor) {
         ctx.shadowColor = st.glowColor;
-        ctx.shadowBlur = 18;
+        ctx.shadowBlur = 18 * K;
       } else if (tc.shadow) {
         const hard = tc.shadow.startsWith('4px') || tc.shadow.startsWith('3px');
         ctx.shadowColor = '#000000';
-        ctx.shadowBlur = tc.shadow.includes('12px') || tc.shadow.includes('14px') ? 12 : 0;
-        ctx.shadowOffsetX = hard ? 3 : 0;
-        ctx.shadowOffsetY = hard ? 4 : 0;
+        ctx.shadowBlur = tc.shadow.includes('12px') || tc.shadow.includes('14px') ? 12 * K : 0;
+        ctx.shadowOffsetX = hard ? 3 * K : 0;
+        ctx.shadowOffsetY = hard ? 4 * K : 0;
       }
       if (meta.style === 'glitch') {
         ctx.fillStyle = 'rgba(0,255,255,0.75)';
@@ -3647,6 +3686,7 @@
       if (st.strokeW > 0) ctx.strokeText(line, 0, ly);
       ctx.fillStyle = st.color;
       ctx.fillText(line, 0, ly);
+      CaptionAss.paintHot(ctx, tc, line, firsts[i] || 0, st.align === 'left' ? 0 : (st.align === 'right' ? -width : -width / 2), ly);
     });
     const maxLineW = Math.max(60, ...lines.map((ln) => ctx.measureText(ln || ' ').width));
     ctx.restore();
@@ -4220,6 +4260,11 @@
             ctx.globalAlpha *= (0.35 + 0.65 * p);
           }
         }
+        if (activeVideo.crop) {
+          ctx.beginPath();
+          ctx.rect((-drawW * activeVideo.crop.w) / 2, (-drawH * activeVideo.crop.h) / 2, drawW * activeVideo.crop.w, drawH * activeVideo.crop.h);
+          ctx.clip();
+        }
         if (MotionFx && activeVideo.mask && activeVideo.mask.shape && activeVideo.mask.shape !== 'none') {
           ctx.translate(-drawW / 2, -drawH / 2);
           MotionFx.applyCanvasMask(ctx, drawW, drawH, activeVideo.mask);
@@ -4278,8 +4323,8 @@
           clipId: activeVideo.id,
           cx: canvas.width / 2 + (Number(activeVideo.posX) || 0),
           cy: canvas.height / 2 + (Number(activeVideo.posY) || 0),
-          w: drawW,
-          h: drawH,
+          w: drawW * (activeVideo.crop ? activeVideo.crop.w : 1),
+          h: drawH * (activeVideo.crop ? activeVideo.crop.h : 1),
           rotDeg: Number(activeVideo.rotation) || 0
         });
 
@@ -4292,7 +4337,11 @@
         }
       }
     };
+    const textOn = (c) => getTrackFamily(c.track) === 'T' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration;
+    const backTexts = flatClips.filter((c) => c.behind && textOn(c));
+    const drawBack = () => backTexts.splice(0).forEach((tc) => { const box = renderAnimatedCaption(ctx, canvas, tc, t); if (box) state.renderedLayers.push(box); });
     activeVideos.forEach((clip) => {
+      if (clip.track !== 'V1') drawBack();
       const localT = Math.max(0, t - clip.start);
       const join = clip.track === 'V1' ? findJoin(flatClips, clip) : null;
       const p = join ? Math.floor(localT * state.project.fps + 0.01) / join.frames : 1;
@@ -4310,6 +4359,8 @@
       const newScene = scene(11, clip, localT, false);
       return FxPack.drawTransition(FxPack.transitionFx(clip.transition), ctx, oldScene, newScene, W, H, p, (slot) => getScratchCanvas(12 + slot, W, H));
     });
+
+    drawBack();
 
     // LUT của lớp chỉnh màu phủ lên toàn khung; LUT của clip đã áp riêng ở trên
     if (ColorVoiceTts) {
@@ -4377,8 +4428,8 @@
     }
 
     const activeTexts = flatClips
-      .filter((c) => getTrackFamily(c.track) === 'T' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration)
-      .sort((a, b) => Motion.isMotion(b) - Motion.isMotion(a) || getTrackIndex(a.track) - getTrackIndex(b.track));
+      .filter((c) => !c.behind && textOn(c))
+      .sort((a, b) => (Motion.isMotion(b) || Painted.isPainted(b)) - (Motion.isMotion(a) || Painted.isPainted(a)) || Motion.isMotion(b) - Motion.isMotion(a) || getTrackIndex(a.track) - getTrackIndex(b.track));
     activeTexts.forEach((tc) => {
       const box = renderAnimatedCaption(ctx, canvas, tc, t);
       if (box) state.renderedLayers.push(box);
@@ -6431,6 +6482,182 @@
     }
   }
 
+  // ===== CẦU NỐI CHO TAB CÔNG CỤ =====
+  function refreshAll() {
+    scheduleAutosave();
+    renderTimeline();
+    renderMediaPanel();
+    renderInspector();
+    renderPreview();
+  }
+  // Khung hình của clip trên màn hình tại một thời điểm (px khung xem trước, chưa tính cắt ô)
+  function clipRect(clip, t) {
+    const cv = $('previewCanvas');
+    const m = state.mediaLibrary.find((x) => x.id === clip.mediaId) || {};
+    const k = MotionFx.evaluateKeyframes(clip, Math.max(0, t - clip.start));
+    const fit = Math.min(cv.width / (m.width || 1080), cv.height / (m.height || 1920)) * ((k.scale || 100) / 100);
+    return { cx: cv.width / 2 + (Number(k.posX) || 0), cy: cv.height / 2 + (Number(k.posY) || 0), w: (m.width || 1080) * fit, h: (m.height || 1920) * fit };
+  }
+  const coverScaleFor = (m, W, H) => (Math.max(W / m.width, H / m.height) / Math.min(W / m.width, H / m.height)) * 100;
+
+  function placeClip(item, start, dur, track, extra = {}) {
+    const fam = item.type === 'audio' ? 'A' : 'V';
+    const busy = track && track !== 'V1' && state.clips.some((c) => c.track === track && start < c.start + c.duration - 0.02 && start + dur > c.start + 0.02);
+    const to = track && !busy ? track : (fam === 'V' && track ? freeOverlayTrack(start, dur) : findFreeTrack(fam, start, dur));
+    addMediaToTimeline(item.id, start, to, true);
+    const clip = state.clips[state.clips.length - 1];
+    Object.assign(clip, extra, { id: clip.id, track: clip.track, start, duration: dur });
+    return clip;
+  }
+
+  // Đổi mọi clip sang tỉ lệ khác mà vẫn đúng bố cục; hình đang phủ kín thì phủ kín khung mới
+  function reframeClips(ratio, mode) {
+    const cv = $('previewCanvas');
+    const [W1, H1] = [cv.width, cv.height];
+    const [W2, H2] = Ratios.previewSize(ratio);
+    const side = Math.min(W2, H2) / Math.min(W1, H1);
+    return state.clips.map((c) => {
+      const pos = { posX: ((Number(c.posX) || 0) * W2) / W1, posY: ((Number(c.posY) || 0) * H2) / H1 };
+      if (c.type === 'text') return { ...c, ...pos, fontSize: (Number(c.fontSize) || 36) * side, strokeWidth: (Number(c.strokeWidth) || 0) * side, letterSpacing: (Number(c.letterSpacing) || 0) * side, ...(Number(c.lineHeight) ? { lineHeight: c.lineHeight * side } : {}) };
+      if (!['image', 'video'].includes(c.type)) return c;
+      const m = state.mediaLibrary.find((x) => x.id === c.mediaId) || {};
+      const [w, h] = [m.width || 1080, m.height || 1920];
+      const fit1 = Math.min(W1 / w, H1 / h);
+      const fit2 = Math.min(W2 / w, H2 / h);
+      const base = c.track === 'V1' && !c.crop;
+      const scaleOf = (s) => {
+        if (!base) return (s * fit1 * side) / fit2;
+        const full = Math.max(W1 / w, H1 / h) / fit1;
+        const rel = (Number(s) || 100) / 100;
+        // Đang phủ kín: giữ tỉ lệ so với mức phủ kín. Đang giữ trọn: theo lựa chọn
+        if (mode === 'cover') return (rel >= full * 0.98 ? rel / full : Math.max(1, rel)) * (Math.max(W2 / w, H2 / h) / fit2) * 100;
+        return (rel >= full * 0.98 && full > 1.02 ? rel / full : rel) * 100;
+      };
+      return { ...c, ...pos, scale: scaleOf(Number(c.scale) || 100), ...(Array.isArray(c.keyframes) && c.keyframes.length ? { keyframes: c.keyframes.map((f) => ({ ...f, posX: (f.posX * W2) / W1, posY: (f.posY * H2) / H1, scale: scaleOf(f.scale) })) } : {}) };
+    });
+  }
+
+  // Xuất một biến thể của dự án (chữ khác, tỉ lệ khác, đoạn khác) mà không đụng tới timeline đang mở
+  async function exportVariant({ name, clips, ratio, inOut }, stopped) {
+    if (exportRun.active) throw new Error('Đang có một lượt xuất khác');
+    const cv = $('previewCanvas');
+    const keep = { clips: state.clips, size: [cv.width, cv.height] };
+    let job;
+    try {
+      if (clips) state.clips = clips;
+      if (ratio) [cv.width, cv.height] = Ratios.previewSize(ratio);
+      await ensureCaptionFonts();
+      const parts = collectExportClips();
+      if (!parts.videoClips.length) throw new Error('Chưa có clip nào trên V1 để xuất');
+      const [w, h] = Ratios.exportSize(ratio || state.project.ratio, $('exportResSelect')?.value);
+      const total = getTotalDuration();
+      job = { width: w, height: h, fps: Number($('exportFpsSelect')?.value) || 30, codec: $('exportCodecSelect')?.value || 'libx264', crf: 20, targetLoudness: Number(state.settings.targetLoudness) || -16, totalDuration: inOut ? inOut[1] - inOut[0] : total, inPoint: inOut ? inOut[0] : null, outPoint: inOut ? inOut[1] : null, ...parts };
+    } finally {
+      state.clips = keep.clips;
+      if (ratio) { [cv.width, cv.height] = keep.size; renderPreview(); }
+    }
+    const target = await api.exportTarget({ name, ext: 'mp4' });
+    if (!target || !target.path) throw new Error('Không mở được thư mục xuất');
+    job.outputPath = target.path;
+    job.motionClips = await renderMotionClips(job, () => {}, stopped);
+    if (stopped()) throw new Error('Đã dừng');
+    const res = await api.exportTimeline(job);
+    if (!res.ok) throw new Error(res.error);
+    return res.outputPath;
+  }
+
+  let projectTemplates = [];
+  const saveTemplates = () => api && api.saveConfig({ projectTemplates }).catch(() => {});
+  const isSlot = (c) => c.track === 'V1' && ['image', 'video'].includes(c.type);
+  // Thay tệp vào chỗ trống của mẫu, giữ mốc thời gian; hình luôn phủ kín như bản mẫu
+  function fitMedia(c, m) {
+    const cv = $('previewCanvas');
+    const old = state.mediaLibrary.find((x) => x.id === c.mediaId) || { width: m.width, height: m.height };
+    const rel = (Number(c.scale) || 100) / coverScaleFor(old, cv.width, cv.height);
+    return { ...c, origin: undefined, mediaId: m.id, filePath: m.filePath, name: m.name, type: m.type, hasAudio: m.hasAudio, trimStart: 0, sourceDuration: m.duration, scale: rel >= 0.98 || old.width === m.width ? rel * coverScaleFor(m, cv.width, cv.height) : 100, speed: m.type === 'video' && m.duration < c.duration ? Math.max(0.25, m.duration / c.duration) : 1 };
+  }
+
+  function initTools() {
+    if (!api || !api.tools) return;
+    Tools.init({
+      state, api, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
+      toast: showToast,
+      refresh: refreshAll,
+      rerender: renderMediaPanel,
+      fileUrl: toFileUrl,
+      selected: getSelectedClip,
+      selectedAll: getSelectedClips,
+      select: (id) => { state.selectedClipId = id; },
+      seek: (t) => { state.currentTime = Math.max(0, t); updatePlayheadUI(); renderPreview(); },
+      total: getTotalDuration,
+      clock: formatMmSs,
+      hasAi: () => getAiCandidates('script').length > 0,
+      timedWords: CaptionAss.getTimedWords,
+      ensureTrack: ensureTrackState,
+      freeOverlay: freeOverlayTrack,
+      userMedia,
+      pickedMedia: () => state.mediaPicked,
+      sourceDuration: (c) => (c.speedRamp && c.speedRamp !== 'none' ? MotionFx.mapSpeedRampTime(c.speedRamp, c.duration, c.duration) : c.duration * (Number(c.speed) || 1)),
+      coverScale: (m) => coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height),
+      reframe: reframeClips,
+      openKeys: (id) => { openModal('aiModal'); $(id).scrollIntoView({ block: 'center' }); },
+      fonts: () => Object.keys(CaptionAss.FONTS).filter((f) => f !== 'Archivo Black'),
+      brand: () => state.settings.brand || {},
+      setBrand: (part) => { state.settings.brand = { ...(state.settings.brand || {}), ...part }; api.saveConfig({ settings: state.settings }).catch(() => {}); },
+      setLut: (id, file, name, cube) => { const c = state.clips.find((x) => x.id === id); if (!c) return; state.lutCache.set(file, ColorVoiceTts.parseCubeLut(cube)); Object.assign(c, { lutPath: file, lutName: name, lutIntensity: 100 }); },
+      addText: (o) => { const track = o.track || findFreeTrack('T', o.start, o.duration); ensureTrackState(track); const clip = { type: 'text', name: String(o.text).slice(0, 26), ...textClipBase(), ...o, id: newCaptionId(), track }; state.clips.push(clip); return clip; },
+      libraryMedia: async (id) => {
+        const item = LibraryPanel.find(id);
+        const res = await (LibraryPanel.isKho(item) ? api.getKhoAsset(item.file) : api.importLibraryAsset(item.file)).catch(() => null);
+        if (!res || !res.ok) return null;
+        return addMediaItems([{ name: item.name, filePath: res.filePath, probe: res.probe, type: item.file.endsWith('.webm') ? 'video' : 'image', duration: item.duration || 3 }])[0];
+      },
+      beats: async (c) => { const d = await AudioTools.decodeAudioSamples(c.mediaId, getMediaSrc(state.mediaLibrary.find((m) => m.id === c.mediaId))); return d ? AudioTools.detectBeatsFromSamples(d.samples, d.sampleRate) : []; },
+      saveText: (content, ext) => {
+        const url = URL.createObjectURL(new Blob(['\uFEFF', content], { type: 'text/plain;charset=utf-8' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${(state.project.name || 'CapCap').replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      },
+      templates: () => projectTemplates,
+      saveTemplate: () => {
+        const clips = state.clips.filter((c) => !c.disabled);
+        if (!clips.some(isSlot)) return showToast('Cần có ít nhất một ảnh hoặc video trên V1');
+        const media = state.mediaLibrary.filter((m) => m.filePath && clips.some((c) => c.mediaId === m.id)).map(({ objectUrl, ...m }) => m);
+        projectTemplates = [{ id: `tpl_${Date.now()}`, name: state.project.name || 'Mẫu mới', ratio: state.project.ratio, duration: getTotalDuration(), clips: JSON.parse(JSON.stringify(clips)), media }, ...projectTemplates].slice(0, 60);
+        saveTemplates();
+        showToast('Đã lưu mẫu');
+      },
+      deleteTemplate: (id) => { projectTemplates = projectTemplates.filter((x) => x.id !== id); saveTemplates(); },
+      useTemplate: (id, files, texts) => {
+        const tpl = projectTemplates.find((x) => x.id === id);
+        if (!tpl) return false;
+        const slots = tpl.clips.filter(isSlot).sort((a, b) => a.start - b.start);
+        if (!files.length) { showToast('Hãy chọn ảnh hoặc video'); return false; }
+        pushHistory('Tạo từ mẫu');
+        if (tpl.ratio && tpl.ratio !== state.project.ratio) { state.project.ratio = Ratios.valid(tpl.ratio); applyCanvasAspectRatio(); }
+        const ids = new Map();
+        tpl.media.forEach((m) => { const [x] = addMediaItems([{ ...m, probe: { width: m.width, height: m.height, hasAudio: m.hasAudio, hasVideo: m.type !== 'audio', duration: m.duration } }]); ids.set(m.id, x.id); });
+        const mine = addMediaItems(files.map((f) => ({ name: f.name, filePath: f.filePath, probe: f.probe })));
+        let ti = 0;
+        state.clips = tpl.clips.map((c) => {
+          const x = { ...JSON.parse(JSON.stringify(c)), id: `${c.type === 'text' ? 'cap' : 'c'}_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`, ...(c.mediaId ? { mediaId: ids.get(c.mediaId) || c.mediaId } : {}) };
+          if (!c.caption && c.type === 'text') x.id = x.id.replace('cap_', 't_');
+          ensureTrackState(x.track);
+          if (c.type === 'text' && !c.wave) { const t = texts[ti++]; if (t !== undefined && t !== c.text) { x.text = t; x.name = t.slice(0, 26); delete x.words; delete x.hot; } return x; }
+          const n = slots.indexOf(c);
+          return n >= 0 ? fitMedia(x, mine[n % mine.length]) : x;
+        });
+        state.selectedClipId = null;
+        state.currentTime = 0;
+        refreshAll();
+        return true;
+      }
+    });
+  }
+
   async function init() {
     document.body.insertAdjacentHTML('beforeend', `<svg width="0" height="0" style="position:absolute" aria-hidden="true">${FxPack.svgDefs()}</svg>`);
     applyCanvasAspectRatio();
@@ -6458,6 +6685,11 @@
       if (cfg.defaultProjectDir) state.project.path = `${state.settings.draftDir}/${state.project.name}`;
       $('geminiKeyInput').value = state.aiConfig.geminiKey;
       $('groqKeyInput').value = state.aiConfig.groqKey;
+      $('pixabayKeyInput').value = cfg.pixabayKey || '';
+      $('freesoundKeyInput').value = cfg.freesoundKey || '';
+      useOnlineCovers(Boolean(cfg.pixabayKey));
+      projectTemplates = Array.isArray(cfg.projectTemplates) ? cfg.projectTemplates : [];
+      initTools();
       $('chkFreeOnly').checked = state.aiConfig.freeOnly;
       $('pmFfmpegPath').value = cfg.customFfmpegPath || '';
 
@@ -7583,6 +7815,7 @@
       const inp = $('groqKeyInput');
       inp.type = inp.type === 'password' ? 'text' : 'password';
     });
+    document.querySelectorAll('[data-get-key]').forEach((b) => b.addEventListener('click', () => api && api.openSourcePage(b.dataset.getKey)));
     $('btnTestGemini').addEventListener('click', () => testProvider('gemini'));
     $('btnTestGroq').addEventListener('click', () => testProvider('groq'));
     $('btnAutoAssignAll').addEventListener('click', () => {
@@ -7599,15 +7832,19 @@
         await api.saveConfig({
           geminiKey: state.aiConfig.geminiKey,
           groqKey: state.aiConfig.groqKey,
+          pixabayKey: $('pixabayKeyInput').value.trim(),
+          freesoundKey: $('freesoundKeyInput').value.trim(),
           freeOnly: state.aiConfig.freeOnly,
           discoveredModels: state.aiConfig.discoveredModels,
           aiAssignments: state.aiConfig.assignments,
           dailyUsage: state.aiConfig.dailyUsage
         });
       }
+      useOnlineCovers(Boolean($('pixabayKeyInput').value.trim()));
       updateAiStatusPill();
+      renderMediaPanel();
       closeModal('aiModal');
-      showToast('Đã lưu cấu hình AI Gemini và Groq');
+      showToast('Đã lưu cài đặt');
     });
 
     $('btnStartExport').addEventListener('click', startExportJob);
@@ -7838,7 +8075,7 @@
       else if (matchSc('cut_clip')) { e.preventDefault(); cutSelectedClip(); }
       else if (matchSc('select_all')) {
         e.preventDefault();
-        if (state.lastFocusZone === 'media' && state.activeTab === 'media' && state.mediaSubTab !== 'shared') pickMedia([...$('mediaBody').querySelectorAll('.media-card')].map((c) => c.dataset.mid));
+        if (state.lastFocusZone === 'media' && state.activeTab === 'media' && !['shared', 'pixabay'].includes(state.mediaSubTab)) pickMedia([...$('mediaBody').querySelectorAll('.media-card')].map((c) => c.dataset.mid));
         else selectAllClips();
       }
       else if (matchSc('paste_clip')) { e.preventDefault(); pasteClipboardClip(); }

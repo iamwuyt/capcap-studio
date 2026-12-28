@@ -4565,3 +4565,91 @@ input, textarea, select {
 .motion-none { background: #141418; font-size: 18px; text-shadow: none; }
 .motion-accent { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; font-size: 12px; color: var(--text-secondary); }
 .motion-accent input { width: 42px; height: 24px; padding: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: none; cursor: pointer; }
+
+/* ===== KHO TÀI NGUYÊN: ảnh bìa thật, nhóm theo thể loại ===== */
+.lib-bar { display: flex; gap: 6px; }
+.lib-bar .text-input { flex: 1; min-width: 70px; }
+.lib-bar .select-input { flex: 0 1 132px; width: 132px; min-width: 0; }
+.library-mount .bgm-list { max-height: none; overflow: visible; gap: 14px; padding: 0; }
+.lib-group h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.lib-rows { display: flex; flex-direction: column; gap: 2px; }
+.lib-rows.two { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.library-mount .bgm-row { padding: 5px 6px; gap: 10px; border-color: transparent; background: none; }
+.library-mount .bgm-row:is(:hover, .playing) { background: rgba(127, 127, 140, 0.14); border-color: transparent; }
+.bgm-play-btn.cover { position: relative; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; }
+.bgm-play-btn.cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bgm-play-btn.cover i { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.45); color: #ffffff; font: 14px/1 sans-serif; opacity: 0; transition: opacity 0.12s; }
+.bgm-row:is(:hover, .playing) .bgm-play-btn.cover i, .bgm-play-btn.cover:focus-visible i { opacity: 1; }
+.library-mount .bgm-title { font-size: 12.5px; font-weight: 600; }
+.library-mount .bgm-sub { font-size: 11px; margin-top: 2px; }
+.library-mount .bgm-row:not(:hover, .playing, :focus-within) :is(.bgm-add-btn, .fav-star:not(.on)) { display: none; }
+.lib-empty { padding: 18px 0; text-align: center; color: var(--text-muted); font-size: 12px; }
+.sticker-cell video { position: absolute; inset: 6px; width: calc(100% - 12px); height: calc(100% - 12px); object-fit: contain; pointer-events: none; }
+.sticker-cell.live img { opacity: 0; }
+a.media-name { cursor: pointer; }
+a.media-name:hover { color: var(--cyan); }
+.preset-thumb-img-wrap, .trans-thumb-wrap { height: 76px; }
+
+/* ===== TAB CÔNG CỤ ===== */
+.tool-pane { gap: 14px; }
+.tool-group h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; }
+.tool-grid button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 74px; padding: 8px 6px; border: 1px solid transparent; border-radius: 8px; background: rgba(127, 127, 140, 0.12); color: var(--text-primary); font-size: 11.5px; line-height: 1.25; cursor: pointer; }
+.tool-grid button:hover { border-color: var(--cyan); }
+.tool-grid button.busy { border-color: var(--cyan); color: var(--cyan); }
+.tool-grid svg { width: 21px; height: 21px; color: var(--cyan); }
+.tool-head { display: flex; align-items: center; gap: 8px; }
+.tool-head > button:first-child { width: 28px; height: 28px; border: 0; border-radius: 6px; background: rgba(127, 127, 140, 0.16); color: var(--text-primary); font-size: 20px; line-height: 1; cursor: pointer; }
+.tool-head strong { flex: 1; font-size: 13.5px; }
+.tool-field { display: flex; align-items: center; gap: 10px; font-size: 12px; }
+.tool-field.col { flex-direction: column; align-items: stretch; gap: 6px; }
+.tool-field > label:first-child:not(.tool-check) { flex: 0 0 118px; color: var(--text-secondary); }
+.tool-field.col > label:first-child:not(.tool-check) { flex: none; }
+.tool-field input[type="range"] { flex: 1; min-width: 60px; }
+.tool-field input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--border-strong); border-radius: 4px; background: none; cursor: pointer; }
+.tool-field .select-input { flex: 1; }
+.tool-field b { min-width: 34px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }
+.tool-field textarea { resize: vertical; font: inherit; }
+.tool-check { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.tool-seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.tool-seg button, .tool-cards button { padding: 6px 12px; border: 1px solid transparent; border-radius: 6px; background: rgba(127, 127, 140, 0.16); color: var(--text-primary); font-size: 12px; cursor: pointer; }
+.tool-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
+.tool-cards button { padding: 12px 6px; }
+:is(.tool-seg, .tool-cards) button:is(:hover, .active) { border-color: var(--cyan); }
+:is(.tool-seg, .tool-cards) button.active { color: var(--cyan); }
+.tool-grids { display: flex; flex-wrap: wrap; gap: 8px; }
+.tool-grids button { position: relative; width: 44px; height: 66px; padding: 0; border: 2px solid transparent; border-radius: 5px; background: none; cursor: pointer; }
+.tool-grids i { position: absolute; border: 1px solid var(--bg-panel, #18181b); border-radius: 3px; background: rgba(127, 127, 140, 0.45); }
+.tool-grids button.active { border-color: var(--cyan); }
+.tool-grids button.active i { background: var(--cyan); }
+.tool-go { display: flex; gap: 8px; }
+.tool-hint { font-size: 11.5px; color: var(--text-muted); }
+.tool-job { padding: 10px; border-radius: 8px; background: rgba(127, 127, 140, 0.12); font-size: 12px; }
+.tool-job[hidden] { display: none; }
+.tool-job div { display: flex; align-items: center; gap: 8px; }
+.tool-job span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-job b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.tool-job p { height: 4px; margin: 8px 0 0; overflow: hidden; border-radius: 2px; background: rgba(127, 127, 140, 0.3); }
+.tool-job i { display: block; height: 100%; border-radius: 2px; background: var(--cyan); }
+.tool-job.wait i { animation: tool-wait 1.4s ease-in-out infinite; }
+@keyframes tool-wait { 50% { opacity: 0.25; } }
+.tool-words { max-height: 420px; overflow-y: auto; user-select: none; }
+.tool-words p { margin: 0 0 8px; padding-left: 46px; font-size: 13px; line-height: 1.7; }
+.tool-words time { float: left; margin-left: -46px; color: var(--text-muted); font-size: 11px; line-height: 2; cursor: pointer; }
+.tool-words span { padding: 1px 2px; border-radius: 3px; cursor: pointer; }
+.tool-words span:hover { background: rgba(127, 127, 140, 0.25); }
+.tool-words span.cut { color: var(--red); text-decoration: line-through; opacity: 0.75; }
+.tool-list { display: flex; flex-direction: column; gap: 4px; }
+.tool-list :is(label, .tool-row) { display: flex; align-items: center; gap: 8px; padding: 7px 9px; border-radius: 6px; background: rgba(127, 127, 140, 0.12); font-size: 12px; cursor: pointer; }
+.tool-list span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool-list time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.tool-x { border: 0; background: none; color: var(--text-muted); cursor: pointer; }
+.tool-table { overflow-x: auto; }
+.tool-table table { border-collapse: collapse; font-size: 11.5px; }
+.tool-table :is(th, td) { max-width: 160px; padding: 5px 8px; border: 1px solid var(--border-subtle); overflow: hidden; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.tool-logo { width: 52px; height: 52px; padding: 4px; border: 1px dashed var(--border-strong); border-radius: 8px; background: rgba(127, 127, 140, 0.12); color: var(--text-secondary); font-size: 20px; cursor: pointer; }
+.tool-logo img { width: 100%; height: 100%; object-fit: contain; }
+.tool-region { position: fixed; z-index: 900; cursor: crosshair; background: rgba(0, 0, 0, 0.35); }
+.tool-region span { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 5px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.75); color: #ffffff; font-size: 11.5px; white-space: nowrap; pointer-events: none; }
+.tool-region i { position: absolute; display: none; border: 2px solid #00c4cc; background: rgba(0, 196, 204, 0.18); }
+.tool-region.on i { display: block; }

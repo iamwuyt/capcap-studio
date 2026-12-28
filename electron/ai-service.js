@@ -409,6 +409,25 @@ async function generateImage({ apiKey, model, prompt }) {
   };
 }
 
+// Nhạc AI (Lyria): Google tính phí mỗi lượt, không có hạn mức miễn phí
+async function generateMusic({ apiKey, model, prompt }) {
+  if (!apiKey) throw new Error('Thiếu Gemini API Key.');
+  if (!/^lyria-[\w.-]+$/.test(model || '')) throw new Error('Model tạo nhạc không hợp lệ.');
+  const body = Buffer.from(JSON.stringify({
+    contents: [{ role: 'user', parts: [{ text: String(prompt || '').slice(0, 2000) }] }],
+    generationConfig: { responseModalities: ['AUDIO', 'TEXT'] }
+  }), 'utf8');
+  const res = await httpsRequest(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
+    method: 'POST',
+    timeout: 300000,
+    headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, 'x-goog-api-key': apiKey.trim() }
+  }, body);
+  if (res.status !== 200) throw apiError(res, 'Lyria');
+  const part = (res.json?.candidates?.[0]?.content?.parts || []).find((p) => p.inlineData && /^audio\//.test(p.inlineData.mimeType || ''));
+  if (!part) throw new Error('AI không trả về nhạc, hãy đổi mô tả.');
+  return { ok: true, mimeType: part.inlineData.mimeType, base64: part.inlineData.data, model };
+}
+
 // Gemini TTS trả PCM 16-bit không có tiêu đề WAV
 function pcm16ToWavBase64(b64, rate) {
   const pcm = Buffer.from(b64, 'base64');
@@ -589,6 +608,7 @@ module.exports = {
   attachWordTimes,
   analyzeFrame,
   generateImage,
+  generateMusic,
   textToSpeech,
   freeTextToSpeech,
   splitTtsChunks,

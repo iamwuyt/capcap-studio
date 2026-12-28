@@ -1,8 +1,8 @@
 /* CapCap Studio - Bộ phát Timeline: mỗi clip một trình phát, nạp sẵn clip kế tiếp, âm thanh giữ nhịp */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapPlayback = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tools-core'));
+  else root.CapCapPlayback = factory(root.CapCapToolsCore);
+})(typeof self !== 'undefined' ? self : this, function (Core) {
   const PRELOAD_SEC = 2.5;
   const KEEP_SEC = 4;
   const MAX_PLAYERS = 14;
@@ -96,7 +96,7 @@
     function volumeOf(clip, t) {
       const ts = getTrackState(clip.track) || {};
       if (ts.muted || clip.audioBasicEnabled === false) return 0;
-      return Math.min(1, Math.max(0, (clip.volume ?? 100) / 100)) * fadeGain(clip, t - clip.start);
+      return Math.min(1, Math.max(0, (clip.volume ?? 100) / 100)) * fadeGain(clip, t - clip.start) * (clip.duck ? Core.duckGain(clip.duck, t) : 1);
     }
 
     // Trình phát giữ nhịp: ưu tiên lớp âm thanh, sau đó tới video có tiếng

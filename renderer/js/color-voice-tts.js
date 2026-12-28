@@ -42,6 +42,30 @@
       name: 'Điện thoại',
       ffmpeg: 'highpass=f=420,lowpass=f=2800,acompressor=threshold=-20dB:ratio=4',
       rate: 1.0, lowGain: -12, midGain: 6, highGain: -10
+    },
+    {
+      id: 'child',
+      name: 'Trẻ em',
+      ffmpeg: 'aresample=48000,asetrate=48000*1.45,aresample=48000,atempo=0.690',
+      rate: 1.45, lowGain: -6, midGain: 2, highGain: 5
+    },
+    {
+      id: 'monster',
+      name: 'Quái vật',
+      ffmpeg: 'aresample=48000,asetrate=48000*0.64,aresample=48000,atempo=1.5625,bass=g=5',
+      rate: 0.64, lowGain: 8, midGain: -1, highGain: -5
+    },
+    {
+      id: 'speaker',
+      name: 'Loa phóng thanh',
+      ffmpeg: 'highpass=f=500,lowpass=f=3800,acompressor=threshold=-24dB:ratio=8:makeup=3,aecho=0.8:0.6:28:0.25',
+      rate: 1.0, lowGain: -14, midGain: 8, highGain: -6
+    },
+    {
+      id: 'hall',
+      name: 'Hội trường',
+      ffmpeg: 'aecho=0.8:0.9:90|180|320:0.4|0.28|0.18',
+      rate: 1.0, lowGain: 1.5, midGain: 0, highGain: 1
     }
   ];
 

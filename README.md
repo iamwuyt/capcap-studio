@@ -1,15 +1,17 @@
 # CapCap Studio — Trình dựng video cục bộ FFmpeg và AI Gemini + Groq
 
 ## Tính năng nổi bật
-- Giao diện tiếng Việt chuẩn bố cục dọc 9:16 với cột Trình phát cao toàn màn hình bên phải, 11 tab công cụ bên trái, bảng Chi tiết và Inspector ở giữa, Dòng thời gian đa track bên dưới.
+- Giao diện tiếng Việt chuẩn bố cục dọc 9:16 với cột Trình phát cao toàn màn hình bên phải, 10 tab công cụ bên trái, bảng Chi tiết và Inspector ở giữa, Dòng thời gian đa track bên dưới.
 - Tích hợp động cơ **FFmpeg** cục bộ, hỗ trợ cắt, tách, ghép, chỉnh tốc độ, lọc ồn, chỉnh màu, gắn phụ đề SRT và xuất H.264, HEVC, tận dụng tăng tốc phần cứng AMD AMF, NVIDIA NVENC hoặc Intel QSV nếu máy hỗ trợ.
 - Trung tâm **AI Gemini và Groq**: nhập API Key, kiểm tra kết nối trực tiếp, quét toàn bộ model đang khả dụng trên key và tự động gán model tối ưu cho từng tính năng AI gồm Phụ đề tự động, Kịch bản, Phân tích khung hình, Tạo ảnh AI và Đọc văn bản thành giọng nói.
 
-- Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; tìm thêm nhạc miễn phí qua Openverse. Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
+- Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; **kho trên GitHub thêm 2.706 tệp** (126 bài nhạc, 686 âm thanh, 1.357 nhãn dán tĩnh, 537 nhãn dán động), chỉ tải khi dùng tới. Tìm thêm nhạc qua Openverse, ảnh và video qua **Pixabay**, âm thanh qua **Freesound** (hai nơi sau cần gắn key miễn phí). Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
 - Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dự án, đổi được trong **Cài đặt › Bản nháp**.
 - **500 mẫu:** 100 hiệu ứng, 100 chuyển tiếp, 100 bộ lọc màu, 100 hiệu ứng chữ, 100 Motion Graphics; ô mẫu chạy thật, xuất khớp bản xem trước.
+- **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
+- Các công cụ AI về hình và tách giọng chạy ngay trên máy, không gửi tệp đi đâu. Lần đầu dùng sẽ tải mô hình (13–120 MB mỗi loại). Máy có card đồ họa chạy nhanh hơn nhiều.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
 
@@ -38,5 +40,8 @@ File cài đặt `CapCap-Setup-<phiên bản>.exe` và bản chạy ngay `CapCap
 - Từ v1.8.1, ứng dụng chỉ tải gói cập nhật nhẹ (khoảng 50 MB, không có tệp `.exe`). Chỉ khi đổi Electron, FFmpeg hoặc phông chữ mới cần tải lại bộ cài đầy đủ.
 
 ## Giới hạn đã biết
+- Xóa vật thể hợp với vật nhỏ trên nền đơn giản; vật lớn hoặc nền phức tạp có thể để lại vệt, trong video có thể hơi nhấp nháy.
+- Xóa nền video chỉ nhận ra người. Máy không có card đồ họa mất khoảng 1 giây cho mỗi khung hình.
+- Tạo nhạc bằng AI dùng Gemini Lyria, Google tính phí theo lượt.
 - Hiệu ứng phủ như mưa, tuyết hiện chỉ có ở bản xem trước, chưa có trong video xuất ra.
 - Tua ngược clip dài tốn nhiều RAM. Nên cắt ngắn clip trước khi tua ngược.

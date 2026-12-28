@@ -40,6 +40,16 @@ const jsFiles = [
   'renderer/js/library-catalog.js',
   'renderer/js/library-panel.js',
   'renderer/js/playback-engine.js',
+  'renderer/js/tools-core.js',
+  'renderer/js/painted.js',
+  'renderer/js/tools-panel.js',
+  'renderer/js/ml.js',
+  'renderer/js/ml-worker.js',
+  'renderer/js/kho-catalog.js',
+  'renderer/js/covers.js',
+  'electron/online-assets.js',
+  'electron/media-tools.js',
+  'electron/models.js',
   'renderer/js/screen-recorder.js',
   'renderer/js/bgm-synth.js',
   'renderer/js/ai-router.js',
@@ -992,6 +1002,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert(pkg6.build && Array.isArray(pkg6.build.publish) && pkg6.build.publish[0].provider === 'github', 'package.json phai co cau hinh publish GitHub Releases');
   assert(html.includes('id="btnCheckUpdate"') && mainJs.includes('app:check-updates') && preloadJs.includes('checkForUpdates'), 'UI va IPC cap nhat phai duoc noi day du');
   console.log('  OK Chang 6 (15A-15D): .gitignore + Local/GitHub Auto-Updater + package.json GitHub Releases');
+  await require('./tools-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
 })().catch((err) => {

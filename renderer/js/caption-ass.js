@@ -172,6 +172,39 @@
     };
   }
 
+  // Từ khóa tô màu riêng: vị trí từ tính trên cả câu
+  const hotOf = (tc) => (Array.isArray(tc.hot) && tc.hot.length && !isKaraoke(tc) ? new Set(tc.hot.map(Number)) : null);
+  const hotColor = (tc) => (/^#[0-9a-f]{6}$/i.test(tc.hotColor || '') ? tc.hotColor : '#ffd60a');
+  // Cắt một dòng thành các đoạn cùng màu; first là số thứ tự của từ đầu dòng. t có thể ngắn hơn full khi chữ hiện dần
+  function hotRuns(t, first, hot) {
+    const out = [];
+    let word = first - 1;
+    let inWord = false;
+    for (const ch of t) {
+      const blank = !ch.trim();
+      if (!blank && !inWord) word += 1;
+      inWord = !blank;
+      const on = !blank && hot.has(word);
+      const last = out[out.length - 1];
+      if (last && (last.on === on || (blank && last.on))) { if (blank && last.on) out.push({ on: false, t: ch }); else last.t += ch; } else out.push({ on, t: ch });
+    }
+    return out;
+  }
+  const lineStarts = (lines) => { let n = 0; return lines.map((t) => { const at = n; n += countWords(t); return at; }); };
+  const countWords = (t) => (t.trim() ? t.trim().split(/\s+/).length : 0);
+  // Tô lại đúng các từ khóa đè lên dòng đã vẽ, x0 là mép trái của dòng
+  function paintHot(ctx, tc, line, first, x0, y) {
+    const hot = hotOf(tc);
+    if (!hot) return;
+    ctx.save();
+    ctx.textAlign = 'left';
+    ctx.shadowColor = 'transparent';
+    ctx.fillStyle = hotColor(tc);
+    let done = '';
+    for (const r of hotRuns(line, first, hot)) { if (r.on) ctx.fillText(r.t, x0 + ctx.measureText(done).width, y); done += r.t; }
+    ctx.restore();
+  }
+
   // Khung ôm một từ của hiệu ứng Hộp: cân giữa theo chữ in hoa thật của từng phông
   function wordBox(ctx, fontSize) {
     const m = ctx.measureText('H');
@@ -226,6 +259,8 @@
     const def = unitFxOf(tc);
     const units = layoutUnits(tc, def, lines, (s) => ctx.measureText(s).width);
     const states = unitStates(tc, def, units, localT);
+    const hot = hotOf(tc);
+    const first = def.u === 'l' ? lineStarts(units.map((u) => u.t)) : [];
     const base = ctx.globalAlpha;
     ctx.textAlign = 'center';
     units.forEach((u, i) => {
@@ -236,8 +271,10 @@
       ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize);
       ctx.rotate((s.r * Math.PI) / 180);
       ctx.scale(s.s * s.sx, s.s * s.sy);
+      if (hot) ctx.fillStyle = hot.has(u.word) ? hotColor(tc) : st.color;
       paint(u.t);
       ctx.restore();
+      if (hot && def.u === 'l') { ctx.save(); ctx.globalAlpha = base * s.a; ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize); ctx.rotate((s.r * Math.PI) / 180); ctx.scale(s.s * s.sx, s.s * s.sy); paintHot(ctx, tc, u.t, first[i], -ctx.measureText(u.t).width / 2, 0); ctx.restore(); }
     });
   }
 
@@ -369,6 +406,11 @@
       return `\\an7\\pos(${pos.x},${pos.y})\\frz${rnd(-(st.rotation + s.rot))}\\fscx${k}\\fscy${k}\\1c${assColor(c)}\\1a${assAlpha(st.opacity * s.alpha * c.a)}\\bord0\\shad0\\p1`;
     };
 
+    const hot = hotOf(tc);
+    const hotTag = `{\\1c${assColor(parseColor(hotColor(tc)))}}`;
+    const coolTag = `{\\1c${assColor(parseColor(st.color))}}`;
+    const hotBody = (t, first) => (hot ? hotRuns(t, first, hot).map((r) => (r.on ? hotTag + assEscape(r.t) + coolTag : assEscape(r.t))).join('') : assEscape(t));
+
     if (isKaraoke(tc)) {
       const s = getAnimState(tc, 0);
       const words = getTimedWords(tc);
@@ -414,6 +456,7 @@
     const fx = unitFxOf(tc);
     if (fx) {
       const units = lay.units || estimateLayout(tc, canvasW).units;
+      const unitFirst = fx.u === 'l' ? lineStarts(units.map((u) => u.t)) : [];
       const k0 = Math.ceil(start * fps - 1e-6);
       const k1 = Math.max(k0, Math.ceil((start + dur) * fps - 1e-6) - 1);
       const rot = (st.rotation * Math.PI) / 180;
@@ -442,8 +485,9 @@
         const stretch = Math.abs(s.sx - 1) + Math.abs(s.sy - 1) > 0.002 ? `\\fscx${rnd(100 * s.sx, 1)}\\fscy${rnd(100 * s.sy, 1)}` : '';
         const from = (run.from - 0.5) / fps;
         const to = (run.to + 0.5) / fps;
-        const body = assEscape(u.t);
-        if (hard || soft) emit(1, from, to, `${textTags(state, { x: pos.x + (hard ? 3 : 0), y: pos.y + (hard ? 4 : 0) }, 5, { color: '#000000', stroke: '#000000' })}${stretch}${soft ? '\\blur6' : ''}`, body);
+        const plainBody = assEscape(u.t);
+        const body = !hot ? plainBody : (fx.u === 'l' ? hotBody(u.t, unitFirst[units.indexOf(u)]) : (hot.has(u.word) ? hotTag + plainBody : plainBody));
+        if (hard || soft) emit(1, from, to, `${textTags(state, { x: pos.x + (hard ? 3 : 0), y: pos.y + (hard ? 4 : 0) }, 5, { color: '#000000', stroke: '#000000' })}${stretch}${soft ? '\\blur6' : ''}`, plainBody);
         emit(3, from, to, textTags(state, pos, 5) + stretch, body);
       };
       for (let k = k0; k <= k1; k++) {
@@ -484,6 +528,7 @@
       const lines = s.wordIdx >= 0 ? [lay.words[s.wordIdx] || { t: s.text, w: 0 }] : lay.lines;
       const y0 = -((lines.length - 1) * st.lineStep) / 2;
       let left = s.reveal;
+      const firsts = s.wordIdx >= 0 ? [s.wordIdx] : lineStarts(lines.map((l) => l.t));
       lines.forEach((ln, i) => {
         if (left === 0) return;
         let t = ln.t;
@@ -512,7 +557,7 @@
           emit(2, from, to, textTags(s, place(st, s, -3, ly + dy), an, { color: 'rgba(0,255,255,0.75)', bord: 0 }), body);
           emit(2, from, to, textTags(s, place(st, s, 3, ly + dy), an, { color: 'rgba(255,0,110,0.75)', bord: 0 }), body);
         }
-        emit(3, from, to, textTags(s, pos, an), body);
+        emit(3, from, to, textTags(s, pos, an), hot ? hotBody(t, firsts[i]) : body);
       });
     }
     return out;
@@ -538,5 +583,5 @@
     ].join('\n');
   }
 
-  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, wordBox, getTimedWords, getAnimState, unitFxOf, drawUnits, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
+  return { FONTS, fontInfo, resolveAnim, isKaraoke, karaokeColors, wrapWidthOf, displayTextOf, wordBox, getTimedWords, getAnimState, unitFxOf, drawUnits, paintHot, lineStarts, getStaticStyle, measureLayout, wrapKaraokeWords, parseColor, buildCaptionAss };
 });

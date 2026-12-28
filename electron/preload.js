@@ -16,6 +16,30 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   searchFreeAudio: (params) => ipcRenderer.invoke('audio:search-free', params),
   downloadFreeAudio: (item) => ipcRenderer.invoke('audio:download-free', item),
 
+  searchOnline: (params) => ipcRenderer.invoke('online:search', params),
+  downloadOnline: (item) => ipcRenderer.invoke('online:download', item),
+  onlineCovers: (q) => ipcRenderer.invoke('online:covers', q),
+  openSourcePage: (url) => ipcRenderer.invoke('online:open-page', url),
+  getKhoAsset: (relPath) => ipcRenderer.invoke('kho:get', relPath),
+
+  // Tab Công cụ
+  tools: {
+    framesOpen: (p) => ipcRenderer.invoke('mt:frames-open', p),
+    framesNext: (id) => ipcRenderer.invoke('mt:frames-next', id),
+    close: (id) => ipcRenderer.invoke('mt:close', id),
+    sinkOpen: (p) => ipcRenderer.invoke('mt:sink-open', p),
+    sinkFrame: (id, bytes) => ipcRenderer.invoke('mt:sink-frame', id, bytes),
+    sinkEnd: (id) => ipcRenderer.invoke('mt:sink-end', id),
+    pcm: (p) => ipcRenderer.invoke('mt:pcm', p),
+    run: (p) => ipcRenderer.invoke('mt:run', p),
+    cancel: (token) => ipcRenderer.invoke('mt:cancel', token),
+    model: (name) => ipcRenderer.invoke('mt:model', name),
+    save: (p) => ipcRenderer.invoke('mt:save', p),
+    pick: (kind) => ipcRenderer.invoke('mt:pick', kind),
+    resolve: (p) => ipcRenderer.invoke('mt:resolve', p),
+    onProgress: (cb) => ipcRenderer.on('mt:progress', (_e, d) => cb(d))
+  },
+
   // Ghi màn hình
   recShowBar: () => ipcRenderer.invoke('rec:show-bar'),
   recHideBar: (restore) => ipcRenderer.invoke('rec:hide-bar', restore),
@@ -76,6 +100,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   transcribeAudio: (payload) => ipcRenderer.invoke('ai:transcribe-audio', payload),
   analyzeFrame: (payload) => ipcRenderer.invoke('ai:analyze-frame', payload),
   generateImage: (payload) => ipcRenderer.invoke('ai:generate-image', payload),
+  generateMusic: (payload) => ipcRenderer.invoke('ai:generate-music', payload),
   textToSpeech: (payload) => ipcRenderer.invoke('ai:text-to-speech', payload),
   freeTextToSpeech: (payload) => ipcRenderer.invoke('tts:free-speak', payload),
   openLutDialog: () => ipcRenderer.invoke('dialog:open-lut'),

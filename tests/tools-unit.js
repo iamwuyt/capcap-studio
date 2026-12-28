@@ -1,0 +1,112 @@
+// Kiểm thử phần tính toán của tab Công cụ và các kho trên mạng
+const assert = require('assert');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { Readable } = require('stream');
+const { execFileSync } = require('child_process');
+const T = require('../renderer/js/tools-core');
+const Painted = require('../renderer/js/painted');
+const Kho = require('../renderer/js/kho-catalog');
+const Covers = require('../renderer/js/covers');
+const online = require('../electron/online-assets');
+const mediaTools = require('../electron/media-tools');
+const engine = require('../electron/ffmpeg-engine');
+const CaptionAss = require('../renderer/js/caption-ass');
+const Playback = require('../renderer/js/playback-engine');
+
+module.exports = async () => {
+  console.log('--- Tab Cong cu va kho tai nguyen ---');
+  // Kho
+  const all = [...Kho.MUSIC, ...Kho.SFX, ...Kho.STICKERS, ...Kho.ANIMATED];
+  assert(all.length > 2500 && new Set(all.map((x) => x.id)).size === all.length, `Kho có ${all.length} mục, không được trùng mã`);
+  assert(all.every((x) => /^[\w-]+\/[\w.-]+\.(ogg|webp|webm)$/.test(x.file) && x.name && x.cat), 'Mục trong kho phải đủ tên, nhóm, tệp');
+  assert(/raw\.githubusercontent\.com\/iamwuyt\/capcap-studio\/[0-9a-f]{40}\/$/.test(Kho.BASE), 'Kho phải ghim theo commit');
+  Covers.ALL.forEach((n) => assert(fs.existsSync(path.join(__dirname, '..', 'assets', 'covers', `${n}.webp`)), `Thiếu ảnh bìa ${n}`));
+  Object.values(Covers.MAP).forEach(([l]) => l.split(',').forEach((n) => assert(Covers.ALL.includes(n), `Ảnh bìa ${n} không có trong danh sách`)));
+
+  // Pixabay, Freesound
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'kho-'));
+  const body = (o, status = 200) => async (url) => { assert(online.allowed(url)); body.last = url; if (status !== 200) throw Object.assign(new Error('x'), { status }); const r = Readable.from([Buffer.from(typeof o === 'string' ? o : JSON.stringify(o))]); r.headers = {}; return r; };
+  assert.deepStrictEqual(await online.searchPixabay({ q: 'a' }, tmp), { ok: false, needKey: true });
+  const px = await online.searchPixabay({ key: 'K', q: 'biển', kind: 'video' }, tmp, body({ totalHits: 90, hits: [
+    { id: 5, tags: 'sea', user: 'An', duration: 9, pageURL: 'https://pixabay.com/videos/5/', videos: { large: { url: '', size: 0 }, medium: { url: 'https://cdn.pixabay.com/m.mp4', width: 1920, height: 1080 }, tiny: { url: 'https://cdn.pixabay.com/t.mp4', width: 640, height: 360, thumbnail: 'https://cdn.pixabay.com/t.jpg' } } },
+    { id: 6, videos: { medium: { url: 'https://evil.example/x.mp4', width: 1920, height: 1080 } } }] }));
+  assert(px.ok && px.more && px.items.length === 1 && px.items[0].url.endsWith('m.mp4') && px.items[0].thumb.endsWith('t.jpg'), 'Pixabay video');
+  assert(/lang=vi/.test(body.last) && /safesearch=true/.test(body.last));
+  let hits = 0;
+  await online.searchPixabay({ key: 'K', q: 'biển', kind: 'video' }, tmp, async () => { hits++; throw new Error('không được gọi mạng'); });
+  assert.strictEqual(hits, 0, 'Kết quả Pixabay phải được nhớ 24 giờ');
+  assert(!fs.readdirSync(tmp).some((f) => fs.readFileSync(path.join(tmp, f), 'utf8').includes('"K"')), 'Không lưu khóa vào bộ nhớ tạm');
+  const fsr = await online.searchFreesound({ key: 'K', q: 'bell' }, tmp, body({ next: null, results: [
+    { id: 1, name: 'a', username: 'u', duration: 1, license: 'http://creativecommons.org/publicdomain/zero/1.0/', previews: { 'preview-hq-mp3': 'https://cdn.freesound.org/a.mp3' } },
+    { id: 2, name: 'b', username: 'u', duration: 1, license: 'https://creativecommons.org/licenses/by/4.0/', previews: { 'preview-hq-mp3': 'https://cdn.freesound.org/b.mp3' } },
+    { id: 3, name: 'c', username: 'u', duration: 1, license: 'https://creativecommons.org/licenses/by-nc/4.0/', previews: { 'preview-hq-mp3': 'https://cdn.freesound.org/c.mp3' } }] }));
+  assert.deepStrictEqual(fsr.items.map((x) => [x.id, x.needCredit]), [['fs_1', false], ['fs_2', true]], 'Freesound phải bỏ giấy phép phi thương mại');
+  assert.strictEqual((await online.searchFreesound({ key: 'K', q: 'z' }, tmp, body('', 429))).status, 429);
+  for (const bad of ['../a.ogg', 'nhac/../../a.ogg', 'nhac/a.exe', '/etc/x.ogg', '']) await assert.rejects(online.downloadKho(bad, Kho.BASE, tmp, body('x')), `Phải chặn ${bad}`);
+  assert.strictEqual(fs.readFileSync(await online.downloadKho('nhac/a.ogg', Kho.BASE, tmp, body('xyz')), 'utf8'), 'xyz');
+  // Mô hình tải hỏng thì không được dùng
+  await assert.rejects(mediaTools.model('yunet.onnx', Kho.BASE, tmp, () => {}, body('hong')), /hỏng/);
+  await assert.rejects(mediaTools.model('../x', Kho.BASE, tmp));
+  assert(!fs.existsSync(path.join(tmp, 'yunet.onnx')));
+
+  // Phụ đề, cắt dồn
+  const srt = T.toSrt([{ start: 1.5, duration: 2, text: 'Xin chào' }, { start: 3661, duration: 1.25, text: 'Hai\ndòng' }]);
+  assert.deepStrictEqual(T.parseSrt(srt), [{ start: 1.5, duration: 2, text: 'Xin chào' }, { start: 3661, duration: 1.25, text: 'Hai\ndòng' }]);
+  let k = 0;
+  const cut = T.rippleCut([
+    { id: 'v', type: 'video', start: 0, duration: 10, trimStart: 2, speed: 2 },
+    { id: 'm', type: 'audio', keepWhole: true, start: 0, duration: 10 },
+    { id: 't', type: 'text', start: 1, duration: 4, text: 'a b c', words: [{ word: 'a', start: 1, end: 2 }, { word: 'b', start: 2, end: 3 }, { word: 'c', start: 3, end: 5 }] }
+  ], [[2, 3]], () => `n${k++}`);
+  assert.deepStrictEqual(cut.clips.map((c) => [c.id, c.start, c.duration, c.trimStart]), [['v', 0, 2, 2], ['n0', 2, 7, 8], ['m', 0, 9, undefined], ['t', 1, 3, undefined]]);
+  assert.strictEqual(cut.clips[3].text, 'a c');
+  assert.deepStrictEqual(['ừm', 'à', 'uhm', 'Ờ', 'anh', 'ạ', 'em', 'ơi'].map(T.isFiller), [true, true, true, true, false, false, false, false]);
+
+  // Hạ nhạc: xem trước và FFmpeg cùng một mức
+  const duck = { to: 0.2, spans: [[2, 3]] };
+  assert(T.duckGain(duck, 1) === 1 && Math.abs(T.duckGain(duck, 2.5) - 0.2) < 1e-9 && Math.abs(T.duckGain(duck, 1.875) - 0.6) < 1e-9);
+  const af = engine.buildAudioFilterForClip({ start: 1, duration: 6, duck }, 6);
+  assert(/volume='1-0\.8\*/.test(af) && af.includes('t-0.75'), `Bộ lọc hạ nhạc sai: ${af}`);
+  const raw = execFileSync(engine.resolveBinary('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'sine=f=440:r=48000:d=6', '-af', af, '-ac', '1', '-f', 'f32le', '-'], { maxBuffer: 1e8 });
+  const pcm = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length));
+  const level = (t) => { let s = 0; for (let i = 0; i < 4800; i++) s += pcm[Math.round(t * 48000) + i] ** 2; return Math.sqrt(s / 4800); };
+  assert(Math.abs(level(1.4) / level(4) - 0.2) < 0.02, `Hạ nhạc khi xuất ra ${(level(1.4) / level(4)).toFixed(3)}`);
+  assert.strictEqual(typeof Playback.createEngine, 'function');
+
+  // Nhạc, nhịp, chia ô, lời hát, đoạn ngắn
+  const fit = T.fitMusic(10, [0.5, 1, 9], 25);
+  assert(Math.abs(fit.reduce((n, p) => n + p.dur, 0) - 25) < 0.01 && fit.every((p) => p.from + p.dur <= 10.001));
+  assert.deepStrictEqual(T.beatCuts([0.5, 1, 1.5, 2, 2.5], 3, 0.9), [0, 1, 2, 2.9]);
+  for (const g of Object.values(T.GRIDS)) { assert.strictEqual(g.cells.length, g.n); g.cells.forEach((c) => { const p = T.cellPlacement(c, 1920, 1080, 540, 960); assert(p.crop.w <= 1 && p.crop.h <= 1 && p.scale > 0); }); }
+  assert.deepStrictEqual(T.alignLyrics(['Một con vịt', 'xòe hai cánh', 'nó kêu'], [{ word: 'một', start: 1, end: 1.2 }, { word: 'con', start: 1.2, end: 1.5 }, { word: 'vịt', start: 1.5, end: 2 }, { word: 'nó', start: 6, end: 6.3 }, { word: 'kêu', start: 6.3, end: 7 }], 10).map((l) => l.start), [1, 2, 6]);
+  assert(T.sliceLong([], 100, 30).length === 3);
+  assert.deepStrictEqual(T.parseCsv('Tên;Giá\n"a;b";2\n'), [['Tên', 'Giá'], ['a;b', '2']]);
+  assert.deepStrictEqual(T.fillRow(['Xe {tên}', 'Giá {GIÁ}'], ['Tên', 'Giá'], ['A', '1']), ['Xe A', 'Giá 1']);
+
+  // Bám vật: ô vuông chạy chéo, lệch không quá 1 px
+  const [W, H] = [160, 120];
+  const scene = (x, y) => { const g = new Float32Array(W * H); for (let i = 0; i < g.length; i++) g[i] = 40 + 20 * Math.sin(i * 0.37) + 15 * Math.sin(((i / W) | 0) * 0.5); for (let j = 0; j < 20; j++) for (let i = 0; i < 20; i++) g[(y + j) * W + x + i] = ((j >> 2) + (i >> 2)) % 2 ? 230 : 90 + i * 4; return g; };
+  const step = T.createTracker(scene(20, 20), W, H, { x: 20, y: 20, w: 20, h: 20 });
+  for (let f = 1; f < 30; f++) { const p = step(scene(20 + f * 3, 20 + f * 2)); assert(Math.hypot(p.x - 30 - f * 3, p.y - 30 - f * 2) < 1, `Bám vật lệch ở khung ${f}`); }
+  const moved = Painted.at({ posX: 5, posY: 0, scale: 100, follow: { path: [[0, 0.5, 0.5, 1], [1, 0.7, 0.5, 2]], zoom: true } }, 1, 100, 100);
+  assert(Math.abs(moved.posX - 25) < 1e-6 && moved.scale === 200);
+
+  // Cân màu: cùng một ảnh thì LUT phải giữ nguyên màu
+  const st = T.colorStats(new Uint8ClampedArray([200, 100, 50, 255, 180, 90, 60, 255, 20, 30, 40, 255]));
+  const cube = T.matchCube(st, st, 1, 3).split('\n').slice(2).map((l) => l.split(' ').map(Number));
+  assert(cube.length === 27 && cube.every((v, i) => [i % 3, Math.floor(i / 3) % 3, Math.floor(i / 9)].every((q, n) => Math.abs(v[n] - q / 2) < 0.002)));
+
+  // Tô từ khóa: thẻ ASS đổi màu đúng từ
+  const ass = CaptionAss.buildCaptionAss([{ type: 'text', text: 'Giảm 50% nay', hot: [1], hotColor: '#00ff00', color: '#ffffff', start: 0, duration: 1, captionAnim: 'none', strokeWidth: 0 }], {});
+  assert(/Giảm \{\\1c&H00FF00&\}50%\{\\1c&HFFFFFF&\} ?nay/.test(ass), 'Thẻ màu từ khóa sai');
+
+  // Video trong suốt từ công cụ phải được xuất kèm alpha
+  const args = mediaTools.buildArgs({ kind: 'cutout', file: 'a.mp4', mask: 'm.mkv', start: 0, dur: 1, fps: 30, w: 100, h: 100, outline: 6, color: '#ff0000' }, 'o.webm').join(' ');
+  assert(args.includes('yuva420p') && args.includes('0xff0000'));
+  assert.throws(() => mediaTools.buildArgs({ kind: 'khac' }, 'o'));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`  OK ${all.length} tai nguyen, Pixabay, Freesound, mo hinh, phu de, ha nhac, chia o, bam vat, can mau, tu khoa`);
+};
+if (require.main === module) module.exports().catch((e) => { console.error(e); process.exit(1); });

@@ -7,6 +7,7 @@ const motionFx = require('../renderer/js/motion-fx-engine');
 const colorVoiceTts = require('../renderer/js/color-voice-tts');
 const captionAss = require('../renderer/js/caption-ass');
 const fxPack = require('../renderer/js/fx-pack');
+const toolsCore = require('../renderer/js/tools-core');
 
 let customFfmpegPath = '';
 let customFfprobePath = '';
@@ -137,6 +138,8 @@ async function probeMedia(filePath) {
     const rot = Math.abs(Number(side ? side.rotation : (vStream.tags && vStream.tags.rotate)) || 0) % 180;
     if (rot === 90) [width, height] = [height, width];
   }
+  // WebM trong suốt giữ kênh alpha ở luồng phụ, pix_fmt chỉ báo yuv420p
+  const webmAlpha = Boolean(vStream && /^vp[89]$/.test(vStream.codec_name) && String((vStream.tags || {}).alpha_mode || (vStream.tags || {}).ALPHA_MODE || '') === '1');
   return {
     duration: parseFloat((parsed.format && parsed.format.duration) || (vStream && vStream.duration) || 0) || 0,
     width,
@@ -144,7 +147,8 @@ async function probeMedia(filePath) {
     fps,
     hasVideo: Boolean(vStream),
     hasAudio: Boolean(aStream),
-    hasAlpha: Boolean(vStream && /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(vStream.pix_fmt || '')),
+    hasAlpha: webmAlpha || Boolean(vStream && /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(vStream.pix_fmt || '')),
+    alphaDecoder: webmAlpha ? `libvpx${vStream.codec_name === 'vp9' ? '-vp9' : ''}` : '',
     videoCodec: vStream ? vStream.codec_name : '',
     audioCodec: aStream ? aStream.codec_name : ''
   };
@@ -418,8 +422,10 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const motion = getClipMotion(clip, 't', view, isOverlay);
   const steady = isConst(motion.scale) && motion.sx === '1' && motion.sy === '1';
   const pre = steady ? Number(motion.scale) : Math.max(0.05, Math.min(2, getMaxScale(clip) * 1.07));
-  const lw = even(srcW * fit * pre);
-  const lh = even(srcH * fit * pre);
+  // Cắt giữa khung khi chia ô: chỉ giữ phần nhìn thấy
+  const crop = clip.crop ? { w: Math.max(0.02, Math.min(1, Number(clip.crop.w) || 1)), h: Math.max(0.02, Math.min(1, Number(clip.crop.h) || 1)) } : null;
+  const lw = even(srcW * fit * pre * (crop ? crop.w : 1));
+  const lh = even(srcH * fit * pre * (crop ? crop.h : 1));
 
   const chroma = clip.chromaKey && clip.chromaKey.enabled ? motionFx.buildChromaKeyFfmpegFilter(clip.chromaKey) : '';
   const mask = motionFx.buildMaskFfmpegFilter(clip.mask, lw, lh);
@@ -427,7 +433,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const freeRot = rot % 90 !== 0;
   const needAlpha = Boolean(clip.hasAlpha || chroma || mask || freeRot || motion.spin || motion.opacity !== '1');
 
-  const head = [`scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
+  const head = [...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
   if (clip.opticalFlow) head.push(`minterpolate=fps=${fps}:mi_mode=blend`);
   const color = buildColorFilters(clip);
   let cur = `${key}c0`;
@@ -591,7 +597,8 @@ function buildAudioFilterForClip(clip, clipDur, targetLoudness = -16) {
   } else if (speed !== 1) {
     aChain.push(buildAtempoChain(speed));
   }
-  // Rõ dần và nhỏ dần tính theo timeline nên phải chạy sau khi đổi tốc độ
+  // Rõ dần, nhỏ dần và hạ nhạc tính theo timeline nên phải chạy sau khi đổi tốc độ
+  if (clip.duck) aChain.push('asetpts=N/SR/TB', ...toolsCore.duckFilters(clip.duck, Number(clip.start) || 0, Math.max(0.1, Number(clipDur) || 3)));
   aChain.push(...fades, 'apad', `atrim=duration=${Math.max(0.1, Number(clipDur) || 3).toFixed(3)}`);
   aChain.push('aresample=48000', 'aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo');
   return aChain.join(',');
@@ -622,6 +629,7 @@ function buildExportCommand(job, srtPath = '') {
   const manyVideos = [...clips, ...overlayClips].filter((c) => c.type !== 'image').length > 6;
   const pushInput = (clip, dur) => {
     if (manyVideos && clip.type !== 'image' && clip.type !== 'audio') args.push('-threads', '2');
+    if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', clip.alphaDecoder);
     if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', clip.filePath);
     else args.push('-ss', String(Math.max(0, Number(clip.trimStart) || 0)), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
@@ -727,6 +735,17 @@ function buildExportCommand(job, srtPath = '') {
     mixLabels.push(`[${label}]`);
   };
 
+  // Motion graphics và chữ vẽ sẵn: đúng cỡ khung xuất, nền trong suốt
+  const pushPainted = (mc, i) => {
+    const start = Math.max(0, Number(mc.start) || 0);
+    args.push('-i', mc.filePath);
+    filterParts.push(`[${nextInputIdx++}:v]format=rgba,setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[mg${i}]`);
+    filterParts.push(`[${finalVideoLabel}][mg${i}]overlay=0:0:eof_action=pass:enable='between(t,${num(start, 3)},${num(start + clipDurOf(mc) - 0.5 / fps, 3)})',format=yuv420p[vmg${i}]`);
+    finalVideoLabel = `vmg${i}`;
+  };
+  // Chữ nằm sau người: trên V1, dưới mọi lớp V2 trở lên
+  (job.motionClips || []).forEach((mc, i) => { if (mc.under) pushPainted(mc, i); });
+
   overlayClips.forEach((oc, oIdx) => {
     const inIdx = nextInputIdx++;
     const dur = clipDurOf(oc);
@@ -753,14 +772,8 @@ function buildExportCommand(job, srtPath = '') {
     }
   });
 
-  // Motion graphics đã dựng sẵn đúng cỡ khung xuất, nằm trên mọi lớp hình như bản xem trước
-  (job.motionClips || []).forEach((mc, i) => {
-    const start = Math.max(0, Number(mc.start) || 0);
-    args.push('-i', mc.filePath);
-    filterParts.push(`[${nextInputIdx++}:v]format=rgba,setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[mg${i}]`);
-    filterParts.push(`[${finalVideoLabel}][mg${i}]overlay=0:0:eof_action=pass:enable='between(t,${num(start, 3)},${num(start + clipDurOf(mc) - 0.5 / fps, 3)})',format=yuv420p[vmg${i}]`);
-    finalVideoLabel = `vmg${i}`;
-  });
+  // Motion graphics nằm trên mọi lớp hình như bản xem trước
+  (job.motionClips || []).forEach((mc, i) => { if (!mc.under) pushPainted(mc, i); });
 
   if (srtPath && fs.existsSync(srtPath)) {
     const esc = colorVoiceTts.escapeFfmpegPath;
@@ -890,7 +903,7 @@ async function attachMediaInfo(job) {
     if (!cache.has(c.filePath)) cache.set(c.filePath, probeMedia(c.filePath).catch(() => null));
     const info = await cache.get(c.filePath);
     if (!info) return c;
-    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, hasAlpha: info.hasAlpha };
+    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder };
   }));
   return {
     ...job,

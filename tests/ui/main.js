@@ -720,6 +720,45 @@ const tests = [
     await js(`document.documentElement.setAttribute('data-theme', 'dark')`);
     assert(!Object.keys(bad).length, JSON.stringify(bad));
   }],
+  ['Tab Công cụ: 30 công cụ, chia ô và tô từ khóa xuất ra đúng như xem trước', async () => {
+    const clips = [{ ...video, duration: 1 }, { ...video, id: 'v2', mediaId: 'mi', type: 'image', name: 'blue.png', filePath: file('blue.png'), start: 1, duration: 1, hasAudio: false }, { ...text('k1', 'Giảm 50% hôm nay'), caption: true, track: 'T1', yPos: 80, color: '#ffffff' }];
+    await openProject(makeProject('CongCu', clips, media));
+    await openTab('tools');
+    assert.strictEqual(await js(`document.querySelectorAll('[data-tool]').length`), 30);
+    for (const id of await js(`CapCapTools.TOOLS.map((t) => t.id)`)) {
+      await js(`document.querySelector('[data-tool="${id}"]').click();0`);
+      assert(await js(`Boolean(document.querySelector('.tool-head'))`), `Bảng ${id} không mở`);
+      await js(`document.querySelector('[data-do="back"]').click();0`);
+    }
+    await js(`CapCapTools.run('chia-o', { grid: 'doc2', gap: 0 })`);
+    await js(`CapCapTools.run('tu-khoa', { color: '#00ff00' })`);
+    await js(`CapCapTools.run('chu-sau-nguoi', {})`);
+    const s = await state();
+    const [a, b] = ['v1', 'v2'].map((id) => s.clips.find((c) => c.id === id));
+    assert(a.track === 'V1' && b.track === 'V2' && b.start === 0, `Chia ô sai lớp ${a.track} ${b.track} ${b.start}`);
+    const out = await js(`CapCapTools.context().exportVariant({ name: 'congcu' }, () => false)`);
+    const shot = await js(`(() => { const c = CapCapTools.context(); c.seek(0.5); return new Promise((r) => setTimeout(() => { c.select(null); c.seek(0.5); const k = document.getElementById('previewCanvas'); const x = k.getContext('2d'); r([[0.5, 0.2], [0.5, 0.6]].map(([u, v]) => [...x.getImageData(k.width * u, k.height * v, 1, 1).data].slice(0, 3))); }, 900)); })()`);
+    assert(shot[0][0] > 200 && shot[1][2] > 200, `Ô trên phải đỏ, ô dưới phải xanh: ${JSON.stringify(shot)}`);
+    fs.copyFileSync(out, path.join(TMP, 'congcu.mp4'));
+    await click('btnUndo');
+  }],
+  ['Kho GitHub, Pixabay, Freesound: danh sách, tìm kiếm và đòi khóa', async () => {
+    await openTab('audio');
+    await js(`document.querySelector('[data-audiosub="sfx"]').click();0`);
+    const n = await js(`document.querySelectorAll('.bgm-row').length`);
+    assert(n > 700, `Hiệu ứng âm thanh chỉ có ${n}`);
+    assert(await js(`[...document.querySelectorAll('.bgm-row img')].every((i) => i.getAttribute('src').startsWith('../assets/covers/'))`), 'Mỗi âm thanh phải có ảnh bìa thật');
+    await js(`(() => { const i = document.querySelector('[data-lib-q]'); i.value = 'tiền'; i.dispatchEvent(new Event('input')); })();0`);
+    await sleep(450);
+    const m = await js(`document.querySelectorAll('.bgm-row').length`);
+    assert(m > 0 && m < 60, `Tìm "tiền" ra ${m}`);
+    await js(`(() => { const i = document.querySelector('[data-lib-q]'); i.value = ''; i.dispatchEvent(new Event('input')); })();0`);
+    await sleep(300);
+    await openTab('media');
+    await js(`document.querySelector('[data-msub="pixabay"]').click();document.getElementById('pixabayQuery').value='biển';document.getElementById('btnPixabay').click();0`);
+    await until(() => js(`document.getElementById('aiModal').classList.contains('open')`), 'mở chỗ gắn key Pixabay', 5000);
+    await js(`document.querySelector('[data-close-modal="aiModal"]').click();document.querySelector('[data-msub="project"]').click();0`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

@@ -13,6 +13,12 @@ Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành ph
 | Nhạc nền trong `assets/library/music` | FreePD | CC0 1.0 | https://freepd.com (Kevin MacLeod, Alexander Nakarada, Bryan Teoh, Rafael Krux và các tác giả khác) |
 | Hiệu ứng âm thanh trong `assets/library/sfx` | gói npm `media-cut-workbench-sounds-sfx` 0.1.0 | CC0 1.0 | Kenney, Ben Burnes, The Motion Monkey, Wyzowl, code4fukui và các tác giả khác |
 | Nhãn cảm xúc trong `assets/library/stickers` | Fluent Emoji 3D | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji |
+| Ảnh bìa trong `assets/covers`, ảnh minh họa `assets/sample-*.jpg` | ảnh chụp thật, đã thu nhỏ | CC0 1.0, giấy phép Unsplash, giấy phép Pexels | Ivan Fonin (CC0); Ashim D'Silva, Luca Bravo, Nattu Adnan, Rob Bye, Tj Holowaychuk, Carmine De Fazio, Jay Ruzesky, Jonas Nilsson Lee, Julia Craice, Martin Adams, Mr. Lee, Pablo García Saldaña, Ryan Schroeder, SpaceX, Viktor Forgacs, Leigh Kendell và các tác giả khác qua bộ hình nền của elementary OS; bộ ảnh thử Kodak Photo CD (dùng tự do) |
+| ONNX Runtime Web trong `renderer/vendor` | 1.31.1 | MIT, © Microsoft Corporation | https://github.com/microsoft/onnxruntime |
+
+Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/capcap-studio/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.
+
+Ảnh và video Pixabay, âm thanh Freesound tìm bằng khóa riêng của người dùng, theo điều khoản của hai trang này. API Freesound miễn phí cho mục đích phi thương mại.
 
 Nhạc tìm online qua Openverse không đi kèm ứng dụng; mỗi bài giữ giấy phép riêng (CC0, phạm vi công cộng hoặc CC BY).
 

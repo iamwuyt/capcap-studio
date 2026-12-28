@@ -5,6 +5,9 @@ const os = require('os');
 const ffmpegEngine = require('./ffmpeg-engine');
 const aiService = require('./ai-service');
 const freeAudio = require('./free-audio');
+const online = require('./online-assets');
+const mediaTools = require('./media-tools');
+const khoCatalog = require('../renderer/js/kho-catalog');
 const { setupRecording } = require('./rec-windows');
 
 let mainWindow = null;
@@ -55,7 +58,7 @@ function getDirSizeBytes(dirPath) {
   return total;
 }
 
-const SECRET_KEYS = ['geminiKey', 'groqKey'];
+const SECRET_KEYS = ['geminiKey', 'groqKey', 'pixabayKey', 'freesoundKey'];
 
 function canEncrypt() {
   try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
@@ -275,6 +278,74 @@ ipcMain.handle('audio:download-free', async (_e, item) => {
     return { ok: false, error: err.message };
   }
 });
+
+const onlineCacheDir = () => path.join(app.getPath('userData'), 'online-cache');
+const libraryFile = async (load) => {
+  try {
+    const filePath = await load(path.join(getDefaultProjectDir(), '_library'));
+    return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+  } catch (err) {
+    return { ok: false, status: err.status || 0, error: err.message };
+  }
+};
+ipcMain.handle('online:search', (_e, params) => {
+  const p = params || {};
+  const cfg = loadConfig();
+  return p.source === 'freesound'
+    ? online.searchFreesound({ ...p, key: cfg.freesoundKey }, onlineCacheDir())
+    : online.searchPixabay({ ...p, key: cfg.pixabayKey }, onlineCacheDir());
+});
+ipcMain.handle('online:download', (_e, item) => libraryFile((dir) => online.download(item || {}, path.join(dir, 'online'))));
+ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
+ipcMain.handle('online:open-page', (_e, url) => {
+  if (/^https:\/\/(pixabay\.com|freesound\.org)\//i.test(String(url || ''))) shell.openExternal(url);
+});
+ipcMain.handle('kho:get', (_e, relPath) => libraryFile((dir) => online.downloadKho(relPath, khoCatalog.BASE, dir)));
+
+// ===== Tab Công cụ =====
+const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');
+const toolTmpDir = () => path.join(app.getPath('userData'), 'tool-tmp');
+const toolOutDir = () => path.join(getDefaultProjectDir(), '_library', 'cong-cu');
+const sendTool = (data) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mt:progress', data); };
+const safely = (fn) => async (_e, ...args) => { try { return await fn(...args); } catch (err) { return { ok: false, error: err.message }; } };
+ipcMain.handle('mt:frames-open', safely((p) => mediaTools.framesOpen(ffmpegBin(), p || {})));
+ipcMain.handle('mt:frames-next', (_e, id) => mediaTools.framesNext(id));
+ipcMain.handle('mt:close', (_e, id) => mediaTools.close(id));
+ipcMain.handle('mt:sink-open', safely((p) => mediaTools.sinkOpen(ffmpegBin(), toolTmpDir(), p || {})));
+ipcMain.handle('mt:sink-frame', (_e, id, bytes) => mediaTools.sinkFrame(id, bytes));
+ipcMain.handle('mt:sink-end', safely((id) => mediaTools.sinkEnd(id)));
+ipcMain.handle('mt:pcm', safely((p) => mediaTools.pcm(ffmpegBin(), p || {})));
+ipcMain.handle('mt:cancel', (_e, token) => mediaTools.cancel(token));
+ipcMain.handle('mt:run', safely(async (p) => {
+  const res = await mediaTools.run(ffmpegBin(), toolOutDir(), p || {}, (v) => sendTool({ token: p.token, value: v }));
+  return res.ok ? { ...res, probe: await ffmpegEngine.probeMedia(res.filePath).catch(() => null) } : res;
+}));
+ipcMain.handle('mt:model', safely(async (name) => ({ ok: true, filePath: await mediaTools.model(name, khoCatalog.BASE, path.join(app.getPath('userData'), 'models'), (v) => sendTool({ model: name, value: v })) })));
+// Lưu kết quả ảnh, âm thanh, LUT của công cụ thành tệp trong kho của người dùng
+ipcMain.handle('mt:save', safely(async ({ name, ext, bytes, from }) => {
+  if (!/^(png|jpg|wav|cube)$/.test(ext || '')) throw new Error('Định dạng không hợp lệ');
+  const dir = toolOutDir();
+  fs.mkdirSync(dir, { recursive: true });
+  const filePath = path.join(dir, `${String(name || 'CongCu').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'CongCu'}_${Date.now()}_${Math.random().toString(36).slice(2, 5)}.${ext}`);
+  if (from) { if (!isInside(toolTmpDir(), from)) throw new Error('Tệp không hợp lệ'); fs.copyFileSync(from, filePath); fs.rmSync(from, { force: true }); } else fs.writeFileSync(filePath, Buffer.from(bytes));
+  return { ok: true, filePath, probe: ext === 'cube' ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+}));
+ipcMain.handle('mt:pick', safely(async (kind) => {
+  const KINDS = { srt: ['Phụ đề', ['srt', 'vtt', 'txt']], table: ['Bảng', ['xlsx', 'csv', 'tsv', 'txt']], image: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp']], media: ['Ảnh và video', ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v']] };
+  const [name, extensions] = KINDS[kind] || KINDS.image;
+  const res = await dialog.showOpenDialog(mainWindow, { properties: kind === 'media' ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name, extensions }] });
+  if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+  const files = [];
+  for (const filePath of res.filePaths) files.push({ filePath, name: path.basename(filePath), probe: ['srt', 'table'].includes(kind) ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) });
+  if (['srt', 'table'].includes(kind) && fs.statSync(res.filePaths[0]).size > 20 * 1024 * 1024) throw new Error('Tệp quá lớn');
+  return { ok: true, files, bytes: ['srt', 'table'].includes(kind) ? new Uint8Array(fs.readFileSync(res.filePaths[0])) : null };
+}));
+// Ảnh, video ghi trong bảng tính: đường dẫn đầy đủ, hoặc tên tệp nằm cạnh bảng
+ipcMain.handle('mt:resolve', safely(async ({ base, names }) => ({ ok: true, files: await Promise.all((names || []).slice(0, 500).map(async (nm) => {
+  const p = path.isAbsolute(nm) ? nm : path.join(path.dirname(base), nm);
+  if (!/\.(png|jpe?g|webp|mp4|mov|mkv|webm|avi|m4v)$/i.test(p) || !fs.existsSync(p)) return null;
+  return { filePath: p, name: path.basename(p), probe: await ffmpegEngine.probeMedia(p).catch(() => null) };
+})) })));
 
 ipcMain.handle('dialog:open-media', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
@@ -630,6 +701,8 @@ ipcMain.handle('ai:analyze-frame', async (_e, payload) => {
 ipcMain.handle('ai:generate-image', async (_e, payload) => {
   return aiService.toResult(() => aiService.generateImage(payload));
 });
+
+ipcMain.handle('ai:generate-music', async (_e, payload) => aiService.toResult(() => aiService.generateMusic(payload)));
 
 ipcMain.handle('ai:text-to-speech', async (_e, payload) => {
   return aiService.toResult(() => aiService.textToSpeech(payload));
