@@ -492,10 +492,20 @@
             <span id="geminiConnStatus" style="font-size:11.5px;color:var(--text-muted);">Chưa kiểm tra</span>
           </div>
           <div class="ai-row">
-            <input type="password" id="geminiKeyInput" class="text-input" placeholder="Dán Gemini API Key bắt đầu bằng AIza..." />
+            <input type="password" id="geminiKeyInput" class="text-input" placeholder="Gemini API Key" />
+            <button class="btn-secondary" data-get-key="https://aistudio.google.com/apikey">Lấy key</button>
             <button class="btn-secondary" id="btnToggleGeminiVis">Hiện</button>
-            <button class="btn-primary" id="btnTestGemini">Kiểm tra kết nối</button>
+            <button class="btn-primary" id="btnTestGemini">Kiểm tra</button>
           </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy key</b>, đăng nhập Google, đồng ý điều khoản nếu được hỏi.</li>
+              <li>Bấm <b>Create API key</b>, chép key.</li>
+              <li>Dán vào ô trên, bấm <b>Kiểm tra</b> rồi <b>Lưu cấu hình</b>.</li>
+            </ol>
+            <p>Key cũ báo lỗi: Google đang bỏ loại key cũ, hãy tạo key mới.</p>
+          </details>
         </div>
 
         <div class="ai-provider-card">
@@ -504,10 +514,20 @@
             <span id="groqConnStatus" style="font-size:11.5px;color:var(--text-muted);">Chưa kiểm tra</span>
           </div>
           <div class="ai-row">
-            <input type="password" id="groqKeyInput" class="text-input" placeholder="Dán Groq API Key bắt đầu bằng gsk_..." />
+            <input type="password" id="groqKeyInput" class="text-input" placeholder="Groq API Key gsk_..." />
+            <button class="btn-secondary" data-get-key="https://console.groq.com/keys">Lấy key</button>
             <button class="btn-secondary" id="btnToggleGroqVis">Hiện</button>
-            <button class="btn-primary" id="btnTestGroq">Kiểm tra kết nối</button>
+            <button class="btn-primary" id="btnTestGroq">Kiểm tra</button>
           </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy key</b>, đăng nhập bằng Google hoặc email.</li>
+              <li>Bấm <b>Create API Key</b>, đặt tên bất kỳ.</li>
+              <li>Chép key ngay, Groq chỉ hiện một lần.</li>
+              <li>Dán vào ô trên, bấm <b>Kiểm tra</b> rồi <b>Lưu cấu hình</b>.</li>
+            </ol>
+          </details>
         </div>
 
         <div class="ai-provider-card">
@@ -516,10 +536,27 @@
             <input type="password" id="pixabayKeyInput" class="text-input" placeholder="Pixabay API Key" />
             <button class="btn-secondary" data-get-key="https://pixabay.com/api/docs/">Lấy key</button>
           </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy key</b>, đăng nhập hoặc tạo tài khoản Pixabay.</li>
+              <li>Trên trang vừa mở, kéo tới bảng <b>Parameters</b>. Key nằm cạnh dòng <b>key (required)</b>.</li>
+              <li>Chép, dán vào ô trên, bấm <b>Lưu cấu hình</b>.</li>
+            </ol>
+          </details>
           <div class="ai-row">
             <input type="password" id="freesoundKeyInput" class="text-input" placeholder="Freesound API Key" />
             <button class="btn-secondary" data-get-key="https://freesound.org/apiv2/apply/">Lấy key</button>
           </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy key</b>, đăng nhập hoặc tạo tài khoản Freesound.</li>
+              <li>Điền tên và mô tả ngắn, ví dụ <b>CapCap, dùng cá nhân</b>, rồi gửi.</li>
+              <li>Trong bảng, chép cột <b>Client secret/Api key</b>, không phải Client id.</li>
+              <li>Dán vào ô trên, bấm <b>Lưu cấu hình</b>.</li>
+            </ol>
+          </details>
         </div>
 
         <div class="ai-provider-card" id="khoRiengCard">

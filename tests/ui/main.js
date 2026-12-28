@@ -907,6 +907,26 @@ const tests = [
     const r = JSON.parse(await js(`(async () => { const i = document.querySelector('.media-card .media-thumb img'); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return JSON.stringify([[4, 4], [c.width - 5, 4], [4, c.height - 5], [c.width - 5, c.height - 5]].map(([a, b]) => x.getImageData(a, b, 1, 1).data[0])); })()`));
     assert(r.every((v) => v > 200), `Bốn góc phải có hình, ra ${r}`);
   }],
+  ['Chuyển động nhẹ: clip trượt khi hoàn tác, không chạy khi chọn; hướng dẫn key đủ bốn dịch vụ', async () => {
+    const calm = await js(`matchMedia('(prefers-reduced-motion: reduce)').matches`);
+    await openProject(makeProject('muot', [{ ...video, id: 'm1', start: 0, duration: 1 }, { ...video, id: 'm2', start: 1, duration: 1 }, { ...video, id: 'm3', start: 2, duration: 1 }], media));
+    await sleep(500);
+    const moving = () => js(`document.getElementById('tracksContainer').getAnimations({ subtree: true }).filter((a) => a.effect.getKeyframes().some((k) => 'transform' in k && k.transform !== 'none')).length`);
+    await js(`CapCapTools.context().select('m1');0`);
+    assert.strictEqual(await moving(), 0, 'Chọn clip không được làm clip khác chạy');
+    await js(`document.getElementById('btnDeleteClip').click();0`);
+    if (!calm) assert(await moving() >= 2, 'Xóa clip thì các clip sau phải trượt tới');
+    await sleep(400);
+    assert.strictEqual(await moving(), 0, 'Chuyển động phải kết thúc');
+    assert.deepStrictEqual((await state()).clips.map((c) => c.start), [0, 1]);
+    await menu('open-ai-settings');
+    await sleep(250);
+    assert.strictEqual(await js(`getComputedStyle(document.getElementById('aiModal')).opacity`), '1');
+    assert.deepStrictEqual(await js(`['geminiKeyInput', 'groqKeyInput', 'pixabayKeyInput', 'freesoundKeyInput'].map((i) => { const r = document.getElementById(i).parentElement; return Boolean(r.querySelector('[data-get-key]') && r.nextElementSibling.matches('.kho-guide')); })`), [true, true, true, true]);
+    await js(`document.querySelector('#aiModal [data-close-modal]').click();0`);
+    await sleep(300);
+    assert.strictEqual(await js(`getComputedStyle(document.getElementById('aiModal')).display`), 'none', 'Đóng hộp phải ẩn hẳn');
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

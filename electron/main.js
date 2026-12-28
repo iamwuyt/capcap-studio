@@ -301,7 +301,7 @@ ipcMain.handle('online:search', (_e, params) => {
 ipcMain.handle('online:download', (_e, item) => libraryFile((dir) => online.download(item || {}, path.join(dir, 'online'))));
 ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
 ipcMain.handle('online:open-page', (_e, url) => {
-  if (/^https:\/\/(pixabay\.com\/|freesound\.org\/|github\.com\/settings\/personal-access-tokens\/new)/i.test(String(url || ''))) shell.openExternal(url);
+  if (/^https:\/\/(aistudio\.google\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/settings\/personal-access-tokens\/new)/i.test(String(url || ''))) shell.openExternal(url);
 });
 ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
   ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))

@@ -85,13 +85,18 @@
     const blocks = [['Yêu thích', fav], ...order.map((c) => [c, rest.filter((x) => x.cat === c)])].filter(([, l]) => l.length);
     // Nhiều nhóm cùng lúc thì mỗi nhóm hiện vài mục, bấm để mở cả nhóm; kho hàng nghìn tệp vẫn cuộn nhẹ
     const cap = blocks.length > 2 ? (cut || Infinity) : Infinity;
-    return blocks.map(([name, l]) => `<section class="lib-group"><h4>${esc(name)}</h4>${draw(name === 'Yêu thích' ? l : l.slice(0, cap))}${l.length > cap && name !== 'Yêu thích' ? `<button type="button" class="lib-more" data-lib-more="${esc(name)}">Xem hết ${l.length}</button>` : ''}</section>`).join('') || '<div class="lib-empty">Không có kết quả</div>';
+    return blocks.map(([name, l]) => `<section class="lib-group ${kind === 'sticker' ? 'lazy' : ''}"><h4>${esc(name)}</h4>${draw(name === 'Yêu thích' ? l : l.slice(0, cap))}${l.length > cap && name !== 'Yêu thích' ? `<button type="button" class="lib-more" data-lib-more="${esc(name)}">Xem hết ${l.length}</button>` : ''}</section>`).join('') || '<div class="lib-empty">Không có kết quả</div>';
   }
 
-  const bindDrag = (box, ctx) => box.querySelectorAll('[data-row][draggable]').forEach((el) => {
-    el.addEventListener('dragstart', (e) => { ctx.onDragStart(el.dataset.row); e.dataTransfer.setData('text/plain', el.dataset.row); e.dataTransfer.effectAllowed = 'copy'; });
-    el.addEventListener('dragend', () => ctx.onDragStart(null));
-  });
+  const bindDrag = (box, ctx) => {
+    const list = box.querySelector('.bgm-list') || box;
+    list.addEventListener('dragstart', (e) => {
+      const el = e.target.closest && e.target.closest('[data-row][draggable]');
+      if (!el) return;
+      ctx.onDragStart(el.dataset.row); e.dataTransfer.setData('text/plain', el.dataset.row); e.dataTransfer.effectAllowed = 'copy';
+    });
+    list.addEventListener('dragend', () => ctx.onDragStart(null));
+  };
 
   const coverIndex = new Map();
   ['music', 'sfx'].forEach((k) => { const n = {}; LISTS[k].forEach((x) => { n[x.cat] = (n[x.cat] || 0) + 1; coverIndex.set(x.id, n[x.cat] - 1); }); });
@@ -189,18 +194,37 @@
     const cats = Library.categories(LISTS[kind]);
     if (view.stickerCat !== ALL && !cats.includes(view.stickerCat)) view.stickerCat = ALL;
     const list = LISTS[kind].filter((s) => (view.stickerCat === ALL || s.cat === view.stickerCat) && matches(s, view.q.sticker));
+    const cols = Math.max(1, Math.floor((box.clientWidth + 6) / 64)); // đo trước khi dựng, đo sau sẽ ép vẽ cả nghìn ô
     const draw = (l) => `<div class="sticker-grid">${l.map((s) => `<button type="button" class="sticker-cell ${s.id.startsWith('l_') ? 'wide' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}"><img loading="lazy" draggable="false" src="${esc(thumbUrl(s))}" alt="" />${ctx.favStar('sticker', s.id)}</button>`).join('')}</div>`;
     box.innerHTML = `<div class="media-subtabs">${[['sticker', 'Tĩnh'], ['animated', 'Động']].map(([id, n]) => `<button type="button" class="media-subtab ${id === kind ? 'active' : ''}" data-skind="${id}">${n}</button>`).join('')}</div>`
       + bar('sticker', cats, view.stickerCat) + `<div class="bgm-list">${grouped(ctx, 'sticker', list, draw, cats)}</div>`;
     bindBar(box, ctx, (c) => { view.stickerCat = c; });
     box.querySelectorAll('[data-skind]').forEach((b) => b.addEventListener('click', () => { view.stickerKind = b.dataset.skind; ctx.rerender(); }));
-    box.querySelectorAll('.sticker-cell').forEach((b) => {
-      b.addEventListener('click', () => ctx.onAdd(b.dataset.row));
-      if (kind !== 'animated') return;
-      // Rê chuột thì chạy thử, không mở hàng trăm video cùng lúc
-      b.addEventListener('mouseenter', () => { const v = document.createElement('video'); Object.assign(v, { muted: true, loop: true, autoplay: true, src: assetUrl(find(b.dataset.row)) }); v.addEventListener('playing', () => b.classList.add('live')); b.append(v); });
-      b.addEventListener('mouseleave', () => { b.classList.remove('live'); b.querySelectorAll('video').forEach((v) => { v.removeAttribute('src'); v.load(); v.remove(); }); });
+    // Nhóm ngoài tầm nhìn chưa cần vẽ; báo trước chiều cao để thanh cuộn không nhảy
+    const mount = box.querySelector('.bgm-list');
+    mount.querySelectorAll('.lib-group').forEach((g) => {
+      const n = [...g.querySelectorAll('.sticker-cell')].reduce((sum, c) => sum + (c.classList.contains('wide') ? 2 : 1), 0);
+      g.style.containIntrinsicSize = `auto ${22 + Math.ceil(n / cols) * 64}px`;
+      g.classList.add('lazy');
     });
+    mount.addEventListener('click', (e) => { const b = e.target.closest('.sticker-cell'); if (b && !e.target.closest('.fav-star')) ctx.onAdd(b.dataset.row); });
+    if (kind === 'animated') {
+      // Rê chuột thì chạy thử, không mở hàng trăm video cùng lúc
+      let live = null;
+      const stop = () => { if (!live) return; live.classList.remove('live'); live.querySelectorAll('video').forEach((v) => { v.removeAttribute('src'); v.load(); v.remove(); }); live = null; };
+      mount.addEventListener('mouseover', (e) => {
+        const b = e.target.closest('.sticker-cell');
+        if (b === live) return;
+        stop();
+        if (!b) return;
+        live = b;
+        const v = document.createElement('video');
+        Object.assign(v, { muted: true, loop: true, autoplay: true, src: assetUrl(find(b.dataset.row)) });
+        v.addEventListener('playing', () => { if (live === b) b.classList.add('live'); });
+        b.append(v);
+      });
+      mount.addEventListener('mouseleave', stop);
+    }
     bindDrag(box, ctx);
   }
 

@@ -2427,9 +2427,12 @@
   }
 
   // ===== RENDER MIDDLE INSPECTOR / CHI TIẾT =====
+  let _inspKey = '';
   function renderInspector() {
     const c = getSelectedClip();
     keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
+    const key = c ? `${c.id}|${c.type === 'text' ? state.textInspectorTab : state.inspectorTab}` : '';
+    if (key !== _inspKey) { _inspKey = key; ease($('inspectorBody'), { opacity: 0.2 }, { duration: 130 }); }
     // Chọn clip khác hoặc bỏ chọn thì danh sách mẫu phải sáng đúng theo clip đó
     if (['text', 'filters', 'effects', 'transitions'].includes(state.activeTab) && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
   }
@@ -3228,7 +3231,38 @@
     return Math.max(2, Math.min(160, viewW / dur));
   }
 
+  // ===== CHUYỂN ĐỘNG NHẸ: chỉ dùng transform và độ mờ, tắt theo cài đặt của Windows, không chạy khi đang kéo =====
+  const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const GLIDE = { duration: 170, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+  const ease = (el, from, opt) => (el && !calm.matches ? el.animate([from, {}], { ...GLIDE, ...opt }) : null);
+  const flights = new Map();
+  let shownPx = 0;
+  // Tách, xóa, dồn, hoàn tác: clip trượt từ chỗ cũ sang chỗ mới thay vì nhảy
   function renderTimeline() {
+    const box = $('tracksContainer');
+    const still = calm.matches || state.isPlaying || shownPx !== state.pxPerSec || box.classList.contains('is-dragging-clip');
+    const was = new Map();
+    if (!still) box.querySelectorAll('[data-clip-id]').forEach((el) => was.set(el.dataset.clipId, parseFloat(el.style.left)));
+    drawTimeline();
+    shownPx = state.pxPerSec;
+    const now = performance.now();
+    for (const [id, f] of flights) if (still || now - f.at > GLIDE.duration) flights.delete(id);
+    if (!was.size) return;
+    const fresh = [];
+    const els = [...box.querySelectorAll('[data-clip-id]')];
+    els.forEach((el) => {
+      const id = el.dataset.clipId;
+      if (!was.has(id)) return fresh.push(id);
+      const dx = was.get(id) - parseFloat(el.style.left);
+      if (Math.abs(dx) > 1) flights.set(id, { at: now, from: { transform: `translateX(${dx}px)` } });
+    });
+    if (fresh.length <= 12) fresh.forEach((id) => flights.set(id, { at: now, from: { opacity: 0 } }));
+    if (flights.size > 80) return flights.clear();
+    // Một thao tác có thể vẽ lại vài lần: vẽ lại thì chạy tiếp đoạn đang dở
+    els.forEach((el) => { const f = flights.get(el.dataset.clipId); if (f) { const a = ease(el, f.from); if (a) a.currentTime = now - f.at; } });
+  }
+
+  function drawTimeline() {
     ensureLite();
     if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish();
     if (state.timelineFitMode) {
@@ -6510,11 +6544,13 @@
   }
 
   function setActiveTab(tab) {
+    const swap = state.activeTab !== tab;
     state.activeTab = tab;
     $('mainToolTabs').querySelectorAll('.tool-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
     });
     renderMediaPanel();
+    if (swap) ease($('mediaBody'), { opacity: 0, transform: 'translateY(6px)' }, { duration: 150 });
   }
 
   function initSplitters() {

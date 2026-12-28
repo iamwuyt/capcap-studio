@@ -4682,3 +4682,32 @@ img.motion-demo { object-fit: contain; display: block; }
   position: absolute; left: 3px; bottom: 5px; z-index: 6; width: 20px; height: 18px; border-radius: 4px; cursor: pointer;
   display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; color: #04262a; background: #ffffff;
 }
+
+/* ===== CHUYỂN ĐỘNG NHẸ ===== */
+.lib-group.lazy { content-visibility: auto; }
+.kho-guide[open] > :not(summary) { animation: ui-in 0.16s ease-out; }
+@keyframes ui-in { from { opacity: 0; transform: translateY(-4px); } }
+.modal-backdrop, .home-screen, .dropdown-menu, .context-menu, .social-preview-menu, .ai-ed-model-pop, .ai-editor-float {
+  opacity: 0; transition: opacity 0.14s ease-out, scale 0.14s ease-out, width 0.16s ease, height 0.16s ease, display 0.14s allow-discrete;
+}
+.modal-backdrop.open, .home-screen.open, .dropdown-menu.open, .context-menu.open, .social-preview-menu.open, .ai-ed-model-pop.open, .ai-editor-float.open { opacity: 1; }
+.modal-backdrop:not(.open), .home-screen:not(.open), .dropdown-menu:not(.open), .context-menu:not(.open), .social-preview-menu:not(.open), .ai-ed-model-pop:not(.open), .ai-editor-float:not(.open) { pointer-events: none; }
+.dropdown-menu:not(.open), .context-menu:not(.open), .social-preview-menu:not(.open), .ai-ed-model-pop:not(.open), .ai-editor-float:not(.open) { scale: 0.98; }
+.modal-card { transition: scale 0.16s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.modal-backdrop:not(.open) .modal-card { scale: 0.97; }
+@starting-style {
+  .modal-backdrop.open, .home-screen.open, .dropdown-menu.open, .context-menu.open, .social-preview-menu.open, .ai-ed-model-pop.open, .ai-editor-float.open { opacity: 0; }
+  .dropdown-menu.open, .context-menu.open, .social-preview-menu.open, .ai-ed-model-pop.open, .ai-editor-float.open { scale: 0.98; }
+  .modal-backdrop.open .modal-card { scale: 0.97; }
+}
+.toast { translate: 0 8px; transition: opacity 0.18s ease-out, translate 0.18s ease-out; }
+.toast.show { translate: 0 0; }
+.btn-primary, .btn-secondary, .tl-btn, .topbar-btn, .tool-tab, .cc-icon-btn, .cc-seg-btn, .media-subtab, .media-add-btn, .btn-export, .quick-card, .dropdown-item, .ctx-item {
+  transition: background 0.12s, color 0.12s, border-color 0.12s, scale 0.1s ease-out;
+}
+:is(.btn-primary, .btn-secondary, .tl-btn, .topbar-btn, .cc-icon-btn, .cc-seg-btn, .media-add-btn, .btn-export, .quick-card):active:not(:disabled) { scale: 0.95; }
+.panel-tab.active::after { animation: tab-line 0.16s ease-out; }
+@keyframes tab-line { from { transform: scaleX(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0.01s !important; }
+}
