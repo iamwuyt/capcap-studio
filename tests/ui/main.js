@@ -522,7 +522,7 @@ const tests = [
     const r = await cmd([{ type: 'export_video', filename: 'goi.mp4', width: 360, height: 640 }]);
     assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
     for (const f of ['goi.mp4', 'goi0.jpg', 'goi1.jpg', 'goi2.jpg', 'goi3.jpg', 'goi4.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
-    for (const [tab, n] of [['effects', 80], ['transitions', 80], ['filters', 80]]) {
+    for (const [tab, n] of [['effects', 101], ['transitions', 101], ['filters', 101]]) {
       await openTab(tab);
       assert.strictEqual(await js(`document.querySelectorAll('.preset-grid-compact .preset-card-rich').length`), n);
     }

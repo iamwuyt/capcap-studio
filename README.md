@@ -9,7 +9,7 @@
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
 - Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dự án, đổi được trong **Cài đặt › Bản nháp**.
-- **250 mẫu mở rộng:** 50 hiệu ứng, 50 chuyển tiếp, 50 bộ lọc màu, 50 hiệu ứng chữ, 50 Motion Graphics; ô mẫu chạy thật, xuất khớp bản xem trước.
+- **500 mẫu:** 100 hiệu ứng, 100 chuyển tiếp, 100 bộ lọc màu, 100 hiệu ứng chữ, 100 Motion Graphics; ô mẫu chạy thật, xuất khớp bản xem trước.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
 

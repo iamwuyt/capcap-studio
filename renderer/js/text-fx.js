@@ -10,6 +10,7 @@
   const back = (p) => 1 + 2.7 * Math.pow(p - 1, 3) + 1.7 * Math.pow(p - 1, 2);
   const elastic = (p) => (p <= 0 ? 0 : (p >= 1 ? 1 : 1 + Math.pow(2, -9 * p) * Math.sin((p * 8 - 0.75) * (TAU / 3))));
   const bounce = (p) => { const n = 7.5625; const d = 2.75; if (p < 1 / d) return n * p * p; if (p < 2 / d) { p -= 1.5 / d; return n * p * p + 0.75; } if (p < 2.5 / d) { p -= 2.25 / d; return n * p * p + 0.9375; } p -= 2.625 / d; return n * p * p + 0.984375; };
+  const io = (p) => p * p * (3 - 2 * p);
   const fast = (p) => Math.min(1, p * 3);
 
   // u: đơn vị (c chữ cái, w từ, l dòng) · g: nhịp cách nhau · d: thời lượng vào · ord: thứ tự
@@ -65,7 +66,39 @@
     ['p_shiver', 'Run lạnh', { u: 'w', loop: (t, i) => { const f = Math.floor(t * 15); return { x: (rnd(f, i) - 0.5) * 0.13, y: (rnd(f, i + 20) - 0.5) * 0.13, r: (rnd(f, i + 40) - 0.5) * 5 }; } }],
     ['p_pendulum', 'Quả lắc', { u: 'l', loop: (t) => ({ r: 7 * Math.sin(t * 3), x: 0.35 * Math.sin(t * 3) }) }],
     ['p_rubber', 'Cao su', { u: 'l', loop: (t) => ({ sx: 1 + 0.09 * Math.sin(t * 6), sy: 1 - 0.13 * Math.sin(t * 6) }) }],
-    ['io_pass', 'Vào dưới, ra trên', { u: 'c', g: 0.025, d: 0.4, in: (p) => ({ y: 1.7 * (1 - out(p)), a: p }), out: (p) => ({ y: -1.7 * p * p, a: 1 - p }) }]
+    ['io_pass', 'Vào dưới, ra trên', { u: 'c', g: 0.025, d: 0.4, in: (p) => ({ y: 1.7 * (1 - out(p)), a: p }), out: (p) => ({ y: -1.7 * p * p, a: 1 - p }) }],
+    ['ch_left', 'Trượt nối đuôi', { u: 'c', g: 0.05, d: 0.5, ord: 'back', in: (p) => ({ x: -7 * Math.pow(1 - p, 2.4), a: fast(p) }) }],
+    ['ch_screw', 'Rơi xoay', { u: 'c', g: 0.05, d: 0.55, in: (p) => ({ y: -2.6 * (1 - out(p)), r: 200 * (1 - out(p)), a: fast(p) }) }],
+    ['ch_flat', 'Ép phẳng rồi bung', { u: 'c', g: 0.05, d: 0.5, in: (p) => ({ sy: Math.max(0.05, out(p * 1.6 - 0.6 > 0 ? p * 1.6 - 0.6 : 0)), sx: 1.9 - 0.9 * out(p), a: fast(p * 2) }) }],
+    ['ch_hop', 'Gõ nảy phím', { u: 'c', g: 0.07, d: 0.3, in: (p) => ({ y: 0.32 * Math.sin(Math.PI * p), s: 1 - 0.25 * Math.sin(Math.PI * p) }) }],
+    ['ch_blast', 'Nổ tung rồi gom', { u: 'c', g: 0, d: 1, in: (p, i, n, x) => ({ x: x * 1.1 * Math.sin(Math.PI * Math.pow(p, 0.6)), y: (rnd(i, 4) - 0.5) * 6 * Math.sin(Math.PI * Math.pow(p, 0.6)), r: (rnd(i, 5) - 0.5) * 200 * Math.sin(Math.PI * Math.pow(p, 0.6)), a: fast(p * 2) }) }],
+    ['ch_curtain', 'Mở hai cánh', { u: 'c', g: 0, d: 0.65, in: (p, i, n, x) => ({ x: -x * (1 - io(p)), sx: 0.15 + 0.85 * io(p), a: fast(p) }) }],
+    ['ch_snake', 'Rắn trườn', { u: 'c', g: 0.05, d: 0.9, in: (p) => ({ x: 5 * (1 - p), y: 0.7 * Math.sin(p * 13) * (1 - p), a: fast(p * 1.5) }) }],
+    ['ch_scramble', 'Rơi lộn xộn', { u: 'c', g: 0.045, d: 0.5, ord: 'random', in: (p, i) => ({ y: -(1.5 + rnd(i, 6) * 2) * (1 - bounce(p)), a: fast(p * 2) }) }],
+    ['ch_tumble', 'Lăn vào', { u: 'c', g: 0.05, d: 0.7, in: (p) => ({ x: -5 * (1 - out(p)), r: -540 * (1 - out(p)), a: fast(p * 1.5) }) }],
+    ['ch_sizes', 'To nhỏ xen kẽ', { u: 'c', g: 0.02, d: 0.6, in: (p, i) => ({ s: i % 2 ? 1 + 1.8 * (1 - out(p)) : Math.max(0.02, out(p)), a: fast(p) }) }],
+    ['ch_whirl', 'Lốc xoáy', { u: 'c', g: 0.03, d: 0.95, in: (p, i, n, x) => { const k = 1 - out(p); const a = k * 5 + i * 0.5; return { x: -x * k + 2.6 * k * Math.cos(a), y: 2.6 * k * Math.sin(a), s: 0.3 + 0.7 * (1 - k), a: fast(p) }; } }],
+    ['ch_tube', 'Đèn ống hỏng', { u: 'c', g: 0.06, d: 0.6, ord: 'random', in: (p, i) => ({ a: p >= 1 ? 1 : (rnd(Math.floor(p * 9), i + 3) > 0.55 ? 1 : 0.08) }) }],
+    ['w_queue', 'Từ nối đuôi vào', { u: 'w', timed: true, d: 0.4, in: (p) => ({ x: 4.5 * Math.pow(1 - p, 3), sx: 1 + 0.6 * Math.pow(1 - p, 2), a: fast(p) }) }],
+    ['w_spin', 'Từ xoay một vòng', { u: 'w', timed: true, d: 0.5, in: (p) => ({ r: 360 * (1 - out(p)), s: 0.3 + 0.7 * out(p), a: fast(p) }) }],
+    ['w_swell', 'Từ lớn dần', { u: 'w', timed: true, d: 0.75, in: (p) => ({ s: 0.35 + 0.65 * io(p), a: fast(p) }) }],
+    ['w_curtainfall', 'Từ kéo rèm', { u: 'w', timed: true, d: 0.4, in: (p) => ({ sy: Math.max(0.03, out(p)), y: -0.5 * (1 - out(p)) }) }],
+    ['w_buzz', 'Từ đang đọc rung', { u: 'w', now: (k, q) => ({ x: 0.07 * Math.sin(q * 38) * k, r: 4 * Math.sin(q * 31) * k, s: 1 + 0.12 * k }) }],
+    ['w_squish', 'Từ đang đọc bẹp', { u: 'w', now: (k, q) => ({ sx: 1 + 0.22 * k * Math.sin(Math.PI * Math.min(1, q * 1.5)), sy: 1 - 0.3 * k * Math.sin(Math.PI * Math.min(1, q * 1.5)) }) }],
+    ['w_solo', 'Chỉ hiện từ đang đọc', { u: 'w', now: (k) => ({ a: k, s: 0.85 + 0.15 * k }) }],
+    ['w_settle', 'Đọc xong thu nhỏ', { u: 'w', now: (k, q, i, gone) => ({ s: 1.15 - 0.35 * gone, a: 1 - 0.5 * gone }) }],
+    ['l_glide', 'Trồi lên êm', { u: 'l', g: 0.18, d: 0.9, in: (p) => ({ y: 1.3 * (1 - out(p)), a: io(p) }) }],
+    ['l_wide', 'Căng ngang', { u: 'l', g: 0, d: 0.6, in: (p) => ({ sx: 1 + 1.6 * Math.pow(1 - p, 3), a: p }) }],
+    ['l_rumble', 'Rung rồi dừng', { u: 'l', g: 0, d: 0.9, in: (p) => ({ x: 0.45 * Math.sin(p * 60) * (1 - p), y: 0.2 * Math.cos(p * 47) * (1 - p), a: fast(p * 3) }) }],
+    ['l_somersault', 'Lộn nhào', { u: 'l', g: 0.1, d: 0.75, in: (p) => ({ sy: Math.max(0.03, Math.abs(Math.cos((1 - out(p)) * Math.PI * 1.5))), y: -1.6 * (1 - out(p)), a: fast(p * 1.5) }) }],
+    ['p_zigzag', 'Zíc zắc', { u: 'w', loop: (t, i) => ({ y: ((Math.floor(t * 3) + i) % 2 ? 0.17 : -0.17) }) }],
+    ['p_metronome', 'Lắc theo phách', { u: 'l', loop: (t) => ({ r: (Math.floor(t * 2) % 2 ? 1 : -1) * 4.5 * (1 - 0.5 * Math.exp(-9 * ((t * 2) % 1))), s: 1 + 0.07 * Math.exp(-8 * ((t * 2) % 1)) }) }],
+    ['p_relay', 'Nhún tiếp sức', { u: 'w', loop: (t, i) => { const q = (t * 3.2 - i * 0.55) % 3; return { y: q > 0 && q < 1 ? -0.38 * Math.sin(Math.PI * q) : 0 }; } }],
+    ['p_wink', 'Nháy so le', { u: 'w', loop: (t, i) => ({ a: 0.4 + 0.6 * Math.pow(Math.sin(t * 3.2 + i * 1.6), 2) }) }],
+    ['p_cruise', 'Đưa võng', { u: 'l', loop: (t) => ({ x: 0.55 * Math.sin(t * 1.7), y: 0.13 * Math.cos(t * 3.4) }) }],
+    ['p_sway3d', 'Xoay thẻ 3D', { u: 'l', loop: (t) => ({ sx: 0.35 + 0.65 * Math.abs(Math.cos(t * 1.9)) }) }],
+    ['io_zoom', 'Phóng vào, thu ra', { u: 'l', g: 0, d: 0.45, in: (p) => ({ s: Math.max(0.02, back(p)) }), out: (p) => ({ s: Math.max(0.02, 1 - p * p) }) }],
+    ['io_through', 'Vào trái, ra phải', { u: 'w', g: 0.07, d: 0.45, in: (p) => ({ x: -6 * Math.pow(1 - p, 3), a: fast(p) }), out: (p) => ({ x: 6 * p * p * p, a: 1 - p * p }) }]
   ];
   const LIST = FX.map(([id, name, def]) => ({ id, name, def }));
   const byId = new Map(LIST.map((x) => [x.id, x.def]));
@@ -74,6 +107,7 @@
   function rank(ord, i, n) {
     if (ord === 'center') return Math.abs(i - (n - 1) / 2);
     if (ord === 'edge') return Math.min(i, n - 1 - i);
+    if (ord === 'back') return n - 1 - i;
     if (ord === 'random') { let r = 0; for (let j = 0; j < n; j++) if (rnd(j, 9) < rnd(i, 9)) r += 1; return r; }
     return i;
   }
