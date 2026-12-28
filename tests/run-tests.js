@@ -32,6 +32,12 @@ const jsFiles = [
   'renderer/js/text-fx.js',
   'renderer/js/motion-pack.js',
   'renderer/js/motion-graphics.js',
+  'renderer/js/motion-scenes.js',
+  'renderer/js/motion-duo.js',
+  'renderer/js/font-catalog.js',
+  'renderer/js/fonts.js',
+  'electron/font-tools.js',
+  'electron/motion-local.js',
   'renderer/js/caption-split.js',
   'electron/motion-cache.js',
   'renderer/js/html-safe.js',
@@ -856,11 +862,22 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   const TextFx = require('../renderer/js/text-fx');
   const Ass = require('../renderer/js/caption-ass');
   require('../renderer/js/motion-pack');
-  const MotionList = require('../renderer/js/motion-graphics').TEMPLATES;
+  const MotionLib = require('../renderer/js/motion-graphics');
+  const MotionList = MotionLib.TEMPLATES.filter((t) => !t.group);
+  const Scenes = require('../renderer/js/motion-scenes').TEMPLATES;
+  const Duo = require('../renderer/js/motion-duo').TEMPLATES;
+  assert.strictEqual(Scenes.length + Duo.length, 208, 'Phai du 208 mau Motion moi');
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.id)).size, 308);
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.name.toLowerCase())).size, 308, 'Ten mau Motion khong duoc trung');
+  assert.strictEqual(new Set(Duo.map((t) => JSON.stringify([t.spec.lay, t.spec.fill, t.spec.in]))).size, Duo.length, 'Moi mau chu phoi phai co cach ghep rieng');
   const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
   for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
   for (const list of [catalog.VIDEO_EFFECTS, catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 101, 'Moi loai du 100 mau, chua ke muc Khong');
   assert.strictEqual(MotionList.length, 100);
+  const KhoPhong = require('../renderer/js/font-catalog').FONTS;
+  const coPhong = new Set([...Object.keys(Ass.FONTS), ...KhoPhong.map((f) => f.name)]);
+  MotionLib.TEMPLATES.forEach((t) => [t.font, t.font2, ...(t.fonts || [])].filter(Boolean).forEach((f) => assert(coPhong.has(f), `${t.name} dung phong khong co: ${f}`)));
+  Duo.forEach((t) => [t.font, t.font2].forEach((f) => { const k = KhoPhong.find((x) => x.name === f); assert(!k || k.them, `${f} phai di kem app de mau chay khi mat mang`); }));
   assert(uniq(FxPack.VIDEO_EFFECTS, (e) => JSON.stringify(e.fx)) && uniq(MotionList.slice(1), (m) => JSON.stringify([m.spec.back, m.spec.front])), 'Moi mau phai co cach ve rieng');
   // Hai bo loc bat ky phai cho mau khac nhau ro tren cung mot bang mau
   const bang = [0.05, 0.3, 0.55, 0.85].flatMap((r) => [0.1, 0.45, 0.9].flatMap((g) => [0.05, 0.5, 0.9].map((b) => [r, g, b])));

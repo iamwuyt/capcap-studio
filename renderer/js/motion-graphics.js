@@ -255,6 +255,14 @@ Chỉ trả về JSON: [{"i":0,"lines":["..."],"sub":"..."}]`,
   const get = (id) => TEMPLATES.find((x) => x.id === id) || null;
   const isMotion = (clip) => Boolean(clip && clip.mg && get(clip.mg.tpl));
 
+  // Mọi phông một clip cần tới: phông người dùng chọn, phông phụ và phông riêng của mẫu
+  function fontsOf(clip) {
+    const tpl = isMotion(clip) ? get(clip.mg.tpl) : null;
+    return [clip.fontFamily, ...(tpl ? [tpl.font2 ? clip.mg.font2 || tpl.font2 : '', ...(tpl.fonts || [])] : [])].filter(Boolean);
+  }
+  const GROUPS = ['Cảnh đồ họa', 'Chữ phối', 'Chữ động'];
+  const groupOf = (tpl) => tpl.group || GROUPS[2];
+
   function create(id, clip) {
     const tpl = get(id);
     if (!tpl) return null;
@@ -283,5 +291,5 @@ Chỉ trả về JSON: [{"i":0,"lines":["..."],"sub":"..."}]`,
     return t > pl.inEnd && t < pl.outAt && !(pl.shineAt >= 0 && t > pl.shineAt - 0.25 && t < pl.shineAt + pl.shineLen + 0.25);
   }
 
-  return { RENDER_VERSION, TEMPLATES, get, isMotion, create, layoutOf, localLayout, checkLayout, buildAiPrompt, parseAiReply, draw, isStill };
+  return { RENDER_VERSION, TEMPLATES, GROUPS, groupOf, fontsOf, get, isMotion, create, layoutOf, localLayout, checkLayout, buildAiPrompt, parseAiReply, draw, isStill };
 });

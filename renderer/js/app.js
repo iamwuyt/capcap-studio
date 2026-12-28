@@ -4,6 +4,7 @@
   const Ratios = window.CapCapRatios;
   const FxPack = window.CapCapFxPack;
   const Motion = window.CapCapMotion;
+  const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
   const BgmSynth = window.CapCapBgmSynth;
@@ -206,6 +207,7 @@
       audioClips: live.filter((c) => getTrackFamily(c.track) === 'A' && !ts(c).muted),
       motionSource: visible.filter((c) => c.type === 'text' && (Motion.isMotion(c) || Painted.isPainted(c))),
       captions: visible.filter((c) => getTrackFamily(c.track) === 'T' && !Motion.isMotion(c) && !Painted.isPainted(c)).map((c) => ({ ...c, _layout: measureCaption(c) })),
+      fonts: Fonts.forExport(visible.filter((c) => c.type === 'text').flatMap(Motion.fontsOf)),
       previewWidth: $('previewCanvas').width,
       previewHeight: $('previewCanvas').height
     };
@@ -593,32 +595,74 @@
   }
 
   // ===== MOTION GRAPHICS =====
+  const MINE = Fonts.MINE;
+  const listView = { motion: { q: '', cat: 'Tất cả' }, font: { q: '', cat: 'Tất cả' } };
+  let localMotions = [];
+  let localBusy = null;
+  const plainText = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const inView = (key, name, cat) => { const v = listView[key]; return (v.cat === 'Tất cả' || v.cat === cat) && plainText(v.q).split(/\s+/).every((w) => plainText(name).includes(w)); };
+  const listBar = (key, cats, add) => `
+    <div class="lib-bar">
+      <input type="text" class="text-input" data-list-q="${key}" placeholder="Tìm..." value="${escapeHtml(listView[key].q)}" />
+      <select class="select-input" data-list-cat="${key}">${['Tất cả', ...cats].map((c) => `<option ${c === listView[key].cat ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
+      ${add}
+    </div>`;
+  let listTyping = 0;
+  function bindListBar(box, key) {
+    box.querySelector(`[data-list-cat="${key}"]`).addEventListener('change', (e) => { listView[key].cat = e.target.value; renderMediaPanel(); });
+    box.querySelector(`[data-list-q="${key}"]`).addEventListener('input', (e) => {
+      listView[key].q = e.target.value;
+      clearTimeout(listTyping);
+      listTyping = setTimeout(() => {
+        renderMediaPanel();
+        const next = document.querySelector(`[data-list-q="${key}"]`);
+        if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
+      }, 180);
+    });
+  }
+  const fontOptions = (cur) => Fonts.options().map(([c, l]) => `<optgroup label="${escapeHtml(c)}">${l.map((f) => `<option value="${escapeHtml(f.id)}" ${f.id === cur ? 'selected' : ''}>${escapeHtml(f.name)}</option>`).join('')}</optgroup>`).join('');
+
   function motionHtml(clip) {
     const mg = clip && clip.type === 'text' && Motion.isMotion(clip) ? clip.mg : null;
     const lay = mg ? Motion.layoutOf(clip) : null;
+    const tpl = mg ? Motion.get(mg.tpl) : null;
+    const shown = favFirst('motion', Motion.TEMPLATES).filter((t) => inView('motion', t.name, Motion.groupOf(t)));
+    const mineList = localMotions.filter((x) => inView('motion', x.name, MINE));
+    const mineCard = (x) => `
+      <div role="button" tabindex="0" class="preset-card-rich motion-card" data-mine="${x.id}" title="${escapeHtml(x.name)}">
+        <video class="motion-demo" muted loop playsinline preload="none" poster="${escapeHtml(toFileUrl(x.thumb))}" data-src="${escapeHtml(toFileUrl(x.preview))}"></video>
+        <span>${escapeHtml(x.name)}</span><i class="mine-del" data-mine-del="${x.id}" title="Bỏ khỏi danh sách">×</i>
+      </div>`;
     const card = (id, name) => `
       <button type="button" class="preset-card-rich motion-card ${(mg ? mg.tpl : 'none') === id && clip && clip.type === 'text' ? 'active' : ''}" data-motion="${id}">
         ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : `<canvas class="motion-demo" data-live="motion:${id}" width="240" height="176"></canvas>`}
         <span>${name}</span>${id === 'none' ? '' : favStar('motion', id)}
       </button>`;
     return `
-      <div class="motion-grid">${card('none', 'Không')}${favFirst('motion', Motion.TEMPLATES).map((t) => card(t.id, t.name)).join('')}</div>
-      ${mg ? `
+      ${mg && tpl.group ? `
+        <textarea id="inpMotionText" class="textarea-input" rows="4" placeholder="Mỗi dòng một ý">${escapeHtml(clip.text)}</textarea>
+        <div class="cap-row">
+          ${tpl.font2 ? `<select id="selMotionFont2" class="select-input" title="Phông phụ">${fontOptions(mg.font2 || tpl.font2)}</select>` : ''}
+          <label class="motion-accent">Màu nhấn<input type="color" id="inpMotionAccent" value="${escapeHtml(mg.accent || '#ff7f1a')}" /></label>
+        </div>` : ''}
+      ${mg && !tpl.group ? `
         <div class="cap-row">
           <button type="button" class="btn-primary" id="btnMotionAi" title="${escapeHtml(featureQuotaSummary('script'))}" ${state.motionBusy ? 'disabled' : ''}>${state.motionBusy ? 'AI đang sắp chữ...' : 'AI sắp chữ'}</button>
           <label class="motion-accent">Màu nhấn<input type="color" id="inpMotionAccent" value="${escapeHtml(mg.accent || '#ff7f1a')}" /></label>
         </div>
         <textarea id="inpMotionLines" class="textarea-input" rows="2" placeholder="Chữ lớn">${escapeHtml(lay.lines.join('\n'))}</textarea>
-        <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}`;
+        <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}
+      ${listBar('motion', [MINE, ...Motion.GROUPS], `<button type="button" class="btn-secondary" id="btnMotionMine" title="Thêm tệp .mov, .webm của bạn">${localBusy ? `Dừng ${localBusy.done}/${localBusy.total}` : '+ Tệp'}</button>`)}
+      <div class="motion-grid">${card('none', 'Không')}${mineList.map(mineCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}</div>`;
   }
 
   // Áp mẫu ngay bằng cách sắp chữ có sẵn, rồi nhờ AI chỉnh lại nếu máy đã gắn key
   function applyMotion(id) {
     const picked = getSelectedClip();
-    if (!picked || picked.type !== 'text') addTextClip(id === 'none' ? DEFAULT_TEXT : 'Khởi đầu mới');
+    const tpl = Motion.get(id);
+    if (!picked || picked.type !== 'text') addTextClip(id === 'none' ? DEFAULT_TEXT : (tpl.group ? tpl.demo.text : 'Khởi đầu mới'), null, tpl && tpl.group ? tpl.demo.duration : 3);
     else pushHistory('Motion Graphics');
     const targets = getTextTargets(getSelectedClip());
-    const tpl = Motion.get(id);
     targets.forEach((c) => {
       c.mg = Motion.create(id, c);
       if (tpl) Object.assign(c, { fontFamily: tpl.font, fontSize: 36 });
@@ -627,7 +671,7 @@
     renderInspector();
     renderPreview();
     showToast(`${tpl ? tpl.name : 'Đã bỏ Motion Graphics'}${targets.length > 1 ? ` · ${targets.length} chữ` : ''}`);
-    if (tpl && getAiCandidates('script').length) arrangeMotionWithAi(true);
+    if (tpl && !tpl.group && getAiCandidates('script').length) arrangeMotionWithAi(true);
   }
 
   async function arrangeMotionWithAi(quiet = false) {
@@ -664,7 +708,51 @@
     else if (!quiet) showToast(failed || 'AI trả về bố cục không hợp lệ, giữ cách sắp hiện tại');
   }
 
+  // Đặt tệp motion của người dùng lên timeline: xem trước bằng bản nhẹ, xuất bằng tệp gốc
+  function placeLocalMotion(id) {
+    const x = localMotions.find((m) => m.id === id);
+    if (!x) return;
+    const [m] = addMediaItems([{ name: x.name, filePath: x.missing ? x.preview : x.src, proxyPath: x.preview, type: 'video', duration: x.duration, probe: { width: x.width, height: x.height, duration: x.duration, hasVideo: true, hasAudio: x.hasAudio && !x.missing } }]);
+    if (!m) return;
+    addMediaToTimeline(m.id, state.currentTime, freeOverlayTrack(state.currentTime, m.duration));
+    if (x.missing) showToast('Tệp gốc không còn, dùng bản xem trước 720p');
+  }
+  async function importLocalMotions() {
+    if (localBusy) return api.localMotion.cancel();
+    const res = await api.localMotion.add().catch((err) => ({ ok: false, error: err.message }));
+    localBusy = null;
+    if (res && res.items) localMotions = res.items;
+    if (res && res.ok) { listView.motion = { q: '', cat: MINE }; showToast(`Đã thêm ${res.added} motion${res.failed.length ? `, lỗi ${res.failed.length}: ${res.failed[0].name}` : ''}`); }
+    renderMediaPanel();
+  }
+
   function bindMotion(box) {
+    bindListBar(box, 'motion');
+    $('btnMotionMine').addEventListener('click', importLocalMotions);
+    box.querySelectorAll('[data-mine]').forEach((el) => {
+      const v = el.querySelector('video');
+      el.addEventListener('pointerenter', () => { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); });
+      el.addEventListener('pointerleave', () => v.pause());
+      el.addEventListener('click', async (e) => {
+        if (e.target.dataset.mineDel) { localMotions = await api.localMotion.remove(e.target.dataset.mineDel); return renderMediaPanel(); }
+        placeLocalMotion(el.dataset.mine);
+      });
+    });
+    $('inpMotionText')?.addEventListener('input', (e) => {
+      const c = getSelectedClip();
+      if (!c || !e.target.value.trim()) return;
+      c.text = e.target.value;
+      c.mg = { ...c.mg, src: '' };
+      if ($('inspTextContent')) $('inspTextContent').value = c.text;
+      scheduleAutosave();
+      renderTimeline();
+      renderPreview();
+    });
+    $('selMotionFont2')?.addEventListener('change', (e) => {
+      getTextTargets(getSelectedClip()).filter(Motion.isMotion).forEach((c) => { c.mg = { ...c.mg, font2: e.target.value }; });
+      scheduleAutosave();
+      renderPreview();
+    });
     box.querySelectorAll('[data-motion]').forEach((b) => b.addEventListener('click', () => applyMotion(b.dataset.motion)));
     $('btnMotionAi')?.addEventListener('click', () => arrangeMotionWithAi());
     $('inpMotionAccent')?.addEventListener('input', (e) => {
@@ -683,6 +771,22 @@
     $('inpMotionLines')?.addEventListener('input', editLayout);
     $('inpMotionSub')?.addEventListener('input', editLayout);
     watchDemos(box);
+  }
+
+  // Phông của người dùng có thể nặng nên chỉ nạp khi ô hiện ra
+  const lazyFonts = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting) { lazyFonts.unobserve(e.target); Fonts.load(e.target.dataset.lazyFont).catch(() => {}); } }));
+  function bindFontList(box) {
+    bindListBar(box, 'font');
+    box.querySelectorAll('[data-lazy-font]').forEach((el) => lazyFonts.observe(el));
+    $('btnAddFonts').addEventListener('click', async () => {
+      const res = await api.importFonts(Object.keys(CaptionAss.FONTS)).catch(() => null);
+      if (!res || !res.ok) return;
+      Fonts.setMine(res.fonts);
+      if (res.added.length) listView.font = { q: '', cat: MINE };
+      renderMediaPanel();
+      renderInspector();
+      showToast(`Đã thêm ${res.added.length} phông${res.failed.length ? `. Bỏ qua ${res.failed.length}: ${res.failed.slice(0, 3).map((f) => `${f.name} ${f.why}`).join('; ')}` : ''}`);
+    });
   }
 
   function bindTextEffects(box) {
@@ -1171,8 +1275,9 @@
       state.mediaLibrary.push(item);
       createMediaElement(item);
       resolved.push(item);
-      if (type === 'video' && item.filePath && api && api.generateProxy && (item.width >= 2560 || item.height >= 1440 || state.settings.proxyEnabled)) {
-        api.generateProxy({ sourcePath: item.filePath, force: Boolean(state.settings.proxyEnabled) }).then((pr) => {
+      const seeThrough = Boolean(raw.probe && raw.probe.hasAlpha && !/\.webm$/i.test(item.filePath));
+      if (type === 'video' && item.filePath && !item.proxyPath && api && api.generateProxy && (seeThrough || item.width >= 2560 || item.height >= 1440 || state.settings.proxyEnabled)) {
+        api.generateProxy({ sourcePath: item.filePath, force: seeThrough || Boolean(state.settings.proxyEnabled) }).then((pr) => {
           if (pr && pr.ok && pr.created && pr.proxyPath) {
             item.proxyPath = pr.proxyPath;
             createMediaElement(item);
@@ -1672,12 +1777,15 @@
             }).join('')}
             <input type="color" id="inpTextColorCustom" class="text-color-custom" value="${escapeHtml((cur && cur.type === 'text' && cur.color) || state.selectedTextColor || '#ffffff')}" title="Chọn màu chữ tùy chỉnh" />
           </div>
+          ${listBar('font', Fonts.cats(), '<button type="button" class="btn-secondary" id="btnAddFonts" title="Thêm tệp .ttf, .otf hoặc .zip của bạn">+ Phông</button>')}
           <div class="font-preview-strip">
-            ${favFirst('font', Catalog.VIETNAMESE_FONTS).map((f) => `
-              <button class="font-card ${curFont === f.id ? 'active' : ''}" data-pick-font="${f.id}">
-                <span class="font-sample-pill" style="font-family:'${CaptionAss.fontInfo(f.id).face}',sans-serif;">${f.name}</span>
-                <span class="font-card-sub">${f.category}</span>${favStar('font', f.id)}
-              </button>`).join('')}
+            ${favFirst('font', Fonts.all()).filter((f) => inView('font', f.name, f.cat)).map((f) => `
+              <div role="button" tabindex="0" class="font-card ${curFont === f.id ? 'active' : ''}" data-pick-font="${escapeHtml(f.id)}">
+                ${f.row === undefined
+                  ? `<span class="font-sample-pill" ${f.face ? `data-lazy-font="${escapeHtml(f.id)}"` : ''} style="font-family:'${CaptionAss.fontInfo(f.id).face}',sans-serif;">${escapeHtml(f.name)}</span>`
+                  : `<span class="font-name-img" role="img" aria-label="${escapeHtml(f.name)}" style="--row:${f.row};"></span>`}
+                <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app">×</i>` : ''}
+              </div>`).join('') || '<div class="lib-empty">Không có kết quả</div>'}
           </div>`,
         effects: () => textEffectsHtml(cur),
         motion: () => motionHtml(cur),
@@ -1792,9 +1900,17 @@
       });
       $('inpTextColorCustom')?.addEventListener('input', (e) => applyTextColorChoice(e.target.value));
 
+      if (sub === 'fonts') bindFontList(body);
       body.querySelectorAll('[data-pick-font]').forEach((btn) => {
-        btn.addEventListener('click', () => {
+        btn.addEventListener('click', async (ev) => {
+          if (ev.target.dataset.fontDel) { Fonts.setMine(await api.removeFont(ev.target.dataset.fontDel)); return renderMediaPanel(); }
           const fontId = btn.dataset.pickFont;
+          if (!Fonts.isReady(fontId)) {
+            btn.classList.add('loading');
+            const err = await Fonts.load(fontId).then(() => null, (e) => e);
+            btn.classList.remove('loading');
+            if (err) return showToast(`${err.message}, kiểm tra mạng`);
+          }
           state.selectedFontId = fontId;
           const c = getSelectedClip();
           if (c && c.type === 'text') {
@@ -2150,7 +2266,7 @@
           <div class="cc-row">
             <span class="cc-label">Phông chữ</span>
             <select id="inspTextFont" class="select-input">
-              ${Catalog.VIETNAMESE_FONTS.map((f) => `<option value="${f.id}" ${f.id === fontId ? 'selected' : ''}>${f.name}</option>`).join('')}
+              ${fontOptions(fontId)}
             </select>
           </div>
 
@@ -3469,7 +3585,7 @@
     const list = job.motionSource || [];
     delete job.motionSource;
     if (!list.length) return [];
-    await Promise.all(list.map((c) => document.fonts.load(`42px '${CaptionAss.fontInfo(c.fontFamily).face}'`, 'Aắệ').catch(() => {})));
+    await Fonts.loadAll(list.flatMap(Motion.fontsOf));
     const { width, height, fps, previewWidth: W, previewHeight: H } = job;
     const canvas = document.createElement('canvas');
     canvas.width = width;
@@ -3520,23 +3636,24 @@
 
   // Font đóng gói sẵn đứng trước để xem trước và ASS dùng cùng một tệp chữ
   function getCaptionFont(tc) {
-    const fontMeta = Catalog.VIETNAMESE_FONTS.find((f) => f.id === tc.fontFamily) || Catalog.VIETNAMESE_FONTS[0];
-    const face = CaptionAss.fontInfo(fontMeta.id).face;
-    return `${tc.italic ? 'italic ' : ''}400 ${Number(tc.fontSize) || 42}px '${face}', ${fontMeta.family}`;
+    const fontMeta = Catalog.VIETNAMESE_FONTS.find((f) => f.id === tc.fontFamily);
+    return `${tc.italic ? 'italic ' : ''}400 ${Number(tc.fontSize) || 42}px '${CaptionAss.fontInfo(tc.fontFamily).face}', ${fontMeta ? fontMeta.family : 'sans-serif'}`;
   }
 
   const _fontRequests = new Set();
   function requestCaptionFont(tc) {
-    const face = CaptionAss.fontInfo(tc.fontFamily).face;
-    if (_fontRequests.has(face) || !document.fonts) return;
-    _fontRequests.add(face);
-    document.fonts.load(`42px '${face}'`, 'Aắệ').then(() => renderPreview()).catch(() => {});
+    Motion.fontsOf(tc).forEach((id) => {
+      const { face } = CaptionAss.fontInfo(id);
+      if (_fontRequests.has(face) || !document.fonts) return;
+      _fontRequests.add(face);
+      // Mất mạng thì báo một lần, 20 giây sau mới thử lại
+      Fonts.load(id).then(() => renderPreview()).catch((err) => { showToast(`${err.message}, kiểm tra mạng`); setTimeout(() => _fontRequests.delete(face), 20000); });
+    });
   }
 
   async function ensureCaptionFonts() {
     if (!document.fonts) return;
-    const faces = new Set(getFlatClips().filter((c) => c.type === 'text').map((c) => CaptionAss.fontInfo(c.fontFamily).face));
-    await Promise.all([...faces].map((face) => document.fonts.load(`42px '${face}'`, 'Aắệ').catch(() => {})));
+    await Fonts.loadAll(getFlatClips().filter((c) => c.type === 'text' && !c.disabled).flatMap(Motion.fontsOf));
   }
 
   function measureCaption(tc) {
@@ -6058,7 +6175,7 @@
 
   async function startExportJob() {
     if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng CapCap Desktop');
-    await ensureCaptionFonts();
+    try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
     const exportClips = collectExportClips();
     if (exportClips.videoClips.length === 0) return showToast('Chưa có clip đang bật nào trên track V1 để xuất');
 
@@ -6601,7 +6718,7 @@
       coverScale: (m) => coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height),
       reframe: reframeClips,
       openKeys: (id) => { openModal('aiModal'); $(id).scrollIntoView({ block: 'center' }); },
-      fonts: () => Object.keys(CaptionAss.FONTS).filter((f) => f !== 'Archivo Black'),
+      fonts: () => Fonts.all().map((f) => f.id).filter((f) => f !== 'Archivo Black'),
       brand: () => state.settings.brand || {},
       setBrand: (part) => { state.settings.brand = { ...(state.settings.brand || {}), ...part }; api.saveConfig({ settings: state.settings }).catch(() => {}); },
       setLut: (id, file, name, cube) => { const c = state.clips.find((x) => x.id === id); if (!c) return; state.lutCache.set(file, ColorVoiceTts.parseCubeLut(cube)); Object.assign(c, { lutPath: file, lutName: name, lutIntensity: 100 }); },
@@ -6702,6 +6819,11 @@
       });
     }
 
+    if (api && api.listFonts) Fonts.setMine(await api.listFonts().catch(() => []));
+    if (api && api.localMotion) {
+      localMotions = await api.localMotion.list().catch(() => []);
+      api.localMotion.onProgress((p) => { localBusy = p.end ? null : p; if ($('btnMotionMine')) $('btnMotionMine').textContent = localBusy ? `Dừng ${p.done}/${p.total}` : '+ Tệp'; });
+    }
     updateAiStatusPill();
     renderAiAssignmentTable();
     renderMediaPanel();
@@ -7331,7 +7453,7 @@
     });
     $('btnAddBatchQueue')?.addEventListener('click', async () => {
       if (!api || !api.enqueueBatchJob) return;
-      await ensureCaptionFonts();
+      try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
       const exportClips = collectExportClips();
       if (exportClips.videoClips.length === 0) return showToast('Chưa có clip V1 để thêm vào hàng đợi');
       const [w, h] = getExportDimensions();

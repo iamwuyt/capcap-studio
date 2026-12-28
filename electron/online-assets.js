@@ -160,7 +160,7 @@ function download(item, dir, get = request) {
 // Kho GitHub: địa chỉ ghim theo commit nên nội dung không đổi sau lưng ứng dụng
 function downloadKho(relPath, base, dir, get = request) {
   const target = path.resolve(dir, String(relPath || '').replace(/\//g, '_'));
-  if (!/^[\w-]+\/[\w.-]+\.(ogg|webp|webm)$/.test(relPath || '') || !isInside(dir, target)) return Promise.reject(new Error('Tệp không hợp lệ'));
+  if (!/^[\w-]+\/[\w.-]+\.(ogg|webp|webm|ttf)$/.test(relPath || '') || !isInside(dir, target)) return Promise.reject(new Error('Tệp không hợp lệ'));
   return saveTo(base + relPath, target, get);
 }
 

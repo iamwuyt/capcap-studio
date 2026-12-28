@@ -6,6 +6,8 @@ const ffmpegEngine = require('./ffmpeg-engine');
 const aiService = require('./ai-service');
 const freeAudio = require('./free-audio');
 const online = require('./online-assets');
+const fontTools = require('./font-tools');
+const motionLocal = require('./motion-local');
 const mediaTools = require('./media-tools');
 const khoCatalog = require('../renderer/js/kho-catalog');
 const { setupRecording } = require('./rec-windows');
@@ -300,7 +302,28 @@ ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pix
 ipcMain.handle('online:open-page', (_e, url) => {
   if (/^https:\/\/(pixabay\.com|freesound\.org)\//i.test(String(url || ''))) shell.openExternal(url);
 });
-ipcMain.handle('kho:get', (_e, relPath) => libraryFile((dir) => online.downloadKho(relPath, khoCatalog.BASE, dir)));
+ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
+  ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))
+  : libraryFile((dir) => online.downloadKho(relPath, khoCatalog.BASE, dir))));
+// Phông tải thêm và phông của người dùng nằm trong thư mục dữ liệu của app, không đưa đi đâu
+function fontsDir() { const dir = path.join(app.getPath('userData'), 'phong'); fs.mkdirSync(dir, { recursive: true }); return dir; }
+// Motion graphics của người dùng
+function motionDir() { return path.join(app.getPath('userData'), 'motion-cua-ban'); }
+ipcMain.handle('mau:list', () => motionLocal.list(motionDir()));
+ipcMain.handle('mau:remove', (_e, id) => motionLocal.remove(String(id || ''), motionDir()));
+ipcMain.handle('mau:cancel', () => motionLocal.cancel());
+ipcMain.handle('mau:import', async (e) => {
+  const res = await dialog.showOpenDialog(mainWindow, { title: 'Thêm motion graphics', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video nền trong suốt', extensions: ['mov', 'webm', 'mp4', 'm4v'] }] });
+  if (res.canceled || !res.filePaths.length) return { ok: false };
+  return motionLocal.importFiles(ffmpegEngine.resolveBinary('ffmpeg'), ffmpegEngine.probeMedia, res.filePaths, motionDir(), (p) => { if (!e.sender.isDestroyed()) e.sender.send('mau:progress', p); });
+});
+ipcMain.handle('fonts:list', () => fontTools.list(fontsDir()));
+ipcMain.handle('fonts:remove', (_e, face) => fontTools.remove(String(face || ''), fontsDir()));
+ipcMain.handle('fonts:import', async (_e, taken) => {
+  const res = await dialog.showOpenDialog(mainWindow, { title: 'Thêm phông', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Phông chữ', extensions: ['ttf', 'otf', 'zip'] }] });
+  if (res.canceled || !res.filePaths.length) return { ok: false };
+  return fontTools.importFiles(res.filePaths, fontsDir(), Array.isArray(taken) ? taken.map(String) : []);
+});
 
 // ===== Tab Công cụ =====
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');

@@ -17,6 +17,49 @@ const Playback = require('../renderer/js/playback-engine');
 
 module.exports = async () => {
   console.log('--- Tab Cong cu va kho tai nguyen ---');
+  // Phông: danh mục, kiểm dấu tiếng Việt, đổi tên, gom thư mục xuất
+  {
+    const FT = require('../electron/font-tools');
+    const { FONTS } = require('../renderer/js/font-catalog');
+    const them = path.join(__dirname, '..', 'assets', 'fonts-them');
+    assert(FONTS.length >= 201 && new Set(FONTS.map((f) => f.face)).size === FONTS.length && new Set(FONTS.map((f) => f.name)).size === FONTS.length);
+    const own = FONTS.filter((f) => f.them);
+    for (const f of own) {
+      const t = FT.tablesOf(fs.readFileSync(path.join(them, f.them)));
+      assert.deepStrictEqual(FT.missingOf(t), [], `${f.name} thieu dau`);
+      assert.strictEqual(FT.nameOf(t, 1), f.face);
+      assert(Math.abs(FT.ratioOf(t) - f.ratio) < 0.01, `${f.name} sai ty le`);
+    }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-phong-'));
+    const src = path.join(them, own[0].them);
+    const bad = path.join(dir, 'hong.ttf');
+    fs.writeFileSync(bad, 'khong phai phong');
+    const r = FT.importFiles([src, src, bad], path.join(dir, 'kho'), []);
+    assert(r.fonts.length === 1 && r.failed.length === 1 && /^CapSub U[0-9a-f]{8}$/.test(r.fonts[0].face));
+    const again = FT.tablesOf(fs.readFileSync(r.fonts[0].path));
+    assert(FT.nameOf(again, 1) === r.fonts[0].face && !FT.missingOf(again).length, 'Ban sao doi ten phai con du chu');
+    const goc = path.join(__dirname, '..', 'assets', 'fonts');
+    const gom = FT.exportDir(goc, [{ path: r.fonts[0].path }], dir);
+    assert(fs.existsSync(path.join(gom, 'capsub-01.ttf')) && fs.existsSync(path.join(gom, path.basename(r.fonts[0].path))) && FT.exportDir(goc, [], dir) === goc);
+    assert.strictEqual(FT.remove(r.fonts[0].face, path.join(dir, 'kho')).length, 0);
+    await assert.rejects(online.downloadKho('../x.ttf', 'https://raw.githubusercontent.com/iamwuyt/capcap-studio/x/', dir), /hợp lệ/);
+    assert(Kho.SFX.length > 6000 && new Set(Kho.SFX.map((x) => x.id)).size === Kho.SFX.length, 'Kho am thanh phai du va khong trung ma');
+    console.log(`  OK ${FONTS.length} phong mo, ${Kho.SFX.length} am thanh`);
+  }
+  // Tệp motion nền trong suốt: bản xem trước giữ nền trong
+  {
+    const ML = require('../electron/motion-local');
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-mau-'));
+    const mov = path.join(dir, 'piklab-thu-nghiem-9x16.mov');
+    execFileSync(engine.resolveBinary('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'color=red@0.5:s=360x640:d=0.5,format=rgba', '-c:v', 'png', mov]);
+    const r = await ML.importFiles(engine.resolveBinary('ffmpeg'), engine.probeMedia, [mov, path.join(dir, 'khong-co.mov')], path.join(dir, 'kho'), () => {});
+    assert(r.added === 1 && r.failed.length === 1 && r.items[0].name === 'Thu nghiem' && r.items[0].hasAlpha);
+    assert((await engine.probeMedia(r.items[0].preview)).hasAlpha, 'Ban xem truoc mat nen trong suot');
+    const px = await engine.generateProxyVideo(mov, path.join(dir, 'px'), { force: true });
+    assert(/\.webm$/.test(px.proxyPath) && (await engine.probeMedia(px.proxyPath)).hasAlpha, 'Proxy phai giu nen trong suot');
+    assert(ML.remove(r.items[0].id, path.join(dir, 'kho')).length === 0 && fs.existsSync(mov), 'Bo khoi danh sach khong duoc xoa tep goc');
+    console.log('  OK motion cua nguoi dung');
+  }
   // Kho
   const all = [...Kho.MUSIC, ...Kho.SFX, ...Kho.STICKERS, ...Kho.ANIMATED];
   assert(all.length > 2500 && new Set(all.map((x) => x.id)).size === all.length, `Kho có ${all.length} mục, không được trùng mã`);

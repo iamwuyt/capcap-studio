@@ -4653,3 +4653,14 @@ a.media-name:hover { color: var(--cyan); }
 .tool-region span { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); padding: 5px 10px; border-radius: 6px; background: rgba(0, 0, 0, 0.75); color: #ffffff; font-size: 11.5px; white-space: nowrap; pointer-events: none; }
 .tool-region i { position: absolute; display: none; border: 2px solid #00c4cc; background: rgba(0, 196, 204, 0.18); }
 .tool-region.on i { display: block; }
+
+/* ===== KHO PHÔNG VÀ MOTION CỦA BẠN ===== */
+.lib-bar .btn-secondary { flex-shrink: 0; white-space: nowrap; }
+.font-name-img { display: block; width: 100%; max-width: 176px; height: 24px; background: var(--text-primary); -webkit-mask: url('../../assets/font-names.webp') 0 calc(var(--row) * -24px) / 176px auto no-repeat; mask: url('../../assets/font-names.webp') 0 calc(var(--row) * -24px) / 176px auto no-repeat; }
+.font-card.loading { opacity: 0.45; pointer-events: none; }
+.mine-del { position: absolute; left: 4px; top: 4px; width: 16px; height: 16px; border-radius: 50%; display: none; align-items: center; justify-content: center; font-style: normal; font-size: 12px; line-height: 1; color: #fff; background: rgba(0, 0, 0, 0.6); }
+.font-card .mine-del { left: auto; right: 4px; top: auto; bottom: 4px; }
+:is(.motion-card, .font-card):hover .mine-del { display: flex; }
+video.motion-demo { object-fit: contain; display: block; }
+.lib-more { margin-top: 6px; padding: 4px 10px; font-size: 11px; color: var(--text-muted); background: none; border: 1px solid var(--bd-2f2f38); border-radius: 5px; cursor: pointer; }
+.lib-more:hover { color: var(--text-primary); border-color: var(--cyan); }

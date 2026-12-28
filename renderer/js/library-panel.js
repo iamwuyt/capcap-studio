@@ -79,11 +79,13 @@
     </div>`;
 
   // Mỗi nhóm một tiêu đề như thư viện nhạc quen thuộc; mục đã gắn sao nằm riêng trên cùng
-  function grouped(ctx, kind, list, draw, order) {
+  function grouped(ctx, kind, list, draw, order, cut = 0) {
     const fav = list.filter((x) => ctx.isFav(kind, x.id));
     const rest = list.filter((x) => !fav.includes(x));
     const blocks = [['Yêu thích', fav], ...order.map((c) => [c, rest.filter((x) => x.cat === c)])].filter(([, l]) => l.length);
-    return blocks.map(([name, l]) => `<section class="lib-group"><h4>${esc(name)}</h4>${draw(l)}</section>`).join('') || '<div class="lib-empty">Không có kết quả</div>';
+    // Nhiều nhóm cùng lúc thì mỗi nhóm hiện vài mục, bấm để mở cả nhóm; kho hàng nghìn tệp vẫn cuộn nhẹ
+    const cap = blocks.length > 2 ? (cut || Infinity) : Infinity;
+    return blocks.map(([name, l]) => `<section class="lib-group"><h4>${esc(name)}</h4>${draw(name === 'Yêu thích' ? l : l.slice(0, cap))}${l.length > cap && name !== 'Yêu thích' ? `<button type="button" class="lib-more" data-lib-more="${esc(name)}">Xem hết ${l.length}</button>` : ''}</section>`).join('') || '<div class="lib-empty">Không có kết quả</div>';
   }
 
   const bindDrag = (box, ctx) => box.querySelectorAll('[data-row][draggable]').forEach((el) => {
@@ -108,8 +110,9 @@
     const draw = (l) => `<div class="${music ? 'lib-rows' : 'lib-rows two'}">${l.map((m, i) => row({ star: ctx.favStar(kind, m.id), id: m.id, title: m.name, cover: cover(m, i), sub: music ? `${m.by || 'FreePD'} · ${mmss(m.duration)}` : durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
     box.innerHTML = bar(kind, music ? [...cats, SYNTH] : cats, view[catKey]) + `<div class="bgm-list">${synth
       ? `<div class="lib-rows">${ctx.favFirst('music', ctx.synthTracks).map((t, i) => row({ star: ctx.favStar('music', t.id), id: t.id, title: t.name, cover: Covers.urlFor({ cat: 'Điện tử' }, i), sub: `${t.genre} · ${mmss(t.duration)}`, playing: ctx.synthPlayingId() === t.id })).join('')}</div>`
-      : grouped(ctx, kind, list, draw, cats)}</div>`;
+      : grouped(ctx, kind, list, draw, cats, music ? 0 : 10)}</div>`;
     bindBar(box, ctx, (c) => { view[catKey] = c; });
+    box.querySelectorAll('[data-lib-more]').forEach((b) => b.addEventListener('click', () => { view[catKey] = b.dataset.libMore; ctx.rerender(); }));
     box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => {
       if (synth) { stopPreview(); ctx.onSynthPlay(b.dataset.play); } else { ctx.onSynthStop(); togglePreview(b.dataset.play, assetUrl(find(b.dataset.play))); }
     }));

@@ -10,6 +10,7 @@ Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành ph
 | FFprobe (tệp `ffprobe.exe` đi kèm) | 4.0.2 | GPL-3.0-or-later | https://ffmpeg.org/releases/ffmpeg-4.0.2.tar.xz |
 | Electron | 32.x | MIT | https://github.com/electron/electron |
 | Phông chữ phụ đề trong `assets/fonts` | bản rút gọn, đã đổi tên | SIL Open Font License 1.1 | Danh sách tác giả và nguồn trong `assets/fonts/OFL.txt` |
+| Phông chữ trong `assets/fonts-them` | bản rút gọn, đã đổi tên | SIL Open Font License 1.1 | Google Fonts, danh sách trong `assets/fonts-them/GIAY-PHEP.md` |
 | Nhạc nền trong `assets/library/music` | FreePD | CC0 1.0 | https://freepd.com (Kevin MacLeod, Alexander Nakarada, Bryan Teoh, Rafael Krux và các tác giả khác) |
 | Hiệu ứng âm thanh trong `assets/library/sfx` | gói npm `media-cut-workbench-sounds-sfx` 0.1.0 | CC0 1.0 | Kenney, Ben Burnes, The Motion Monkey, Wyzowl, code4fukui và các tác giả khác |
 | Nhãn cảm xúc trong `assets/library/stickers` | Fluent Emoji 3D | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji |

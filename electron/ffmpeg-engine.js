@@ -6,6 +6,7 @@ const catalog = require('../renderer/js/catalog');
 const motionFx = require('../renderer/js/motion-fx-engine');
 const colorVoiceTts = require('../renderer/js/color-voice-tts');
 const captionAss = require('../renderer/js/caption-ass');
+const fontTools = require('./font-tools');
 const fxPack = require('../renderer/js/fx-pack');
 const toolsCore = require('../renderer/js/tools-core');
 
@@ -777,7 +778,7 @@ function buildExportCommand(job, srtPath = '') {
 
   if (srtPath && fs.existsSync(srtPath)) {
     const esc = colorVoiceTts.escapeFfmpegPath;
-    const fontsDir = getFontsDir();
+    const fontsDir = job.fontsDir || getFontsDir();
     filterParts.push(`[${finalVideoLabel}]format=yuv420p,ass=filename='${esc(srtPath)}'${fs.existsSync(fontsDir) ? `:fontsdir='${esc(fontsDir)}'` : ''}[vsub]`);
     finalVideoLabel = 'vsub';
   }
@@ -913,11 +914,21 @@ async function attachMediaInfo(job) {
   };
 }
 
+// Phông ngoài gói gốc: đăng ký tên cho phụ đề và gom tệp vào một thư mục cho libass
+function useFonts(job) {
+  const extra = (job.fonts || []).filter((f) => f && /^CapSub [GU][0-9a-f]{3,8}$/.test(f.face) && f.name)
+    .map((f) => ({ ...f, path: /^g\d{3}\.ttf$/.test(f.them || '') ? path.join(__dirname, '..', 'assets', 'fonts-them', f.them) : f.path }));
+  if (!extra.length) return job;
+  extra.forEach((f) => { captionAss.FONTS[f.name] = { face: f.face, ratio: Math.max(0.5, Math.min(5, Number(f.ratio) || 1.2)) }; });
+  return { ...job, fontsDir: fontTools.exportDir(getFontsDir(), extra, os.tmpdir()) };
+}
+
 async function exportTimelineInner(job, onProgress) {
   const ffmpegBin = resolveBinary('ffmpeg');
   checkExportFiles(job);
   fs.mkdirSync(path.dirname(path.resolve(job.outputPath)), { recursive: true });
   const scriptPath = path.join(os.tmpdir(), `capcap_fg_${process.pid}_${Date.now()}.txt`);
+  job = useFonts(job);
   let srtPath = '';
   if ((job.captions || []).some((c) => c && !c.disabled && String(c.text || '').trim())) {
     const [previewWidth, previewHeight] = getPreviewSize(job);
@@ -1014,21 +1025,22 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   fs.mkdirSync(proxyDir, { recursive: true });
   const stat = fs.statSync(sourcePath);
   const safeBase = path.basename(sourcePath, path.extname(sourcePath)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
-  const proxyName = `${safeBase}_${stat.size}_720p.mp4`;
+  // Video nền trong suốt phải dựng bản xem trước giữ kênh alpha
+  const ext = probe && probe.hasAlpha ? 'webm' : 'mp4';
+  const proxyName = `${safeBase}_${stat.size}_720p.${ext}`;
   const proxyPath = path.join(proxyDir, proxyName);
   if (fs.existsSync(proxyPath) && fs.statSync(proxyPath).size > 1024) {
     return { ok: true, created: true, cached: true, proxyPath, width: w, height: h };
   }
   const ffmpegBin = resolveBinary('ffmpeg');
-  const partPath = proxyPath.replace(/\.mp4$/, `.part${Date.now()}.mp4`);
+  const partPath = proxyPath.replace(/\.(mp4|webm)$/, `.part${Date.now()}.$1`);
   await execText(ffmpegBin, [
     '-y', '-hide_banner', '-loglevel', 'error',
+    ...(probe && probe.alphaDecoder ? ['-c:v', probe.alphaDecoder] : []),
     '-i', sourcePath,
-    '-vf', 'scale=-2:720',
-    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28',
-    '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac', '-b:a', '96k',
-    '-movflags', '+faststart',
+    ...(ext === 'webm'
+      ? ['-vf', "scale='min(720,iw)':-2", '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
+      : ['-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
     partPath
   ], 3600000).catch((err) => {
     try { fs.unlinkSync(partPath); } catch (_) {}

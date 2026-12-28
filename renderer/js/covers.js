@@ -52,7 +52,29 @@
     'Biến hình': ['hem-nui,la-lon', 'abstract shapes'],
     'Hiện và biến mất': ['rung-suong,cau-tau', 'fog'],
     'Nảy, xoay, zoom': ['dua-xe,mu-mau', 'spinning carousel'],
-    'Âm đơn': ['bien-dem,canh-hoa', 'piano music']
+    'Âm đơn': ['bien-dem,canh-hoa', 'piano music'],
+    'Phép thuật': ['bien-dem,rung-suong,hoa-hong', 'magic light'],
+    'Giọng nói': ['co-gai,anh-mat,tuong', 'microphone'],
+    'Động vật': ['hai-cau,vet,chim-nui', 'animals'],
+    'Nước và bùn': ['bo-bien,suoi,ho,bai-bien', 'water splash'],
+    'Thiên nhiên': ['rung-suong,canh-thong,suoi,thung-lung', 'nature forest'],
+    'Bước chân': ['doi-cat,bai-bien,hem-nui', 'walking shoes'],
+    'Cửa và khóa': ['cua-do,cua-so,nha-da', 'door lock'],
+    'Giấy và viết': ['cua-so,tulip,la-co', 'paper book'],
+    'Bếp và đồ ăn': ['nha-go,nong-trai,hoa-cua-so', 'kitchen'],
+    'Dụng cụ': ['ben-tau,nha-go,nong-trai', 'tools workshop'],
+    'Kim loại': ['cau-tau,cao-oc,ben-tau', 'metal steel'],
+    'Gỗ, đá, vỡ': ['nui-da,bo-da,nha-go', 'wood stone'],
+    'Xe và máy': ['dua-xe,may-bay,thuyen', 'car engine'],
+    'Khoa học viễn tưởng': ['ve-tinh,bien-dem,nha-kinh', 'space galaxy'],
+    'Trò chơi cổ điển': ['mu-mau,dua-xe,vet', 'arcade game'],
+    'Súng và laser': ['ve-tinh,chim-nui,nui-da', 'laser light'],
+    'Nổ và pháo': ['nui-hoang-hon,den-long,bo-bien', 'fireworks'],
+    'Trống và gõ': ['mu-mau,den-long,pho-co', 'drums'],
+    'Nhạc cụ': ['cua-so,hoa-hong,pho-co', 'guitar piano'],
+    'Vòng lặp nhạc': ['cao-oc,bien-dem,co-gai', 'music studio'],
+    'Âm lạ': ['anh-mat,duong-xi,la-lon', 'surreal'],
+    'Nhạc nền video': ['thung-lung,ho,cao-oc,bai-bien,pho-co', 'video camera travel']
   };
   const hash = (s) => { let h = 7; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0; return h; };
   const live = new Map();

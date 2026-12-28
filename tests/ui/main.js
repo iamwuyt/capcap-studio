@@ -577,6 +577,39 @@ const tests = [
     await openProject(p);
     assert.strictEqual((await js(`document.querySelectorAll('.tl-clip.text').length`)), 2);
   }],
+  ['Phông và motion của người dùng, mẫu phối phông: chọn, sửa, xuất khớp xem trước', async () => {
+    const base = path.join(__dirname, '..', '..', 'assets', 'fonts-them');
+    const mov = path.join(TMP, 'piklab-o-do-9x16.mov');
+    require('child_process').execFileSync(require('../../electron/ffmpeg-engine').resolveBinary('ffmpeg'), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=black@0:s=360x640:d=2:r=30,format=rgba,drawbox=x=0:y=0:w=180:h=640:color=blue@1:replace=1:t=fill', '-c:v', 'png', mov]);
+    const p = makeProject('PH', [{ ...video, duration: 4 }], media);
+    await openProject(p);
+    await openTab('text');
+    await js(`document.querySelector('[data-textsub="fonts"]').click();0`);
+    assert(await js(`document.querySelectorAll('.font-card').length`) >= 284, 'Phải hiện đủ phông');
+    nextOpen = path.join(base, fs.readdirSync(base).find((f) => /ttf$/.test(f)));
+    await js(`document.getElementById('btnAddFonts').click();0`);
+    await until(() => js(`document.querySelectorAll('[data-font-del]').length === 1`), 'thêm phông của người dùng');
+    await js(`document.querySelector('[data-pick-font]').click();0`);
+    await until(() => js(`document.querySelectorAll('.tl-clip.text').length === 1`), 'thêm chữ bằng phông mới');
+    await js(`document.querySelector('[data-textsub="motion"]').click();0`);
+    await sleep(300);
+    await js(`document.querySelector('[data-motion="duo_vang_kim_luot_sang"]').click();0`);
+    await until(() => js(`Boolean(document.getElementById('inpMotionText') && document.getElementById('selMotionFont2'))`), 'ô sửa chữ và phông phụ');
+    await js(`(() => { const t = document.getElementById('inpMotionText'); t.value = 'Dòng dẫn\\nChữ chính'; t.dispatchEvent(new Event('input')); const f = document.getElementById('selMotionFont2'); f.value = 'Pacifico'; f.dispatchEvent(new Event('change')); })();0`);
+    nextOpen = mov;
+    await js(`document.getElementById('btnMotionMine').click();0`);
+    await until(() => js(`document.querySelectorAll('[data-mine]').length === 1`), 'thêm motion của người dùng', 30000);
+    await js(`document.querySelector('[data-mine]').click();0`);
+    nextOpen = '';
+    await sleep(900);
+    await cmd([{ type: 'capture_snapshot', time: 1, filename: 'ph.jpg' }]);
+    const r = await cmd([{ type: 'export_video', filename: 'ph.mp4', width: 540, height: 960 }]);
+    assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
+    for (const f of ['ph.mp4', 'ph.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
+    await menu('go-home'); await sleep(700);
+    const t = readJson(p).clips.find((c) => c.type === 'text');
+    assert(t.text === 'Dòng dẫn\nChữ chính' && t.mg.font2 === 'Pacifico' && t.mg.tpl === 'duo_vang_kim_luot_sang', JSON.stringify(t.mg));
+  }],
   ['Chú thích di chuyển cùng nhau khi bật đồng bộ, tách riêng khi tắt', async () => {
     const cap = (id, start, o = {}) => ({ ...text(id, id, start), yPos: 78, posX: 0, posY: 0, ...o });
     const p = makeProject('DB', [{ ...video, duration: 6 }, cap('cap_1', 0), cap('cap_2', 2), cap('cap_3', 4), cap('le', 0, { track: 'T2', yPos: 20 })], media);
@@ -746,7 +779,10 @@ const tests = [
     await openTab('audio');
     await js(`document.querySelector('[data-audiosub="sfx"]').click();0`);
     const n = await js(`document.querySelectorAll('.bgm-row').length`);
-    assert(n > 700, `Hiệu ứng âm thanh chỉ có ${n}`);
+    assert(n > 300 && n < 900, `Tất cả nhóm chỉ hiện vài mục mỗi nhóm, đang có ${n}`);
+    await js(`document.querySelector('[data-lib-more="Giọng nói"]').click();0`);
+    assert(await js(`document.querySelectorAll('.bgm-row').length`) > 400, 'Mở một nhóm phải hiện hết');
+    await js(`(() => { const e = document.querySelector('[data-lib-cat]'); e.value = 'Tất cả'; e.dispatchEvent(new Event('change')); })();0`);
     assert(await js(`[...document.querySelectorAll('.bgm-row img')].every((i) => i.getAttribute('src').startsWith('../assets/covers/'))`), 'Mỗi âm thanh phải có ảnh bìa thật');
     await js(`(() => { const i = document.querySelector('[data-lib-q]'); i.value = 'tiền'; i.dispatchEvent(new Event('input')); })();0`);
     await sleep(450);

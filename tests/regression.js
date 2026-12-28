@@ -265,6 +265,13 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const off = shotA.reduce((n, v, i) => n + (Math.abs(v - shotB[i]) > 60 ? 1 : 0), 0) / shotA.length;
     const white = shotB.reduce((n, v) => n + (v > 215 ? 1 : 0), 0);
     assert(white > 350 && off < 0.02, `Motion Graphics lệch bản xem trước: sáng ${white}, lệch ${(off * 100).toFixed(1)}%`);
+    // Mẫu phối phông và tệp motion nền trong suốt của người dùng: xuất phải trùng khung xem trước
+    const phA = pic(['-i', path.join(tmp, 'ph.jpg')]);
+    const phB = pic(['-ss', '1', '-i', path.join(tmp, 'ph.mp4')]);
+    const phOff = phA.reduce((n, v, k) => n + (Math.abs(v - phB[k]) > 60 ? 1 : 0), 0) / phA.length;
+    const ben = (x) => [...phB.subarray((30 * 90 + x) * 3, (30 * 90 + x) * 3 + 3)];
+    assert(phOff < 0.03, `Phông và motion của người dùng lệch bản xem trước ${(phOff * 100).toFixed(1)}%`);
+    assert(ben(20)[2] > 200 && ben(20)[0] < 60 && ben(75)[0] > 200 && ben(75)[2] < 60, `Motion phải trong suốt nửa phải: ${ben(20)} ${ben(75)}`);
     near(rgb(path.join(tmp, 'nhom.mp4'), 1, 90, 160), RED, 'Clip nhóm: nửa đầu');
     near(rgb(path.join(tmp, 'nhom.mp4'), 3, 90, 160), [0, 0, 253], 'Clip nhóm: nửa sau');
     console.log('  OK Clip nhom xuat dung mau tung phan');

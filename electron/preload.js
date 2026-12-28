@@ -21,6 +21,16 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   onlineCovers: (q) => ipcRenderer.invoke('online:covers', q),
   openSourcePage: (url) => ipcRenderer.invoke('online:open-page', url),
   getKhoAsset: (relPath) => ipcRenderer.invoke('kho:get', relPath),
+  localMotion: {
+    list: () => ipcRenderer.invoke('mau:list'),
+    add: () => ipcRenderer.invoke('mau:import'),
+    remove: (id) => ipcRenderer.invoke('mau:remove', id),
+    cancel: () => ipcRenderer.invoke('mau:cancel'),
+    onProgress: (cb) => ipcRenderer.on('mau:progress', (_e, d) => cb(d))
+  },
+  listFonts: () => ipcRenderer.invoke('fonts:list'),
+  importFonts: (taken) => ipcRenderer.invoke('fonts:import', taken),
+  removeFont: (face) => ipcRenderer.invoke('fonts:remove', face),
 
   // Tab Công cụ
   tools: {
