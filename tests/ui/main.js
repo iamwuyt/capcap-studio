@@ -787,11 +787,11 @@ const tests = [
     await js(`document.documentElement.setAttribute('data-theme', 'dark')`);
     assert(!Object.keys(bad).length, JSON.stringify(bad));
   }],
-  ['Tab Công cụ: 30 công cụ, chia ô và tô từ khóa xuất ra đúng như xem trước', async () => {
+  ['Tab Công cụ: 29 công cụ, chia ô và tô từ khóa xuất ra đúng như xem trước', async () => {
     const clips = [{ ...video, duration: 1 }, { ...video, id: 'v2', mediaId: 'mi', type: 'image', name: 'blue.png', filePath: file('blue.png'), start: 1, duration: 1, hasAudio: false }, { ...text('k1', 'Giảm 50% hôm nay'), caption: true, track: 'T1', yPos: 80, color: '#ffffff' }];
     await openProject(makeProject('CongCu', clips, media));
     await openTab('tools');
-    assert.strictEqual(await js(`document.querySelectorAll('[data-tool]').length`), 30);
+    assert.strictEqual(await js(`document.querySelectorAll('[data-tool]').length`), 29);
     for (const id of await js(`CapCapTools.TOOLS.map((t) => t.id)`)) {
       await js(`document.querySelector('[data-tool="${id}"]').click();0`);
       assert(await js(`Boolean(document.querySelector('.tool-head'))`), `Bảng ${id} không mở`);
@@ -926,6 +926,70 @@ const tests = [
     await js(`document.querySelector('#aiModal [data-close-modal]').click();0`);
     await sleep(300);
     assert.strictEqual(await js(`getComputedStyle(document.getElementById('aiModal')).display`), 'none', 'Đóng hộp phải ẩn hẳn');
+  }],
+  ['Kéo clip lên xuống là sang lớp, chen lớp mới khi vướng, tự dồn lớp trống', async () => {
+    const pic = (id, track, start, duration = 2) => ({ ...video, id, type: 'image', mediaId: 'mi', name: 'blue.png', filePath: file('blue.png'), hasAudio: false, track, start, duration });
+    const load = async (clips) => { await openProject(makeProject(`lop${Date.now()}`, clips, media)); await sleep(350); };
+    const drag = (id, sec, dy, up = true) => js(`(async () => {
+      const el = document.querySelector('[data-clip-id="${id}"]'); const r = el.getBoundingClientRect(); const px = r.width / CapCapTools.context().state.clips.find((c) => c.id === '${id}').duration;
+      const [x, y] = [r.left + Math.min(20, r.width / 2), r.top + r.height / 2]; const go = (t, on, a, b) => on.dispatchEvent(new PointerEvent(t, { bubbles: true, button: 0, clientX: a, clientY: b }));
+      go('pointerdown', el, x, y); for (let i = 1; i <= 6; i++) go('pointermove', window, x + ${sec} * px * i / 6, y + ${dy} * i / 6);
+      const seen = { line: Boolean(document.querySelector('.layer-line')), lane: (document.querySelector('.track-lane.drag-target') || { dataset: {} }).dataset.track || '', follow: el.style.transform };
+      if (${up}) go('pointerup', window, x, y); await new Promise((r) => setTimeout(r, 260)); return JSON.stringify(seen); })()`).then(JSON.parse);
+    const at = async () => Object.fromEntries((await state()).clips.map((c) => [c.id, c.track]));
+    await load([pic('a', 'V1', 0), pic('b', 'V1', 2)]);
+    const fit = () => js(`(() => { const bad = []; document.querySelectorAll('.track-lane').forEach((l) => { const r = l.getBoundingClientRect(); l.querySelectorAll('.tl-clip').forEach((c) => { const q = c.getBoundingClientRect(); if (q.top < r.top - 1 || q.bottom > r.bottom + 1) bad.push(c.dataset.clipId); }); }); const h = [...document.querySelectorAll('.track-header-row')], l = [...document.querySelectorAll('.track-lane')]; h.forEach((x, i) => { if (Math.abs(x.getBoundingClientRect().top - l[i].getBoundingClientRect().top) > 2) bad.push('hang ' + i); }); return bad; })()`);
+    let seen = await drag('b', -1, -45);
+    assert(seen.line && seen.follow.includes('-45px'), `Clip phải đi theo chuột và hiện vạch lớp mới: ${JSON.stringify(seen)}`);
+    assert.deepStrictEqual(await at(), { a: 'V1', b: 'V2' }, 'Kéo lên phải thành lớp trên');
+    seen = await drag('b', 1, 62);
+    assert.strictEqual(seen.lane, 'V1', 'Phải sáng lớp sắp thả vào');
+    assert.deepStrictEqual(await at(), { a: 'V1', b: 'V1' }, 'Kéo xuống chỗ trống thì về lớp dưới');
+    await load([pic('a', 'V1', 0, 4), pic('b', 'V2', 0), pic('c', 'V3', 0), pic('d', 'V1', 4)]);
+    await drag('d', -4, -62);
+    assert.deepStrictEqual(await at(), { a: 'V1', b: 'V2', d: 'V3', c: 'V4' }, 'Thả vào lớp đã có clip thì chen lớp mới ngay trên');
+    assert.deepStrictEqual(await fit(), [], 'Clip không được tràn sang lớp khác, nút lớp phải thẳng hàng');
+    await drag('b', 0, -400);
+    assert.deepStrictEqual(await at(), { a: 'V1', d: 'V2', c: 'V3', b: 'V4' }, 'Kéo lên trên cùng, lớp trống phải dồn lại');
+    await load([pic('a', 'V1', 0), pic('b', 'V1', 2)]);
+    await drag('b', -1.2, 0);
+    assert.deepStrictEqual(await at(), { a: 'V1', b: 'V2' }, 'Kéo ngang đè lên clip khác thì tự lên lớp, không đè cùng lớp');
+    await load([pic('a', 'V1', 0), pic('b', 'V1', 3)]);
+    await drag('b', -1.2, 0);
+    let s = await state();
+    assert(s.clips[1].track === 'V1' && Math.abs(s.clips[1].start - 2) < 0.02, `Chạm nhẹ mép thì áp sát: ${s.clips[1].track} ${s.clips[1].start}`);
+    await load([pic('a', 'V1', 0, 6), text('t1', 'MOT', 0), text('t2', 'HAI', 0.5)].map((c, i) => (i === 2 ? { ...c, track: 'T2' } : c)));
+    await drag('t2', 0, 40);
+    assert.deepStrictEqual(await at(), { a: 'V1', t1: 'T2', t2: 'T1' }, 'Chữ kéo xuống dưới thì đổi thứ tự lớp');
+    await js(`document.getElementById('btnUndo').click();0`);
+    assert.deepStrictEqual(await at(), { a: 'V1', t1: 'T1', t2: 'T2' }, 'Hoàn tác phải về đúng lớp cũ');
+    const snd = (id, track) => ({ ...video, id, type: 'audio', mediaId: 'ma', name: 'x.wav', track, start: 0, duration: 2 });
+    await load([pic('a', 'V1', 0, 6), snd('m1', 'A1'), snd('m2', 'A2')]);
+    await drag('m1', 0, 200);
+    assert.deepStrictEqual(await at(), { a: 'V1', m1: 'A2', m2: 'A1' }, 'Âm thanh kéo xuống dưới cùng');
+  }],
+  ['Xuất đúng clip đã chọn; các mục trùng đã gộp', async () => {
+    await openProject(makeProject('chon', [{ ...video, id: 'x1', duration: 2 }, { ...video, id: 'x2', start: 2, duration: 1 }, { ...video, id: 'x3', track: 'V2', start: 4, duration: 1 }], media));
+    await sleep(300);
+    const context = async (id, act) => { await js(`document.querySelector('[data-clip-id="${id}"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: 500 }));0`); await js(`document.querySelector('[data-ctx="${act}"]').click();0`); await sleep(300); };
+    await context('x3', 'export-sel');
+    assert((await js(`document.getElementById('exportModalTitle').textContent`)).includes('1 clip'));
+    await js(`document.getElementById('exportResSelect').value='480';document.getElementById('btnStartExport').click();0`);
+    const out = await until(async () => (await js(`document.getElementById('exportProgressBox').dataset.state`)) === 'done' && js(`document.getElementById('exportPathInput').value`), 'xuất clip chọn', 60000);
+    const info = await require(path.join(APP, 'electron', 'ffmpeg-engine.js')).probeMedia(out);
+    assert(Math.abs(info.duration - 1) < 0.2, `Phải dài 1 giây, ra ${info.duration}`);
+    assert.deepStrictEqual((await state()).clips.map((c) => `${c.track}@${c.start}`), ['V1@0', 'V1@2', 'V2@4'], 'Dự án không được đổi');
+    await js(`document.getElementById('exportResSelect').value='1080';document.querySelector('#exportModal [data-close-modal]').click();0`);
+    await js(`CapCapTools.context().select('x1');document.querySelector('[data-clip-id="x1"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));window.dispatchEvent(new PointerEvent('pointerup'));0`);
+    await js(`document.querySelector('[data-itab="audio"]').click();0`);
+    assert.deepStrictEqual(await js(`['btnVideoTranslate', 'btnSpectralDenoiseAi', 'selVoiceIsolate', 'chkRemoveWatermark', 'pmFfmpegPath'].filter((i) => document.getElementById(i))`), []);
+    await js(`(() => { const s = document.getElementById('selDenoise'); s.value = 'fast'; s.dispatchEvent(new Event('change')); })();0`);
+    assert.strictEqual(await js(`CapCapTools.context().state.clips[0].denoise`), true);
+    await js(`document.getElementById('btnTrackCover').click();0`);
+    assert(await js(`document.getElementById('coverDesignerModal').classList.contains('open')`), 'Ảnh bìa phải mở trình thiết kế');
+    await js(`document.querySelector('#coverDesignerModal [data-close-modal]').click();0`);
+    await openTab('adjust');
+    assert.strictEqual(await js(`document.querySelector('[data-itab="adjust"]').classList.contains('active') && !document.getElementById('adjBright')`), true);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

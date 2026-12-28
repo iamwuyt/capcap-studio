@@ -6,7 +6,6 @@
   const Library = root.CapCapLibrary;
   const Kho = root.CapCapKho;
   const Html = root.CapCapHtml;
-  const Voices = root.CapCapColorVoiceTts;
   const Ratios = root.CapCapRatios;
   const esc = Html.escapeHtml;
   const r3 = (v) => Math.round(v * 1000) / 1000;
@@ -285,7 +284,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return ok;
   }
 
-  // ===== 30 CÔNG CỤ =====
+  // ===== 29 CÔNG CỤ =====
   const TOOLS = [
     // --- Ảnh và video ---
     { id: 'xoa-nen-anh', g: 0, name: 'Xóa nền ảnh', icon: I.cut, opts: [], async run() {
@@ -638,11 +637,6 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       const item = addFile(saved, `Nhạc AI: ${v.p.trim().slice(0, 30)}`, 'audio');
       commit('Nhạc AI', () => place(item, 0, item.duration, null));
       return 'Đã thêm nhạc vào timeline';
-    } },
-    { id: 'doi-giong', g: 1, name: 'Đổi giọng', icon: I.voice, opts: [{ t: 'cards', key: 'fx', label: '', list: () => Voices.VOICE_FX_PRESETS.map((p) => [p.id, p.name]), def: 'none', now: true }], run(v) {
-      const c = pick(['audio', 'video'], 'Chọn một clip có tiếng');
-      commit('Đổi giọng', () => { const l = ctx.selectedAll().filter((x) => ['audio', 'video'].includes(x.type)); (l.length ? l : [c]).forEach((x) => { x.voiceFx = v.fx; }); });
-      return `Giọng: ${Voices.getVoiceFxProfile(v.fx).name}`;
     } },
     { id: 'tieng-chuyen-canh', g: 1, name: 'Tiếng chuyển cảnh', icon: I.sfx, opts: [seg('where', 'Đặt ở', [['tr', 'Có chuyển tiếp'], ['all', 'Mọi chỗ nối']]), rng('vol', 'Âm lượng', 10, 100, 55, '%')], async run(v) {
       const s = ctx.state;

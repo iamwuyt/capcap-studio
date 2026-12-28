@@ -5,7 +5,6 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   minimize: () => ipcRenderer.send('window:minimize'),
   toggleMaximize: () => ipcRenderer.send('window:maximize-toggle'),
   closeWindow: () => ipcRenderer.send('window:close'),
-  onMaximizedChange: (cb) => ipcRenderer.on('window:maximized', (_e, isMax) => cb(isMax)),
 
   // Config & Project
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -107,7 +106,6 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   // Shared Assets Library (D:\CapCap\_shared_assets)
   listSharedAssets: () => ipcRenderer.invoke('shared-assets:list'),
   saveToSharedAssets: (payload) => ipcRenderer.invoke('shared-assets:save', payload),
-  deleteSharedAsset: (filePath) => ipcRenderer.invoke('shared-assets:delete', filePath),
   openSharedAssetsDir: () => ipcRenderer.invoke('shared-assets:open-dir'),
 
   // AI Services (Gemini & Groq)
@@ -127,7 +125,6 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   // Gemini Task Folder Bridge (Live Co-Editing)
   bridgeStart: () => ipcRenderer.invoke('bridge:start'),
   bridgeStop: () => ipcRenderer.invoke('bridge:stop'),
-  bridgeStatus: () => ipcRenderer.invoke('bridge:status'),
   bridgePublishState: (stateObj) => ipcRenderer.invoke('bridge:publish-state', stateObj),
   bridgeWriteResult: (cmdId, resultObj) => ipcRenderer.invoke('bridge:write-result', { cmdId, resultObj }),
   bridgeSaveSnapshot: (payload) => ipcRenderer.invoke('bridge:save-snapshot', payload),
@@ -138,9 +135,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   // Chặng 5: JSON Templates, Macros & Batch Render Queue
   listJsonTemplates: () => ipcRenderer.invoke('templates:list'),
   saveJsonTemplate: (tplObj) => ipcRenderer.invoke('templates:save', tplObj),
-  listMacros: () => ipcRenderer.invoke('macros:list'),
   saveMacro: (macroObj) => ipcRenderer.invoke('macros:save', macroObj),
-  listBatchQueue: () => ipcRenderer.invoke('batch:list'),
   enqueueBatchJob: (job) => ipcRenderer.invoke('batch:enqueue', job),
   runBatchQueue: () => ipcRenderer.invoke('batch:run'),
 

@@ -3500,8 +3500,7 @@ input, textarea, select {
   transition: height 0.12s, background 0.12s, border-color 0.12s, color 0.12s;
   pointer-events: auto;
 }
-.track-new-zone.drag-target,
-.tracks-container.is-dragging-clip .track-new-zone:hover {
+.track-new-zone.drag-target {
   height: 24px;
   border-color: var(--cyan);
   background: rgba(0, 217, 224, 0.12);
@@ -4711,3 +4710,14 @@ img.motion-demo { object-fit: contain; display: block; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0.01s !important; }
 }
+
+/* ===== KÉO LÊN XUỐNG LÀ SANG LỚP ===== */
+.tl-clip.lifted { z-index: 40; box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5), 0 0 0 1px var(--cyan); opacity: 0.92; pointer-events: none; }
+.layer-line { position: absolute; z-index: 39; height: 2px; margin-top: -1px; background: var(--cyan); pointer-events: none; font-size: 10px; line-height: 14px; color: transparent; }
+.layer-line::before { content: 'Lớp mới'; position: absolute; left: 6px; top: -7px; padding: 0 6px; border-radius: 7px; background: var(--cyan); color: #091314; font-weight: 600; }
+/* Clip cao đúng bằng lớp chứa nó; lớp chính cao hơn các lớp chồng */
+.track-lane[data-track-family="V"], .track-header-row[data-track-family="V"] { height: 54px; }
+.track-lane[data-track="V1"], .track-header-row.track-row-v1 { height: 78px; }
+.track-lane[data-track-family="A"], .track-header-row[data-track-family="A"] { height: 46px; }
+.track-lane, .track-header-row { box-sizing: border-box; flex-shrink: 0; }
+.track-lane > .tl-clip:is(.video, .image, .audio, .compound, .adjustment) { top: 1px; height: calc(100% - 2px); box-sizing: border-box; }

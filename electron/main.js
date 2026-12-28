@@ -144,12 +144,6 @@ function createWindow() {
 
   mainWindow.webContents.once('did-finish-load', () => global.CAPCAP_CONFIRM?.());
 
-  mainWindow.on('maximize', () => {
-    mainWindow?.webContents.send('window:maximized', true);
-  });
-  mainWindow.on('unmaximize', () => {
-    mainWindow?.webContents.send('window:maximized', false);
-  });
   mainWindow.on('closed', () => {
     stopGeminiBridgeWatcher();
     mainWindow = null;
@@ -948,11 +942,6 @@ function stopGeminiBridgeWatcher() {
 
 ipcMain.handle('bridge:start', () => startGeminiBridgeWatcher());
 ipcMain.handle('bridge:stop', () => stopGeminiBridgeWatcher());
-ipcMain.handle('bridge:status', () => ({
-  active: bridgeActive,
-  bridgeDir: getGeminiBridgeDir()
-}));
-
 // Tạo tiện ích cho Claude Desktop rồi mở để Claude hỏi cài đặt
 ipcMain.handle('bridge:connect-claude', async () => {
   try {
@@ -1089,15 +1078,6 @@ ipcMain.handle('shared-assets:save', async (_e, { sourcePath, category }) => {
   return { ok: true, saved: [dest], rootDir: root };
 });
 
-ipcMain.handle('shared-assets:delete', async (_e, filePath) => {
-  const root = getSharedAssetsDir();
-  if (!filePath || !isInside(root, filePath)) {
-    return { ok: false, error: 'Đường dẫn không hợp lệ' };
-  }
-  if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
-  return { ok: true };
-});
-
 ipcMain.handle('shared-assets:open-dir', async () => {
   const root = getSharedAssetsDir();
   await shell.openPath(root);
@@ -1194,41 +1174,12 @@ ipcMain.handle('templates:save', async (_e, tplObj) => {
   return { ok: true, filePath: outPath };
 });
 
-ipcMain.handle('macros:list', async () => {
-  const dir = getMacrosDir();
-  const items = [];
-  if (fs.existsSync(dir)) {
-    for (const f of fs.readdirSync(dir)) {
-      if (!f.toLowerCase().endsWith('.json')) continue;
-      try {
-        const obj = JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8'));
-        items.push({ ...obj, filePath: path.join(dir, f) });
-      } catch (_) {}
-    }
-  }
-  items.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
-  return { ok: true, dir, items };
-});
-
 ipcMain.handle('macros:save', async (_e, macroObj) => {
   const dir = getMacrosDir();
   const safeId = String((macroObj && macroObj.id) || `macro_${Date.now()}`).replace(/[\\/:*?"<>|]/g, '_');
   const outPath = path.join(dir, `${safeId}.json`);
   writeJsonAtomic(outPath, macroObj || {});
   return { ok: true, filePath: outPath };
-});
-
-ipcMain.handle('batch:list', async () => {
-  const { queue, done } = getBatchQueueDirs();
-  const readDir = (d) => fs.readdirSync(d).filter((f) => f.toLowerCase().endsWith('.json')).map((f) => {
-    try {
-      const obj = JSON.parse(fs.readFileSync(path.join(d, f), 'utf8'));
-      return { filename: f, filePath: path.join(d, f), ...obj };
-    } catch (_) {
-      return { filename: f, filePath: path.join(d, f), status: 'invalid' };
-    }
-  });
-  return { ok: true, queueDir: queue, pending: readDir(queue), done: readDir(done) };
 });
 
 ipcMain.handle('batch:enqueue', async (_e, job) => {

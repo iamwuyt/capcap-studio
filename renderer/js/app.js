@@ -406,7 +406,7 @@
     const def = FxPack.transitionFx(c.transition);
     const el = getClipVisual(c);
     if (!def || !prev || prev.type !== 'image' || c.type !== 'image' || prev.filePath !== c.filePath || !el || !el.naturalWidth) return true;
-    const look = (x) => JSON.stringify([x.scale, x.posX, x.posY, x.rotation, x.opacity, x.flipH, x.flipV, x.effect, x.filterPreset, x.adjust, x.crop, x.lutPath]);
+    const look = (x) => JSON.stringify([x.scale, x.posX, x.posY, x.rotation, x.opacity, x.flipH, x.flipV, x.effect, x.filterPreset, Object.entries(x.adjust || {}).filter(([, v]) => v).sort(), x.crop, x.lutPath || '']);
     if (look(prev) !== look(c)) return true;
     const [W, H] = Ratios.previewSize(state.project.ratio).map((v) => Math.max(2, Math.round(v / 8)));
     const make = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
@@ -1004,11 +1004,9 @@
   // ===== THƯ VIỆN TÍCH HỢP =====
   let _dragLibraryId = null;
   function freeOverlayTrack(start, duration) {
-    for (let i = 2; i <= 8; i++) {
-      const tr = `V${i}`;
-      if (!state.clips.some((c) => c.track === tr && start < c.start + c.duration - 0.02 && start + duration > c.start + 0.02)) return tr;
-    }
-    return 'V8';
+    let i = 2;
+    while (overlapsAny(state.clips.filter((c) => c.track === `V${i}`), { start, duration })) i++;
+    return `V${i}`;
   }
 
   async function addLibraryItem(id, atSec = null, track = null) {
@@ -1330,7 +1328,9 @@
       const total = list.reduce((t, m) => t + (Number(m.duration) || 0), 0);
       const end = state.clips.filter((c) => c.track === `${fam}1`).reduce((t, c) => Math.max(t, c.start + c.duration), 0);
       let at = dropSec === null ? end : dropSec;
-      const lane = track && getTrackFamily(track) === fam ? track : (dropSec === null ? `${fam}1` : findFreeTrack(fam, at, total));
+      const seat = track && getTrackFamily(track) === fam && dropSec !== null ? { track, start: at, duration: total } : null;
+      if (seat) seatClips([seat], planLayer([seat], getTrackIndex(track)));
+      const lane = seat ? seat.track : track && getTrackFamily(track) === fam ? track : (dropSec === null ? `${fam}1` : findFreeTrack(fam, at, total));
       for (const m of list) {
         addMediaToTimeline(m.id, at, lane, true);
         const c = state.clips[state.clips.length - 1];
@@ -1396,20 +1396,56 @@
     return { tTracks, vTracks, aTracks, maxT, maxV, maxA };
   }
 
+  const overlapsAny = (list, c) => list.some((o) => c.start < o.start + o.duration - 0.02 && c.start + c.duration > o.start + 0.02);
+
   function findFreeTrack(family, start, duration, excludeClipId = null) {
-    const s1 = Math.max(0, Number(start) || 0);
-    const e1 = s1 + Math.max(0.1, Number(duration) || 1);
-    for (let idx = 1; idx <= 8; idx++) {
-      const tr = `${family}${idx}`;
-      const overlaps = state.clips.some((c) => {
-        if (c.id === excludeClipId || c.track !== tr) return false;
-        const s2 = c.start;
-        const e2 = c.start + c.duration;
-        return s1 < e2 - 0.02 && e1 > s2 + 0.02;
-      });
-      if (!overlaps) return tr;
+    const me = { start: Math.max(0, Number(start) || 0), duration: Math.max(0.1, Number(duration) || 1) };
+    let idx = 1;
+    while (overlapsAny(state.clips.filter((c) => c.id !== excludeClipId && c.track === `${family}${idx}`), me)) idx++;
+    return `${family}${idx}`;
+  }
+
+  // ===== XẾP LỚP BẰNG CÁCH KÉO LÊN XUỐNG =====
+  // Chỗ trống thì nằm vào lớp đó, vướng clip khác thì chen một lớp mới ngay cạnh
+  function planLayer(group, want, dir = 1) {
+    const fam = getTrackFamily(group[0].track);
+    const others = state.clips.filter((c) => getTrackFamily(c.track) === fam && !group.includes(c));
+    const lo = Math.min(...group.map((c) => getTrackIndex(c.track)));
+    const span = Math.max(...group.map((c) => getTrackIndex(c.track))) - lo + 1;
+    const top = others.reduce((m, c) => Math.max(m, getTrackIndex(c.track)), 0);
+    const fits = (at) => group.every((g) => !overlapsAny(others.filter((o) => getTrackIndex(o.track) === at + getTrackIndex(g.track) - lo), g));
+    const at = Math.max(1, Math.min(want, Math.max(top + 1, lo)));
+    if (fits(at)) return { fam, at, lo, span, insert: false };
+    let next = dir > 0 ? at + 1 : at;
+    if (fam === 'V') next = Math.max(2, next); // V1 là lớp chính, không chen xuống dưới
+    return { fam, at: next, lo, span, insert: !fits(next) };
+  }
+  function moveLayers(fam, to) {
+    const kept = {};
+    for (const [k, v] of Object.entries(state.trackState)) {
+      const n = getTrackFamily(k) === fam ? to(getTrackIndex(k)) : 0;
+      kept[n ? `${fam}${n}` : k] = v;
     }
-    return `${family}1`;
+    state.trackState = kept;
+  }
+  function seatClips(group, plan) {
+    const { fam, at, lo, span, insert } = plan;
+    const all = () => state.clips.filter((c) => getTrackFamily(c.track) === fam);
+    const hadBase = all().some((c) => c.track === `${fam}1`);
+    if (insert) {
+      all().forEach((c) => { const n = getTrackIndex(c.track); if (!group.includes(c) && n >= at) c.track = `${fam}${n + span}`; });
+      moveLayers(fam, (n) => (n >= at ? n + span : n));
+    }
+    group.forEach((c) => { c.track = `${fam}${at + getTrackIndex(c.track) - lo}`; });
+    // Lớp vừa bị kéo hết clip đi thì dồn lại, không để dòng trống
+    const used = [...new Set([...all(), ...group].map((c) => getTrackIndex(c.track)))].sort((a, b) => a - b);
+    if (!hadBase && !used.includes(1)) used.unshift(1);
+    const spot = new Map(used.map((n, i) => [n, i + 1]));
+    if (used.some((n, i) => n !== i + 1)) {
+      moveLayers(fam, (n) => spot.get(n) || used.length + n);
+      new Set([...all(), ...group]).forEach((c) => { c.track = `${fam}${spot.get(getTrackIndex(c.track))}`; });
+    }
+    group.forEach((c) => ensureTrackState(c.track));
   }
 
   // Bản xem nhẹ chỉ dùng để xem trước (video trên 1080p, nền trong suốt, hoặc máy không giải mã được). Xuất luôn lấy tệp gốc
@@ -1534,6 +1570,11 @@
       track = findFreeTrack('A', start, m.duration);
     } else {
       start = endTime;
+    }
+    if (dropStartTime !== null && preferredTrack && !batch) {
+      const seat = { track, start, duration: m.duration };
+      seatClips([seat], planLayer([seat], getTrackIndex(track)));
+      track = seat.track;
     }
     ensureTrackState(track);
     const clip = {
@@ -2326,7 +2367,6 @@
 
     if (tab === 'adjust') {
       const c = getSelectedClip();
-      const adj = (c && c.adjust) || { brightness: 0, contrast: 0, saturation: 0, temp: 0 };
       const lutName = (c && c.lutName) || '';
       const lutInt = Number(c && c.lutIntensity != null ? c.lutIntensity : 100);
       body.innerHTML = `
@@ -2336,26 +2376,21 @@
             <button class="btn-secondary" id="btnImportLut">Nhập .cube LUT</button>
             ${lutName ? `<button class="btn-secondary" id="btnClearLut" title="Gỡ LUT">✕ ${escapeHtml(lutName)}</button>` : ''}
           </div>
-          <div class="control-row"><label>Độ sáng</label><input type="range" id="adjBright" min="-50" max="50" value="${adj.brightness || 0}" /><span class="control-val" id="adjBrightVal">${adj.brightness || 0}</span></div>
-          <div class="control-row"><label>Tương phản</label><input type="range" id="adjContrast" min="-50" max="50" value="${adj.contrast || 0}" /><span class="control-val" id="adjContrastVal">${adj.contrast || 0}</span></div>
-          <div class="control-row"><label>Bão hòa</label><input type="range" id="adjSat" min="-100" max="100" value="${adj.saturation || 0}" /><span class="control-val" id="adjSatVal">${adj.saturation || 0}</span></div>
-          <div class="control-row"><label>Nhiệt màu</label><input type="range" id="adjTemp" min="-50" max="50" value="${adj.temp || 0}" /><span class="control-val" id="adjTempVal">${adj.temp || 0}</span></div>
           ${lutName ? `<div class="control-row"><label>Mức LUT</label><input type="range" id="adjLutInt" min="0" max="100" value="${lutInt}" /><span class="control-val" id="adjLutIntVal">${lutInt}%</span></div>` : ''}
-          <button class="btn-secondary" id="btnResetAdj" style="align-self:flex-start;">Đặt lại</button>
         </div>
       `;
       $('btnAddAdjLayer')?.addEventListener('click', () => {
         if (!ColorVoiceTts) return;
         pushHistory('Thêm lớp màu');
         const dur = Math.max(3, Math.min(10, getTotalDuration() || 5));
-        const adjClip = ColorVoiceTts.createAdjustmentClip(state.currentTime, dur, 'V2');
+        const adjClip = ColorVoiceTts.createAdjustmentClip(state.currentTime, dur, freeOverlayTrack(state.currentTime, dur));
         state.clips.push(adjClip);
         state.selectedClipId = adjClip.id;
         renderTimeline();
         renderMediaPanel();
         renderInspector();
         renderPreview();
-        showToast('Đã thêm lớp chỉnh màu trên V2');
+        showToast('Đã thêm lớp chỉnh màu');
       });
       $('btnImportLut')?.addEventListener('click', async () => {
         if (!api || !api.openLutDialog || !ColorVoiceTts) return;
@@ -2395,29 +2430,6 @@
         if (!clip) return;
         clip.lutIntensity = Number(e.target.value);
         if ($('adjLutIntVal')) $('adjLutIntVal').textContent = `${clip.lutIntensity}%`;
-        renderPreview();
-      });
-      const bindAdj = (elId, valId, key) => {
-        $(elId).addEventListener('input', (e) => {
-          const clip = getSelectedClip();
-          if (!clip) return;
-          if (!clip.adjust) clip.adjust = { brightness: 0, contrast: 0, saturation: 0, temp: 0 };
-          clip.adjust[key] = Number(e.target.value);
-          $(valId).textContent = e.target.value;
-          renderPreview();
-        });
-      };
-      bindAdj('adjBright', 'adjBrightVal', 'brightness');
-      bindAdj('adjContrast', 'adjContrastVal', 'contrast');
-      bindAdj('adjSat', 'adjSatVal', 'saturation');
-      bindAdj('adjTemp', 'adjTempVal', 'temp');
-      $('btnResetAdj').addEventListener('click', () => {
-        const clip = getSelectedClip();
-        if (!clip) return;
-        clip.adjust = { brightness: 0, contrast: 0, saturation: 0, temp: 0 };
-        clip.lutPath = '';
-        clip.lutName = '';
-        renderMediaPanel();
         renderPreview();
       });
       return;
@@ -2963,16 +2975,16 @@
             <label class="cc-switch"><input type="checkbox" id="chkVoiceEnh" ${clip.voiceEnhance ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Trình dịch video</span><span class="cc-feature-sub">Chép lời và dịch phụ đề tự động bằng Gemini hoặc Groq</span></div>
-            <button class="btn-secondary" id="btnVideoTranslate" style="padding:4px 8px;font-size:11px;">Dịch AI</button>
-          </div>
-          <div class="cc-feature-row">
             <div class="cc-feature-info"><span class="cc-feature-title">So sánh A/B</span><span class="cc-feature-sub">Tạm bỏ qua hiệu ứng Web Audio để nghe âm thanh gốc</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkAudioBypass" ${clip.audioBypass ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Giảm tiếng ồn</span><span class="cc-feature-sub">Lọc tạp âm nền thời gian thực Web Audio và FFmpeg</span></div>
-            <label class="cc-switch"><input type="checkbox" id="chkAudioDenoise" ${clip.denoise ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
+            <div class="cc-feature-info"><span class="cc-feature-title">Giảm tiếng ồn</span><span class="cc-feature-sub">Nhanh: nghe ngay · Kỹ: tạo tệp sạch riêng</span></div>
+            <select id="selDenoise" class="select-input" style="width:96px;padding:4px 6px;font-size:11px;">
+              <option value="off" ${clip.denoise || clip.cleaned ? '' : 'selected'}>Tắt</option>
+              <option value="fast" ${clip.denoise ? 'selected' : ''}>Nhanh</option>
+              <option value="deep" ${clip.cleaned && !clip.denoise ? 'selected' : ''}>Kỹ</option>
+            </select>
           </div>
           <div class="cc-row">
             <span class="cc-label">Mức lọc ồn</span>
@@ -2994,7 +3006,7 @@
             </select>
           </div>
           <div class="cc-row">
-            <span class="cc-label">Voice FX</span>
+            <span class="cc-label">Đổi giọng</span>
             <select id="selVoiceFx" class="select-input">
               ${(ColorVoiceTts ? ColorVoiceTts.VOICE_FX_PRESETS : [{ id: 'none', name: 'Gốc' }]).map((p) => `<option value="${p.id}" ${(clip.voiceFx || 'none') === p.id ? 'selected' : ''}>${p.name}</option>`).join('')}
             </select>
@@ -3006,16 +3018,12 @@
           </div>
           <div class="cc-feature-row" style="gap:6px;flex-wrap:wrap;padding-top:6px;">
             <button class="btn-secondary" id="btnAnalyzeAudioAi" style="flex:1;font-size:11px;padding:6px 8px;">🎙 AI Phân tích âm thanh</button>
-            <button class="btn-primary" id="btnSpectralDenoiseAi" style="flex:1;font-size:11px;padding:6px 8px;">⚡ Lọc ồn Spectral AI</button>
           </div>
           ${state.audioDiagnosis[clip.id] ? `<div class="audio-ai-diag">${escapeHtml(state.audioDiagnosis[clip.id])}</div>` : ''}
           <div class="cc-feature-row" style="align-items:center;">
-            <div class="cc-feature-info"><span class="cc-feature-title">Tách giọng nói</span><span class="cc-feature-sub">Giữ lời thoại hoặc xóa giọng hát nền</span></div>
-            <select id="selVoiceIsolate" class="select-input" style="width:118px;padding:4px 6px;font-size:11px;">
-              <option value="off" ${(clip.voiceIsolate || 'off') === 'off' ? 'selected' : ''}>Tắt</option>
-              <option value="keep" ${clip.voiceIsolate === 'keep' ? 'selected' : ''}>Giữ giọng nói</option>
-              <option value="remove" ${clip.voiceIsolate === 'remove' ? 'selected' : ''}>Xóa giọng nói</option>
-            </select>
+            <div class="cc-feature-info"><span class="cc-feature-title">Tách giọng và nhạc</span><span class="cc-feature-sub">Tách bằng AI ngay trên máy</span></div>
+            ${(clip.voiceIsolate || 'off') !== 'off' ? '<button class="cc-icon-btn" id="btnClearIsolate" title="Bỏ lọc giọng kiểu cũ">↺</button>' : ''}
+            <button class="btn-secondary" id="btnSplitVoice" style="padding:4px 10px;font-size:11px;">Tách</button>
           </div>
         </div>
       `;
@@ -3044,20 +3052,22 @@
       };
       $('chkNormLoud').addEventListener('change', (e) => { clip.normalizeLoudness = e.target.checked; refreshLiveFx(); });
       $('chkVoiceEnh').addEventListener('change', (e) => { clip.voiceEnhance = e.target.checked; refreshLiveFx(); });
-      $('chkAudioDenoise').addEventListener('change', (e) => { clip.denoise = e.target.checked; refreshLiveFx(); });
+      $('selDenoise').addEventListener('change', async (e) => {
+        const v = e.target.value;
+        if (v === 'deep' && !clip.cleaned) { clip.denoise = false; refreshLiveFx(); e.target.disabled = true; await runSpectralDenoiseClip(clip); return renderInspector(); }
+        clip.denoise = v === 'fast';
+        refreshLiveFx();
+        if (v === 'off' && clip.cleaned) { showToast('Clip này đã lọc sẵn, bấm Hoàn tác để về bản gốc'); renderInspector(); }
+      });
       $('chkAudioBypass')?.addEventListener('change', (e) => { clip.audioBypass = e.target.checked; refreshLiveFx(); showToast(clip.audioBypass ? 'Đang nghe âm thanh gốc' : 'Đang nghe âm thanh đã xử lý'); });
       $('inspDnLevel')?.addEventListener('input', (e) => { clip.dnLevel = Number(e.target.value); $('inspDnLevelVal').textContent = `${clip.dnLevel}%`; refreshLiveFx(); });
       $('inspHpFreq')?.addEventListener('input', (e) => { clip.hpFreq = Number(e.target.value); $('inspHpFreqVal').textContent = `${clip.hpFreq}Hz`; refreshLiveFx(); });
       $('selVoiceMode')?.addEventListener('change', (e) => { clip.voiceMode = e.target.value; refreshLiveFx(); });
-      $('selVoiceFx')?.addEventListener('change', (e) => { pushHistory('Đổi Voice FX'); clip.voiceFx = e.target.value; refreshLiveFx(); });
+      $('selVoiceFx')?.addEventListener('change', (e) => { pushHistory('Đổi giọng'); getSelectedClips().filter((x) => ['audio', 'video'].includes(x.type)).forEach((x) => { x.voiceFx = e.target.value; }); refreshLiveFx(); });
       $('inspVoiceAmt')?.addEventListener('input', (e) => { clip.voiceAmt = Number(e.target.value); $('inspVoiceAmtVal').textContent = `${clip.voiceAmt}%`; refreshLiveFx(); });
       $('btnAnalyzeAudioAi')?.addEventListener('click', () => runAnalyzeAudioAi(clip));
-      $('btnSpectralDenoiseAi')?.addEventListener('click', () => runSpectralDenoiseClip(clip));
-      $('selVoiceIsolate').addEventListener('change', (e) => { clip.voiceIsolate = e.target.value; });
-      $('btnVideoTranslate').addEventListener('click', () => {
-        setActiveTab('captions');
-        showToast('Mở tab Chú thích để chép lời và dịch tự động bằng AI');
-      });
+      $('btnClearIsolate')?.addEventListener('click', () => { clip.voiceIsolate = 'off'; renderInspector(); });
+      $('btnSplitVoice').addEventListener('click', splitVoiceAi);
       return;
     }
 
@@ -3139,11 +3149,12 @@
         </div>
         ${renderAdjSlider('temp', 'Nhiệt độ màu', -50, 50, 'grad-temp')}
         ${renderAdjSlider('tint', 'Tông màu', -50, 50, 'grad-tint')}
-        ${renderAdjSlider('saturation', 'Độ bão hoà', -50, 50, 'grad-sat')}
+        ${renderAdjSlider('saturation', 'Độ bão hoà', -100, 100, 'grad-sat')}
       </div>
 
       <div class="cc-section">
         <div class="cc-sec-head"><span class="cc-sec-title">Độ sáng</span></div>
+        ${renderAdjSlider('brightness', 'Độ sáng', -50, 50)}
         ${renderAdjSlider('exposure', 'Phơi sáng', -50, 50)}
         ${renderAdjSlider('contrast', 'Tương phản', -50, 50)}
         ${renderAdjSlider('highlights', 'Vùng sáng', -50, 50)}
@@ -3318,7 +3329,7 @@
         const tag = isBase ? '' : `<span class="track-layer-tag">${tr}</span>`;
         const eyeBtn = fam !== 'A' ? `<button class="th-icon-btn ${ts.hidden ? 'muted' : ''}" ${eyeId} data-track-eye="${tr}" title="Ẩn hoặc hiện lớp ${tr}">${eyeSvg}</button>` : '';
         const muteBtn = fam !== 'T' ? `<button class="th-icon-btn ${ts.muted ? 'muted' : ''}" ${muteId} data-track-mute="${tr}" title="Tắt hoặc bật tiếng lớp ${tr}">${muteSvg}</button>` : '';
-        const coverBtn = tr === 'V1' ? `<button class="tl-cover-btn" id="btnTrackCover" title="Chọn khung hình hiện tại làm Ảnh bìa"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Ảnh bìa</span></button>` : '';
+        const coverBtn = tr === 'V1' ? `<button class="tl-cover-btn" id="btnTrackCover" title="Thiết kế ảnh bìa"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Ảnh bìa</span></button>` : '';
         return `<div class="track-header-row track-row-${tr.toLowerCase()}" data-track-family="${fam}" title="Lớp ${tr}"><div class="th-icons">${tag}${eyeBtn}${muteBtn}</div>${coverBtn}</div>`;
       };
       headersEl.innerHTML =
@@ -3349,16 +3360,16 @@
           showToast(ts.muted ? `Đã tắt tiếng lớp ${tr}` : `Đã bật tiếng lớp ${tr}`);
         });
       });
-      $('btnTrackCover')?.addEventListener('click', captureExportCover);
+      $('btnTrackCover')?.addEventListener('click', openCoverDesigner);
     }
 
     tracksEl.innerHTML =
-      `<div class="track-new-zone" data-new-track="T${Math.min(8, maxT + 1)}" data-track-family="T">+ Thêm lớp chữ T${Math.min(8, maxT + 1)}</div>` +
+      `<div class="track-new-zone" data-new-track="T${maxT + 1}" data-track-family="T">+ Thêm lớp chữ T${maxT + 1}</div>` +
       tTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="T"></div>`).join('') +
-      `<div class="track-new-zone" data-new-track="V${Math.min(8, maxV + 1)}" data-track-family="V">+ Thêm lớp video V${Math.min(8, maxV + 1)}</div>` +
+      `<div class="track-new-zone" data-new-track="V${maxV + 1}" data-track-family="V">+ Thêm lớp video V${maxV + 1}</div>` +
       vTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="V"></div>`).join('') +
       aTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="A"></div>`).join('') +
-      `<div class="track-new-zone" data-new-track="A${Math.min(8, maxA + 1)}" data-track-family="A">+ Thêm lớp âm thanh A${Math.min(8, maxA + 1)}</div>`;
+      `<div class="track-new-zone" data-new-track="A${maxA + 1}" data-track-family="A">+ Thêm lớp âm thanh A${maxA + 1}</div>`;
 
     const bindDropZone = (zone, targetTrack) => {
       zone.addEventListener('dragover', (e) => {
@@ -3388,7 +3399,7 @@
           return;
         }
         if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-          await importDroppedFiles(e.dataTransfer.files, true, dropSec);
+          await importDroppedFiles(e.dataTransfer.files, true, dropSec, targetTrack);
         }
       });
     };
@@ -3548,17 +3559,72 @@
     const origStart = clip.start;
     const origDur = clip.duration;
     const origTrim = clip.trimStart || 0;
-    const origTrack = clip.track;
-    const clipFamily = getTrackFamily(clip.track);
     let moved = false;
     let historyPushed = false;
     let dragRaf = null;
     const tracksContainer = $('tracksContainer');
-    if (!isLeft && !isRight && tracksContainer) tracksContainer.classList.add('is-dragging-clip');
+    const lifting = !isLeft && !isRight;
+    const moving = inGroup ? group.map((g) => g.c) : [clip];
+    const lifted = inGroup ? group.map((g) => g.el).filter(Boolean) : [clipEl];
+    const fam = getTrackFamily(clip.track);
+    const oneFamily = moving.every((c) => getTrackFamily(c.track) === fam);
+    const sc = $('timelineScroll');
+    const from = { x: sc.scrollLeft, y: sc.scrollTop };
+    const lanes = [...tracksContainer.querySelectorAll(`.track-lane[data-track-family="${fam}"]`)].map((el) => ({ el, n: getTrackIndex(el.dataset.track), top: el.offsetTop, bottom: el.offsetTop + el.offsetHeight }));
+    const home = lanes.find((l) => l.el.dataset.track === clip.track);
+    const line = document.createElement('div');
+    line.className = 'layer-line';
+    line.textContent = 'Lớp mới';
+    let plan = null;
+    let last = null;
+    let rollRaf = 0;
+    if (lifting) tracksContainer.classList.add('is-dragging-clip');
+
+    // Lớp mà clip đang nhắm tới, tính theo giữa clip chứ không bắt chuột phải nằm đúng dòng
+    const aimLayer = (dy) => {
+      const cur = getTrackIndex(clip.track);
+      let want = cur;
+      let dir = 1;
+      if (home && oneFamily && Math.abs(dy) > 12) {
+        const y = (home.top + home.bottom) / 2 + dy;
+        const high = lanes[0];
+        const low = lanes[lanes.length - 1];
+        const beyond = Math.max(...lanes.map((l) => l.n)) + 1;
+        if (y < high.top) want = fam === 'A' ? 1 : beyond;
+        else if (y > low.bottom) want = fam === 'A' ? beyond : 1;
+        else want = lanes.reduce((a, b) => (Math.abs((a.top + a.bottom) / 2 - y) <= Math.abs((b.top + b.bottom) / 2 - y) ? a : b)).n;
+        dir = want < cur ? -1 : 1;
+      }
+      const lowest = Math.min(...moving.map((c) => getTrackIndex(c.track)));
+      plan = oneFamily ? planLayer(moving, want - (cur - lowest), dir) : null;
+      lanes.forEach((l) => l.el.classList.toggle('drag-target', Boolean(plan && !plan.insert && l.n === plan.at + cur - lowest && l.n !== cur)));
+      const fresh = plan && (plan.insert || plan.at > Math.max(...lanes.map((l) => l.n)));
+      if (!fresh) return line.remove();
+      const under = lanes.find((l) => l.n === plan.at - 1);
+      const base = lanes.find((l) => l.n === 1);
+      const y = fam === 'A' ? (under ? under.bottom + 3 : base.top - 3) : (under ? under.top - 3 : base.bottom + 3);
+      line.style.top = `${y}px`;
+      line.style.left = `${sc.scrollLeft}px`;
+      line.style.width = `${sc.clientWidth}px`;
+      tracksContainer.appendChild(line);
+    };
+    // Kéo sát mép thì timeline tự cuộn
+    const roll = () => {
+      rollRaf = 0;
+      if (!last) return;
+      const b = sc.getBoundingClientRect();
+      const push = (v, a, z) => (v < a + 26 ? -9 : v > z - 26 ? 9 : 0);
+      const [px, py] = [push(last.clientX, b.left, b.right), lifting ? push(last.clientY, b.top + 24, b.bottom) : 0];
+      const was = [sc.scrollLeft, sc.scrollTop];
+      sc.scrollLeft += px;
+      sc.scrollTop += py;
+      if (sc.scrollLeft !== was[0] || sc.scrollTop !== was[1]) onMove(last);
+    };
 
     const onMove = (ev) => {
-      const dxSec = (ev.clientX - startX) / state.pxPerSec;
-      const dyPx = ev.clientY - startY;
+      last = ev;
+      const dxSec = (ev.clientX - startX + sc.scrollLeft - from.x) / state.pxPerSec;
+      const dyPx = ev.clientY - startY + sc.scrollTop - from.y;
       if (Math.abs(dxSec) > 0.015 || (!isLeft && !isRight && Math.abs(dyPx) > 12)) moved = true;
       if (!moved) return;
       if (!historyPushed) { historyPushed = true; pushHistory(isLeft || isRight ? 'Co giãn clip' : 'Di chuyển clip'); }
@@ -3583,35 +3649,12 @@
         });
       } else {
         clip.start = snapT(Math.max(0, origStart + dxSec), clip.id);
-        // Vertical layer switching & automatic new layer creation
-        if (tracksContainer) {
-          const famLanes = [...tracksContainer.querySelectorAll(`.track-lane[data-track-family="${clipFamily}"]`)];
-          let targetTrack = clip.track;
-          let matchedLane = false;
-          for (const ln of famLanes) {
-            const r = ln.getBoundingClientRect();
-            if (ev.clientY >= r.top && ev.clientY <= r.bottom) {
-              targetTrack = ln.dataset.track;
-              matchedLane = true;
-              break;
-            }
-          }
-          if (!matchedLane && famLanes.length > 0) {
-            const topRect = famLanes[0].getBoundingClientRect();
-            const botRect = famLanes[famLanes.length - 1].getBoundingClientRect();
-            const curMax = Math.max(...famLanes.map((l) => getTrackIndex(l.dataset.track)));
-            if ((clipFamily === 'V' || clipFamily === 'T') && ev.clientY < topRect.top - 6) {
-              targetTrack = `${clipFamily}${Math.min(8, curMax + 1)}`;
-            } else if (clipFamily === 'A' && ev.clientY > botRect.bottom + 6) {
-              targetTrack = `A${Math.min(8, curMax + 1)}`;
-            }
-          }
-          if (targetTrack !== clip.track) {
-            clip.track = targetTrack;
-            ensureTrackState(targetTrack);
-          }
-        }
       }
+      if (lifting) {
+        lifted.forEach((el) => { el.classList.add('lifted'); el.style.transform = oneFamily ? `translateY(${dyPx}px)` : ''; });
+        aimLayer(dyPx);
+      }
+      if (!rollRaf) rollRaf = requestAnimationFrame(roll);
 
       if (clipEl) {
         clipEl.style.left = `${clip.start * state.pxPerSec}px`;
@@ -3632,8 +3675,32 @@
       window.removeEventListener('pointerup', onUp);
       if (tracksContainer) tracksContainer.classList.remove('is-dragging-clip');
       if (dragRaf) cancelAnimationFrame(dragRaf);
+      cancelAnimationFrame(rollRaf);
+      last = null;
+      line.remove();
       if (moved) {
+        const tops = new Map(lifted.map((el) => [el.dataset.clipId, el.getBoundingClientRect().top]));
+        if (lifting && plan) {
+          // Chỉ chạm mép clip bên cạnh thì áp sát lại, không tách lớp
+          if (!inGroup && plan.at !== getTrackIndex(clip.track)) {
+            const near = state.clips.filter((c) => c !== clip && c.track === clip.track);
+            const stay = Math.abs(tops.get(clip.id) - home.el.getBoundingClientRect().top) < 14;
+            const hit = stay ? near.filter((c) => overlapsAny([c], clip)) : [];
+            if (hit.length === 1) {
+              const at = clip.start < hit[0].start ? hit[0].start - clip.duration : hit[0].start + hit[0].duration;
+              if (Math.abs(at - clip.start) <= Math.min(0.5, clip.duration * 0.3) && at >= 0 && !overlapsAny(near, { start: at, duration: clip.duration })) {
+                clip.start = at;
+                plan = planLayer(moving, getTrackIndex(clip.track));
+              }
+            }
+          }
+          seatClips(moving, plan);
+        }
         renderTimeline();
+        tops.forEach((top, id) => {
+          const el = lifting && tracksContainer.querySelector(`[data-clip-id="${CSS.escape(id)}"]`);
+          if (el) ease(el, { transform: `translateY(${top - el.getBoundingClientRect().top}px)` });
+        });
         renderPreview();
         scheduleAutosave();
       } else if (inGroup) {
@@ -3750,13 +3817,6 @@
       if (ef && ef.css) parts.push(ef.css);
     }
     return parts.join(' ');
-  }
-
-  function applyTextCase(text, mode) {
-    if (mode === 'upper') return text.toUpperCase();
-    if (mode === 'lower') return text.toLowerCase();
-    if (mode === 'title') return text.replace(/(^|\s)\S/g, (ch) => ch.toUpperCase());
-    return text;
   }
 
   function drawVideoEffectOverlay(ctx, canvas, overlay, t) {
@@ -5465,13 +5525,20 @@
     }
   }
 
+  // Tách giọng chỉ còn một bộ máy AI, gọi được từ bảng Âm thanh, menu chuột phải và tab Công cụ
+  function splitVoiceAi() {
+    if (Tools.busy()) return showToast('Đang có một công cụ chạy');
+    setActiveTab('tools');
+    Tools.run('tach-giong', {});
+  }
+
   async function runSpectralDenoiseClip(clip) {
     const mediaItem = state.mediaLibrary.find((m) => m.id === clip.mediaId);
     const audioUrl = getMediaSrc(mediaItem);
     if (!mediaItem || !audioUrl || mediaItem.type === 'image') {
-      return showToast('Hãy chọn clip video hoặc âm thanh để lọc ồn Spectral AI');
+      return showToast('Hãy chọn clip video hoặc âm thanh để lọc ồn');
     }
-    showToast('Đang chạy Lọc ồn chuyên sâu Spectral AI FFT...');
+    showToast('Đang lọc ồn kỹ...');
     try {
       const { pcm, sampleRate, duration } = await Pro.decodeUrlToMonoPCM(audioUrl, 16000);
       const strength = Math.max(0.25, Math.min(1, Number(clip.dnLevel ?? 65) / 100));
@@ -5516,7 +5583,8 @@
         mediaId: newMedia.id,
         name: baseName,
         type: 'audio',
-        track: 'A1',
+        track: findFreeTrack('A', clip.start, Math.min(clip.duration, newMedia.duration)),
+        cleaned: true,
         start: clip.start,
         duration: Math.min(clip.duration, newMedia.duration),
         sourceDuration: newMedia.duration,
@@ -5530,9 +5598,9 @@
       state.selectedClipId = cleanClip.id;
       renderTimeline();
       renderInspector();
-      showToast('Đã tạo bản âm thanh sạch Spectral AI trên A1 và tắt tiếng clip gốc');
+      showToast('Đã tạo bản âm thanh sạch và tắt tiếng clip gốc');
     } catch (err) {
-      showToast(`Lỗi Lọc ồn Spectral AI: ${err.message}`);
+      showToast(`Lỗi lọc ồn: ${err.message}`);
     }
   }
 
@@ -5563,7 +5631,7 @@
       { act: 'split-scene', label: 'Tách cảnh', badge: 'Free' },
       { act: 'transcribe', label: 'Bản chép lời' },
       { act: 'gen-audio', label: 'Tạo âm thanh' },
-      { act: 'isolate-voice', label: 'Tách giọng nói', badge: 'Free' },
+      { act: 'isolate-voice', label: 'Tách giọng và nhạc' },
       { act: 'extract-audio', label: 'Trích xuất âm thanh', kbd: 'Ctrl+Shift+S' },
       { sep: true },
       { act: 'export-sel', label: 'Xuất clip đã chọn' },
@@ -5581,7 +5649,7 @@
       { sep: true },
       { act: 'transcribe', label: 'Bản chép lời' },
       { act: 'gen-audio', label: 'Tạo âm thanh' },
-      { act: 'isolate-voice', label: 'Tách giọng nói', badge: 'Free' },
+      { act: 'isolate-voice', label: 'Tách giọng và nhạc' },
       { sep: true },
       { act: 'disable', label: clip.disabled ? 'Kích hoạt lại clip' : 'Vô hiệu hoá clip', kbd: 'V' },
       { act: 'open-folder', label: 'Mở vị trí tệp', disabled: !clip.filePath }
@@ -5612,19 +5680,14 @@
         else if (act === 'split-scene') splitSelectedClip();
         else if (act === 'transcribe') { setActiveTab('captions'); runAutoCaptions(); }
         else if (act === 'gen-audio') setActiveTab('audio');
-        else if (act === 'isolate-voice') {
-          clip.voiceIsolate = clip.voiceIsolate === 'keep' ? 'off' : 'keep';
-          state.inspectorTab = 'audio';
-          renderInspector();
-          showToast(clip.voiceIsolate === 'keep' ? 'Đã bật Tách giọng nói - Giữ lời thoại' : 'Đã tắt Tách giọng nói');
-        }
+        else if (act === 'isolate-voice') splitVoiceAi();
         else if (act === 'extract-audio') extractAudioFromSelectedClip();
         else if (act === 'compound') { clip.name = `[Ghép] ${clip.name.replace(/^\[Ghép\]\s*/, '')}`; renderTimeline(); showToast('Đã tạo clip ghép dự án con'); }
         else if (act === 'save-preset') {
           state.savedPresets.push({ name: `Kiểu ${state.savedPresets.length + 1}`, adjust: JSON.parse(JSON.stringify(clip.adjust || {})) });
           showToast(`Đã lưu kiểu cài sẵn số ${state.savedPresets.length}`);
         }
-        else if (act === 'export-sel') openExportModal();
+        else if (act === 'export-sel') openExportModal(getSelectedClips().map((x) => x.id));
         else if (act === 'disable') toggleDisableSelectedClip();
         else if (act === 'replace') replaceSelectedClipMedia();
         else if (act === 'open-folder' && api && clip.filePath) api.openInExplorer(clip.filePath);
@@ -5659,7 +5722,7 @@
 
   const SUPPORTED_DROP_EXT = /\.(mp4|mov|mkv|webm|avi|m4v|mp3|wav|aac|m4a|ogg|flac|jpg|jpeg|png|webp|gif|bmp)$/i;
 
-  async function importDroppedFiles(fileList, autoAddToTimeline = false, dropSec = null) {
+  async function importDroppedFiles(fileList, autoAddToTimeline = false, dropSec = null, track = null) {
     const rawFiles = Array.from(fileList || []).filter((f) => {
       if (!f || !f.name) return false;
       return SUPPORTED_DROP_EXT.test(f.name) || /^(video|audio|image)\//i.test(f.type || '');
@@ -5677,7 +5740,8 @@
     const newlyAddedCount = state.mediaLibrary.length - beforeCount;
     if (autoAddToTimeline && resolvedMedia.length > 0) {
       let cursor = dropSec !== null ? Math.max(0, dropSec) : null;
-      resolvedMedia.forEach((m) => {
+      if (track && cursor !== null) addManyMedia(resolvedMedia.map((m) => m.id), cursor, track);
+      else resolvedMedia.forEach((m) => {
         addMediaToTimeline(m.id, cursor);
         if (cursor !== null) cursor += Number(m.duration || 5);
       });
@@ -6317,7 +6381,7 @@
   }
 
   function updateExportEstimate() {
-    const dur = Math.max(0, getTotalDuration());
+    const dur = Math.max(0, withExportOnly(getTotalDuration));
     const min = Math.floor(dur / 60);
     const sec = Math.round(dur % 60);
     const resP = Number($('exportResSelect')?.value) || 1080;
@@ -6349,7 +6413,7 @@
   }
 
   function refreshExportPreflightUI() {
-    const hasValidInOut = state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
+    const hasValidInOut = !exportOnly && state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
     const chk = $('chkExportInOut');
     const lbl = $('expInOutRangeLabel');
     if (chk) {
@@ -6386,13 +6450,34 @@
     if (state.activeTab === 'media' && state.mediaSubTab === 'shared') renderMediaPanel();
   }
 
-  async function openExportModal() {
+  // Đang xuất riêng clip đã chọn: tạm coi timeline chỉ có các clip đó, bắt đầu từ giây 0
+  let exportOnly = null;
+  function withExportOnly(fn) {
+    if (!exportOnly) return fn();
+    const all = state.clips;
+    const list = all.filter((c) => exportOnly.includes(c.id));
+    const t0 = Math.min(...list.map((c) => c.start));
+    const low = Math.min(...list.filter((c) => getTrackFamily(c.track) === 'V' && c.type !== 'adjustment').map((c) => getTrackIndex(c.track)));
+    const lift = (c) => (getTrackFamily(c.track) === 'V' && Number.isFinite(low) ? { track: `V${Math.max(1, getTrackIndex(c.track) - low + 1)}` } : {});
+    const states = state.trackState;
+    try {
+      state.trackState = {};
+      state.clips = list.map((c) => { const s = states[c.track] || {}; return { ...c, start: c.start - t0, ...lift(c), disabled: false, ...(s.muted ? { volumeDb: -60, volume: 0 } : {}) }; });
+      return fn();
+    } finally {
+      state.clips = all;
+      state.trackState = states;
+    }
+  }
+
+  async function openExportModal(only) {
     openModal('exportModal');
     if (exportRun.active) return;
+    exportOnly = Array.isArray(only) && only.length ? only : null;
     $('exportProgressBox').dataset.state = '';
-    if ($('exportModalTitle')) $('exportModalTitle').textContent = `Xuất - ${state.project.name || 'CapCap'}`;
-    if ($('exportNameInput')) $('exportNameInput').value = state.project.name || 'CapCap';
-    const hasValidInOut = state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
+    if ($('exportModalTitle')) $('exportModalTitle').textContent = exportOnly ? `Xuất ${exportOnly.length} clip đã chọn` : `Xuất - ${state.project.name || 'CapCap'}`;
+    if ($('exportNameInput')) $('exportNameInput').value = `${state.project.name || 'CapCap'}${exportOnly ? ' clip' : ''}`;
+    const hasValidInOut = !exportOnly && state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
     if ($('chkExportInOut')) $('chkExportInOut').checked = hasValidInOut;
     if ([...$('exportFpsSelect').options].some((o) => Number(o.value) === Number(state.project.fps))) $('exportFpsSelect').value = String(state.project.fps);
     refreshExportTarget();
@@ -6493,8 +6578,8 @@
   async function startExportJob() {
     if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng CapCap Desktop');
     try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
-    const exportClips = collectExportClips();
-    if (exportClips.videoClips.length === 0) return showToast('Chưa có clip đang bật nào trên track V1 để xuất');
+    const [exportClips, total] = withExportOnly(() => [collectExportClips(), getTotalDuration()]);
+    if (exportClips.videoClips.length === 0) return showToast(exportOnly ? 'Hãy chọn ít nhất một video hoặc ảnh' : 'Chưa có clip đang bật nào trên track V1 để xuất');
 
     const outPath = await refreshExportTarget();
     if (!outPath) return showToast('Không mở được thư mục xuất');
@@ -6511,7 +6596,7 @@
       codec: $('exportCodecSelect').value,
       crf,
       targetLoudness: Number(state.settings.targetLoudness) || -16,
-      totalDuration: useInOut ? (state.outPoint - state.inPoint) : getTotalDuration(),
+      totalDuration: useInOut ? (state.outPoint - state.inPoint) : total,
       inPoint: useInOut ? state.inPoint : null,
       outPoint: useInOut ? state.outPoint : null,
       ...exportClips
@@ -6543,6 +6628,7 @@
     openModal('projectModal');
   }
 
+  let _tabBeforeAdjust = '';
   function setActiveTab(tab) {
     const swap = state.activeTab !== tab;
     state.activeTab = tab;
@@ -6550,6 +6636,8 @@
       b.classList.toggle('active', b.dataset.tab === tab);
     });
     renderMediaPanel();
+    if (swap && tab === 'adjust' && state.inspectorTab !== 'adjust') { _tabBeforeAdjust = state.inspectorTab; state.inspectorTab = 'adjust'; renderInspector(); }
+    else if (swap && _tabBeforeAdjust) { if (state.inspectorTab === 'adjust') { state.inspectorTab = _tabBeforeAdjust; renderInspector(); } _tabBeforeAdjust = ''; }
     if (swap) ease($('mediaBody'), { opacity: 0, transform: 'translateY(6px)' }, { duration: 150 });
   }
 
@@ -6900,7 +6988,7 @@
     if ($('setScreenRecAutoTimeline')) $('setScreenRecAutoTimeline').checked = s.screenRecAutoTimeline !== false;
     if ($('setThemeSelect')) $('setThemeSelect').value = s.theme === 'light' ? 'light' : 'dark';
     $('setAutoUpdate').checked = s.autoUpdate !== false;
-    $('setFfmpegPath').value = $('pmFfmpegPath')?.value || '';
+    $('setFfmpegPath').value = state.ffmpegPath || '';
     if ($('agentBridgePathInput')) {
       const bDir = (geminiBridgeCtrl && geminiBridgeCtrl.getBridgeDir && geminiBridgeCtrl.getBridgeDir()) || `${s.draftDir || 'D:\\CapCap'}\\_gemini_bridge`;
       $('agentBridgePathInput').value = bDir;
@@ -7134,7 +7222,7 @@
       projectTemplates = Array.isArray(cfg.projectTemplates) ? cfg.projectTemplates : [];
       initTools();
       $('chkFreeOnly').checked = state.aiConfig.freeOnly;
-      $('pmFfmpegPath').value = cfg.customFfmpegPath || '';
+      state.ffmpegPath = cfg.customFfmpegPath || '';
 
       api.onExportProgress((p) => {
         if (!exportRun.active) return;
@@ -7462,7 +7550,7 @@
       };
       document.documentElement.setAttribute('data-theme', state.settings.theme);
       const ffPath = $('setFfmpegPath').value.trim();
-      if ($('pmFfmpegPath')) $('pmFfmpegPath').value = ffPath;
+      state.ffmpegPath = ffPath;
       if (api) {
         await api.saveConfig({ settings: state.settings, customFfmpegPath: ffPath });
       }
@@ -8319,18 +8407,12 @@
     $('btnStartExport').addEventListener('click', startExportJob);
     $('btnCancelExport').addEventListener('click', () => { exportRun.abort = true; if (api) api.cancelExport(); closeModal('exportModal'); });
 
-    $('btnBrowseFfmpeg').addEventListener('click', async () => {
-      if (!api) return;
-      const p = await api.pickFfmpegPath();
-      if (p) $('pmFfmpegPath').value = p;
-    });
     $('btnSaveProjectModal').addEventListener('click', async () => {
       state.project.name = $('pmName').value.trim() || 'CapCap';
       state.project.ratio = $('pmRatio').value;
       state.project.fps = Number($('pmFps').value) || 30;
       $('projectTitleInput').value = state.project.name;
       $('ratioSelect').value = state.project.ratio;
-      if (api) await api.saveConfig({ customFfmpegPath: $('pmFfmpegPath').value.trim() });
       applyCanvasAspectRatio();
       renderInspector();
       renderPreview();
