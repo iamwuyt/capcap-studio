@@ -991,6 +991,29 @@ const tests = [
     await openTab('adjust');
     assert.strictEqual(await js(`document.querySelector('[data-itab="adjust"]').classList.contains('active') && !document.getElementById('adjBright')`), true);
   }],
+  ['Âm thanh: sóng thật đổi theo âm lượng, tệp khó đọc tự chuyển để nghe, mất tệp thì báo', async () => {
+    const ff = require(path.join(APP, 'electron', 'ffmpeg-engine.js')).resolveBinary('ffmpeg');
+    const { execFileSync } = require('child_process');
+    const good = file('nhac_that.wav');
+    const odd = file('ac3_gia_mp3.mp3');
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=f=440:d=4', '-af', "volume='if(lt(t,2),1,0.1)':eval=frame", good]);
+    execFileSync(ff, ['-v', 'error', '-y', '-i', good, '-c:a', 'ac3', '-f', 'ac3', odd]);
+    const one = (id, f, track, extra = {}) => [{ id: `c${id}`, mediaId: id, name: path.basename(f), filePath: f, type: 'audio', track, start: 0, trimStart: 0, duration: 4, sourceDuration: 4, speed: 1, volume: 100, volumeDb: 0, ...extra }, { id, name: path.basename(f), filePath: f, type: 'audio', duration: 4 }];
+    const list = [one('g', good, 'A1'), one('o', odd, 'A2'), one('x', file('khong_ton_tai.mp3'), 'A3')];
+    await openProject(makeProject('tieng', list.map((x) => x[0]), [...media, ...list.map((x) => x[1])]));
+    const high = (id, from, to) => js(`(() => { const c = document.querySelector('[data-clip-id="${id}"] canvas'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let top = 0; for (let x = Math.round(c.width * ${from}); x < c.width * ${to}; x++) for (let y = 0; y < c.height - 2; y++) if (d[(y * c.width + x) * 4 + 3] > 200) { top = Math.max(top, (c.height - y) / c.height); break; } return top; })()`);
+    await until(async () => await high('cg', 0, 0.4) > 0.5 && await high('co', 0, 0.4) > 0.5, 'sóng thật', 15000);
+    assert(await high('cg', 0.6, 0.95) < 0.2, 'Đoạn nhỏ tiếng phải có sóng thấp');
+    await until(() => js(`document.querySelector('[data-clip-id="cx"]').classList.contains('lost')`), 'báo mất tệp', 8000);
+    await until(() => js(`(() => { const s = CapCapTools.context().state; const e = s.mediaElements.get('o'); return /_nghe\\.m4a$/.test(s.mediaLibrary.find((m) => m.id === 'o').proxyPath || '') && e.readyState >= 1 && !e.error; })()`), 'chuyển tệp AC3 để nghe', 15000);
+    const before = await high('cg', 0, 0.4);
+    await js(`(() => { const e = document.querySelector('[data-clip-id="cg"]'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); const v = document.getElementById('inspVolDb'); v.value = '-12'; v.dispatchEvent(new Event('input')); })();0`);
+    const after = await high('cg', 0, 0.4);
+    assert(after < before * 0.45 && after > 0.05, `Giảm 12 dB sóng phải thấp hẳn: ${before} -> ${after}`);
+    await js(`document.querySelector('[data-track-mute="A1"]').click();0`);
+    assert(await high('cg', 0, 0.4) < 0.1, 'Tắt tiếng lớp thì sóng phẳng');
+    await js(`document.querySelector('[data-track-mute="A1"]').click();0`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

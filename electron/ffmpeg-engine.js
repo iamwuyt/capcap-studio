@@ -1011,10 +1011,25 @@ async function benchmarkHardwareEncoders() {
   return { ok: true, recommended: recommended.encoder, recommendedLabel: recommended.label, speedX: recommended.speedX, results };
 }
 
+// Tệp tiếng mà trình phát không mở được (ruột khác đuôi, AC3, WMA...) thì chuyển sang M4A để nghe thử
+async function makePlayableAudio(sourcePath, outDir) {
+  fs.mkdirSync(outDir, { recursive: true });
+  const base = path.basename(sourcePath, path.extname(sourcePath)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
+  const out = path.join(outDir, `${base}_${fs.statSync(sourcePath).size}_nghe.m4a`);
+  if (!fs.existsSync(out) || fs.statSync(out).size < 512) {
+    const part = out.replace(/\.m4a$/, `.part${Date.now()}.m4a`);
+    await execText(resolveBinary('ffmpeg'), ['-y', '-hide_banner', '-loglevel', 'error', '-i', sourcePath, '-vn', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', part], 1800000)
+      .catch((err) => { try { fs.unlinkSync(part); } catch (_) {} throw err; });
+    fs.renameSync(part, out);
+  }
+  return { ok: true, created: true, proxyPath: out };
+}
+
 async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   if (!sourcePath || !fs.existsSync(sourcePath)) {
-    return { ok: false, error: 'Không tìm thấy tệp video nguồn' };
+    return { ok: false, missing: true, error: 'Không tìm thấy tệp nguồn' };
   }
+  if (opts.audio) return makePlayableAudio(sourcePath, proxyDir);
   const probe = await probeMedia(sourcePath).catch(() => null);
   const w = Number(probe && probe.width) || 0;
   const h = Number(probe && probe.height) || 0;

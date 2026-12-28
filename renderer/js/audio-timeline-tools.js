@@ -1,9 +1,6 @@
 /* CapCap Studio - Stage 2 Audio Timeline Tools (Real Web Audio Waveform, Beat Detection, Audio Sync, Magnetic Snap) */
 (function initCapCapAudioTools(root) {
   const decodedCache = new Map();
-  const waveformCache = new Map();
-  const pendingDecodes = new Set();
-  const failedDecodes = new Set();
 
   function extractWaveformPeaks(samples, barCount = 120) {
     const count = Math.max(8, Math.min(400, Number(barCount) || 120));
@@ -55,27 +52,54 @@
     }
   }
 
-  function getRealWaveform(mediaId, srcUrl, barCount, onReady) {
-    if (!mediaId) return null;
-    if (waveformCache.has(mediaId)) return waveformCache.get(mediaId);
-    if (!srcUrl || pendingDecodes.has(mediaId) || failedDecodes.has(mediaId)) return null;
-    pendingDecodes.add(mediaId);
-    decodeAudioSamples(mediaId, srcUrl).then((dec) => {
-      pendingDecodes.delete(mediaId);
-      if (!dec) { failedDecodes.add(mediaId); return; }
-      decodedCache.delete(mediaId); // chỉ giữ 120 cột sóng, không giữ toàn bộ PCM
-      const peaks = extractWaveformPeaks(dec.samples, barCount || 120);
-      waveformCache.set(mediaId, peaks);
-      if (typeof onReady === 'function') onReady(peaks);
-    }).catch(() => {
-      pendingDecodes.delete(mediaId);
-    });
+  // ===== SÓNG ÂM THẬT =====
+  // Đọc lần lượt từng tệp qua FFmpeg, giữ biên độ 25 mốc mỗi giây; đọc được cả định dạng trình phát không mở được
+  const WAVE_RATE = 25;
+  const waves = new Map();
+  let waveLine = Promise.resolve();
+  let readPcm = null;
+  const setWaveReader = (fn) => { readPcm = fn; };
+  const forgetWave = (mediaId) => waves.delete(mediaId);
+
+  function toWave(samples, sampleRate) {
+    const step = Math.max(1, Math.round(sampleRate / WAVE_RATE));
+    const out = new Float32Array(Math.ceil(samples.length / step));
+    let max = 0;
+    for (let i = 0; i < out.length; i++) {
+      let p = 0;
+      for (let j = i * step, end = Math.min(samples.length, j + step); j < end; j++) { const a = Math.abs(samples[j]); if (a > p) p = a; }
+      out[i] = p;
+      if (p > max) max = p;
+    }
+    if (max > 0.02) for (let i = 0; i < out.length; i++) out[i] /= max;
+    return out;
+  }
+
+  function getWave(mediaId, filePath, srcUrl, onReady) {
+    if (!mediaId || waves.has(mediaId)) return waves.get(mediaId) || null;
+    waves.set(mediaId, null);
+    waveLine = waveLine.then(async () => {
+      let samples = null;
+      let rate = 8000;
+      if (readPcm && filePath) samples = await readPcm(filePath).catch(() => null);
+      if (!samples || !samples.length) {
+        const dec = await decodeAudioSamples(mediaId, srcUrl);
+        decodedCache.delete(mediaId);
+        if (!dec) return;
+        samples = dec.samples;
+        rate = dec.sampleRate;
+      }
+      if (!waves.has(mediaId)) return;
+      waves.set(mediaId, toWave(samples, rate));
+      if (typeof onReady === 'function') onReady();
+    }).catch(() => {});
     return null;
   }
 
-  function drawCompactWaveform(canvas, peaks, widthPx, color = 'rgba(0, 212, 220, 0.78)') {
-    if (!canvas || !peaks || !peaks.length) return;
-    const w = Math.max(24, Math.round(widthPx || canvas.clientWidth || 120));
+  // Chỉ vẽ đoạn đang dùng của tệp; cao thấp theo âm lượng, rõ dần, mờ dần. gainAt(giây trong clip) trả về hệ số
+  function drawClipWave(canvas, wave, clip, widthPx, gainAt, color) {
+    if (!canvas) return;
+    const w = Math.max(24, Math.min(8000, Math.round(widthPx)));
     const h = Math.max(12, canvas.clientHeight || 22);
     if (canvas.width !== w) canvas.width = w;
     if (canvas.height !== h) canvas.height = h;
@@ -83,15 +107,23 @@
     if (!ctx) return;
     ctx.clearRect(0, 0, w, h);
     ctx.fillStyle = color;
-    const barCount = Math.min(peaks.length, Math.max(12, Math.floor(w / 3)));
-    const barW = Math.max(1.5, w / barCount - 1);
-    for (let i = 0; i < barCount; i++) {
-      const pIdx = Math.floor((i / barCount) * peaks.length);
-      const amp = Math.max(0.08, Math.min(1, peaks[pIdx] || 0.1));
-      const bh = Math.max(2, amp * (h - 2));
-      const x = (i / barCount) * w;
-      const y = (h - bh) / 2;
-      ctx.fillRect(x, y, barW, bh);
+    ctx.globalAlpha = 0.45;
+    ctx.fillRect(0, h - 1, w, 1);
+    ctx.globalAlpha = 1;
+    if (!wave || !wave.length) return;
+    const speed = Number(clip.speed) || 1;
+    const from = Number(clip.trimStart) || 0;
+    const per = clip.duration / w;
+    for (let x = 0; x < w; x += 3) {
+      const a = Math.floor((from + x * per * speed) * WAVE_RATE);
+      const b = Math.max(a + 1, Math.floor((from + (x + 3) * per * speed) * WAVE_RATE));
+      let p = 0;
+      for (let i = a; i < b && i < wave.length; i++) if (wave[i] > p) p = wave[i];
+      const raw = p * gainAt(x * per);
+      if (raw <= 0.004) continue;
+      const bh = Math.max(1, Math.min(1, raw * 0.7) * h);
+      ctx.fillStyle = raw * 0.7 >= 1 ? '#f97316' : color; // chạm trần là đang quá to
+      ctx.fillRect(x, h - bh, 2, bh);
     }
   }
 
@@ -206,8 +238,10 @@
   const exported = {
     extractWaveformPeaks,
     decodeAudioSamples,
-    getRealWaveform,
-    drawCompactWaveform,
+    setWaveReader,
+    forgetWave,
+    getWave,
+    drawClipWave,
     detectBeatsFromSamples,
     computeAudioSyncOffset,
     snapTimeMagnetic

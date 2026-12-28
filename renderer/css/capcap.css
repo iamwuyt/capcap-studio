@@ -4721,3 +4721,7 @@ img.motion-demo { object-fit: contain; display: block; }
 .track-lane[data-track-family="A"], .track-header-row[data-track-family="A"] { height: 46px; }
 .track-lane, .track-header-row { box-sizing: border-box; flex-shrink: 0; }
 .track-lane > .tl-clip:is(.video, .image, .audio, .compound, .adjustment) { top: 1px; height: calc(100% - 2px); box-sizing: border-box; }
+
+.tl-clip.lost { background: #5a1f24 !important; border-color: #ef4444 !important; }
+.tl-clip.lost :is(.tl-v-name, .tl-a-name)::before { content: '⚠ '; }
+.tl-wave-canvas { height: auto; flex: 1; min-height: 0; }

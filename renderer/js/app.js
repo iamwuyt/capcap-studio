@@ -1225,6 +1225,7 @@
     if (item.type === 'image') {
       const img = new Image();
       img.onload = () => renderPreview();
+      img.onerror = () => { if (state.mediaElements.get(item.id) === img) checkLost(item); };
       img.src = url;
       state.mediaElements.set(item.id, img);
     } else if (item.type === 'video') {
@@ -1242,6 +1243,7 @@
     } else if (item.type === 'audio') {
       const aud = document.createElement('audio');
       aud.preload = 'auto';
+      aud.addEventListener('error', () => { if (state.mediaElements.get(item.id) === aud) mediaUnplayable(item); });
       aud.src = url;
       state.mediaElements.set(item.id, aud);
     }
@@ -1487,8 +1489,30 @@
     }
   }
   // Bản xem nhẹ hỏng hay đã xóa thì về tệp gốc; tệp gốc không giải mã được thì dựng bản xem nhẹ
-  function mediaUnplayable(item) {
-    if (!state.mediaLibrary.includes(item) || !item.filePath) return;
+  const lostMedia = new Set();
+  async function checkLost(item) {
+    if (!api || !api.bridgeProbeFile || !item.filePath) return false;
+    const res = await api.bridgeProbeFile(item.filePath).catch(() => null);
+    const lost = Boolean(res && !res.ok);
+    if (lost === lostMedia.has(item.id)) return lost;
+    if (lost) { lostMedia.add(item.id); showToast(`Không tìm thấy tệp "${item.name}". Chuột phải vào clip › Thay thế clip`); }
+    else { lostMedia.delete(item.id); if (AudioTools) AudioTools.forgetWave(item.id); createMediaElement(item); }
+    scheduleTimelineRefresh();
+    return lost;
+  }
+  async function playableAudio(item) {
+    if (proxyTried.has(item.id)) return;
+    proxyTried.add(item.id);
+    const res = await api.generateProxy({ sourcePath: item.filePath, audio: true }).catch(() => null);
+    if (!res || !res.ok || !state.mediaLibrary.includes(item)) return showToast(`Không đọc được âm thanh "${item.name}"`);
+    item.proxyPath = res.proxyPath;
+    createMediaElement(item);
+    if (state.isPlaying) syncPlaybackMedia(true);
+  }
+  async function mediaUnplayable(item) {
+    if (!state.mediaLibrary.includes(item) || !item.filePath || !api) return;
+    if (await checkLost(item)) return;
+    if (item.type === 'audio' && !item.proxyPath) return playableAudio(item);
     if (item.proxyPath && !proxyTried.has(item.id)) { item.proxyPath = ''; createMediaElement(item); return; }
     if (!item.proxyPath) makeProxy(item);
   }
@@ -3028,24 +3052,25 @@
         </div>
       `;
 
-      $('chkAudioBasic').addEventListener('change', (e) => { clip.audioBasicEnabled = e.target.checked; renderPreview(); });
+      $('chkAudioBasic').addEventListener('change', (e) => { clip.audioBasicEnabled = e.target.checked; repaintWave(clip); renderPreview(); });
       const syncDb = (v) => {
         const val = Math.max(-60, Math.min(20, Number(v) || 0));
         clip.volumeDb = val;
         clip.volume = val <= -59.5 ? 0 : Math.round(Math.pow(10, val / 20) * 100);
         $('inspVolDb').value = val;
         $('inspVolDbNum').value = val.toFixed(1);
-        renderPreview();
+        repaintWave(clip);
+        if (state.isPlaying) syncPlaybackMedia(true);
       };
       $('inspVolDb').addEventListener('input', (e) => syncDb(e.target.value));
       $('inspVolDbNum').addEventListener('change', (e) => syncDb(e.target.value));
-      const syncFi = (v) => { clip.fadeIn = Math.max(0, Math.min(5, Number(v) || 0)); $('inspFadeIn').value = clip.fadeIn; $('inspFadeInNum').value = clip.fadeIn.toFixed(1); };
+      const syncFi = (v) => { clip.fadeIn = Math.max(0, Math.min(5, Number(v) || 0)); $('inspFadeIn').value = clip.fadeIn; $('inspFadeInNum').value = clip.fadeIn.toFixed(1); repaintWave(clip); };
       $('inspFadeIn').addEventListener('input', (e) => syncFi(e.target.value));
       $('inspFadeInNum').addEventListener('change', (e) => syncFi(e.target.value));
-      const syncFo = (v) => { clip.fadeOut = Math.max(0, Math.min(5, Number(v) || 0)); $('inspFadeOut').value = clip.fadeOut; $('inspFadeOutNum').value = clip.fadeOut.toFixed(1); };
+      const syncFo = (v) => { clip.fadeOut = Math.max(0, Math.min(5, Number(v) || 0)); $('inspFadeOut').value = clip.fadeOut; $('inspFadeOutNum').value = clip.fadeOut.toFixed(1); repaintWave(clip); };
       $('inspFadeOut').addEventListener('input', (e) => syncFo(e.target.value));
       $('inspFadeOutNum').addEventListener('change', (e) => syncFo(e.target.value));
-      $('btnResetAudioBasic').addEventListener('click', () => { clip.audioBasicEnabled = true; clip.volumeDb = 0; clip.volume = 100; clip.fadeIn = 0; clip.fadeOut = 0; renderInspector(); renderPreview(); });
+      $('btnResetAudioBasic').addEventListener('click', () => { clip.audioBasicEnabled = true; clip.volumeDb = 0; clip.volume = 100; clip.fadeIn = 0; clip.fadeOut = 0; renderInspector(); repaintWave(clip); renderPreview(); });
       const refreshLiveFx = () => {
         const el = state.mediaElements.get(clip.mediaId);
         if (el) Pro.applyClipAudioFX(el, clip);
@@ -3273,6 +3298,21 @@
     els.forEach((el) => { const f = flights.get(el.dataset.clipId); if (f) { const a = ease(el, f.from); if (a) a.currentTime = now - f.at; } });
   }
 
+  // Sóng cao thấp theo đúng âm lượng sẽ nghe thấy
+  function paintWave(canvas, clip) {
+    if (!canvas || !AudioTools) return;
+    const m = state.mediaLibrary.find((x) => x.id === clip.mediaId);
+    const wave = m ? AudioTools.getWave(m.id, m.filePath, getMediaSrc(m), scheduleTimelineRefresh) : null;
+    const muted = (state.trackState[clip.track] || {}).muted || clip.audioBasicEnabled === false;
+    const gain = muted ? 0 : Number(clip.volumeDb) <= -59.5 ? 0 : (clip.volume ?? 100) / 100;
+    AudioTools.drawClipWave(canvas, wave, clip, clip.duration * state.pxPerSec, (t) => gain * Playback.fadeGain(clip, t) * (clip.duck ? Core.duckGain(clip.duck, clip.start + t) : 1),
+      clip.type === 'audio' ? '#6fb4ee' : 'rgba(130, 245, 250, 0.72)');
+  }
+  function repaintWave(clip) {
+    const el = $('tracksContainer').querySelector(`[data-clip-id="${CSS.escape(clip.id)}"]`);
+    if (el) paintWave(el.querySelector('.tl-wave-canvas, .tl-v-wave'), clip);
+  }
+
   function drawTimeline() {
     ensureLite();
     if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish();
@@ -3406,6 +3446,7 @@
 
     tracksEl.querySelectorAll('.track-new-zone').forEach((z) => bindDropZone(z, z.dataset.newTrack));
     const selectedSet = new Set(getSelectedClips().map((c) => c.id));
+    const waveJobs = [];
     const lanes = tracksEl.querySelectorAll('.track-lane');
     lanes.forEach((lane) => {
       lane.innerHTML = '';
@@ -3417,7 +3458,8 @@
       state.clips.filter((c) => c.track === trackName).forEach((clip) => {
         const el = document.createElement('div');
         const clipW = Math.max(28, Math.round(clip.duration * state.pxPerSec));
-        el.className = `tl-clip ${clip.type} ${selectedSet.has(clip.id) ? 'selected' : ''} ${clip.disabled ? 'disabled-clip' : ''}`;
+        el.className = `tl-clip ${clip.type} ${selectedSet.has(clip.id) ? 'selected' : ''} ${clip.disabled ? 'disabled-clip' : ''} ${lostMedia.has(clip.mediaId) ? 'lost' : ''}`;
+        if (lostMedia.has(clip.mediaId)) el.title = 'Không tìm thấy tệp. Chuột phải › Thay thế clip';
         el.dataset.clipId = clip.id;
         el.style.left = `${clip.start * state.pxPerSec}px`;
         el.style.width = `${clipW}px`;
@@ -3459,8 +3501,7 @@
           `;
           if (clip.type === 'video' && AudioTools && (!mediaItem || mediaItem.hasAudio !== false)) {
             const vWave = el.querySelector('.tl-v-wave');
-            const realPeaks = AudioTools.getRealWaveform(clip.mediaId, srcUrl, 120, () => scheduleTimelineRefresh());
-            if (vWave && realPeaks) AudioTools.drawCompactWaveform(vWave, realPeaks, clipW, 'rgba(130, 245, 250, 0.72)');
+            waveJobs.push([vWave, clip]);
           }
         } else if (clip.type === 'audio') {
           el.innerHTML = `
@@ -3472,15 +3513,7 @@
             <div class="clip-handle right"></div>
           `;
           const waveCanvas = el.querySelector('.tl-wave-canvas');
-          const mediaItem = state.mediaLibrary.find((m) => m.id === clip.mediaId);
-          const aSrc = getMediaSrc(mediaItem);
-          const realPeaks = AudioTools ? AudioTools.getRealWaveform(clip.mediaId, aSrc, 140, () => scheduleTimelineRefresh()) : null;
-          if (realPeaks && AudioTools) {
-            AudioTools.drawCompactWaveform(waveCanvas, realPeaks, clipW, 'rgba(120, 195, 255, 0.85)');
-          } else {
-            const peaks = Pro.getWaveformPeaks(clip.mediaId, aSrc, () => scheduleTimelineRefresh());
-            Pro.drawWaveformCanvas(waveCanvas, peaks, clipW);
-          }
+          waveJobs.push([waveCanvas, clip]);
         } else {
           el.innerHTML = `
             <div class="clip-handle left"></div>
@@ -3523,6 +3556,7 @@
         lane.appendChild(el);
       });
     });
+    waveJobs.forEach(([cv, clip]) => paintWave(cv, clip));
 
     $('tlEmptyHint').style.display = state.clips.length === 0 ? 'flex' : 'none';
     updatePlayheadUI();
@@ -5024,6 +5058,7 @@
 
   function togglePlay() {
     playStop = 0;
+    if (lostMedia.size) state.mediaLibrary.filter((m) => lostMedia.has(m.id)).forEach(checkLost);
     if (state.previewMediaId) {
       const pm = state.mediaLibrary.find((x) => x.id === state.previewMediaId);
       const pel = pm ? state.mediaElements.get(pm.id) : null;
@@ -5308,9 +5343,9 @@
     pushHistory();
     const [added] = addMediaItems([f]);
     if (added) {
-      c.mediaId = added.id;
-      c.name = added.name;
-      c.filePath = added.filePath;
+      // Tệp gốc bị mất thì thay cho mọi clip đang dùng nó
+      const all = lostMedia.has(c.mediaId) ? state.clips.filter((x) => x.mediaId === c.mediaId) : [c];
+      all.forEach((x) => { x.mediaId = added.id; x.name = added.name; x.filePath = added.filePath; });
       renderTimeline();
       renderPreview();
       showToast(`Đã thay thế clip bằng "${added.name}"`);
@@ -5651,6 +5686,7 @@
       { act: 'gen-audio', label: 'Tạo âm thanh' },
       { act: 'isolate-voice', label: 'Tách giọng và nhạc' },
       { sep: true },
+      { act: 'replace', label: 'Thay thế clip' },
       { act: 'disable', label: clip.disabled ? 'Kích hoạt lại clip' : 'Vô hiệu hoá clip', kbd: 'V' },
       { act: 'open-folder', label: 'Mở vị trí tệp', disabled: !clip.filePath }
     ];
@@ -7221,6 +7257,7 @@
       useOnlineCovers(Boolean(cfg.pixabayKey));
       projectTemplates = Array.isArray(cfg.projectTemplates) ? cfg.projectTemplates : [];
       initTools();
+      if (AudioTools && api.tools) AudioTools.setWaveReader(async (file) => { const res = await api.tools.pcm({ file, rate: 8000, ch: 1 }); return res && res.ok ? new Float32Array(res.data.buffer, res.data.byteOffset, res.data.byteLength >> 2) : null; });
       $('chkFreeOnly').checked = state.aiConfig.freeOnly;
       state.ffmpegPath = cfg.customFfmpegPath || '';
 

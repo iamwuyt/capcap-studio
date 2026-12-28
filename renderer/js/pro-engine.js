@@ -185,7 +185,8 @@
 
   function applyClipAudioFX(el, clip) {
     if (!el || !clip) return;
-    const needsFx = Boolean(clip.denoise || clip.voiceEnhance || clip.normalizeLoudness);
+    const boost = clip.audioBasicEnabled === false ? 1 : Math.max(1, (clip.volume ?? 100) / 100); // el.volume tối đa là 1, phần trên 0 dB phải khuếch đại riêng
+    const needsFx = Boolean(clip.denoise || clip.voiceEnhance || clip.normalizeLoudness || boost > 1.001);
     if (!needsFx && !el._capcapFx) return;
     const fx = wireMediaElement(el);
     if (!fx || !audioCtx) return;
@@ -220,7 +221,7 @@
     const useComp = vo || (!bypass && Boolean(clip.normalizeLoudness));
     fx.comp.threshold.setTargetAtTime(useComp ? (-16 - 10 * va) : 0, t0, 0.02);
     fx.comp.ratio.setTargetAtTime(useComp ? (2.2 + 3.2 * va) : 1, t0, 0.02);
-    fx.makeup.gain.setTargetAtTime(useComp ? (1 + 0.55 * va) : 1, t0, 0.02);
+    fx.makeup.gain.setTargetAtTime((useComp ? (1 + 0.55 * va) : 1) * boost, t0, 0.02);
   }
 
   function updateNoiseGate(el, clip) {
@@ -441,83 +442,9 @@
     return { pcm: rendered.getChannelData(0), sampleRate: targetSr, duration: decoded.duration };
   }
 
-  // ===== CACHED WAVEFORM PEAKS & FILMSTRIP THUMBNAILS =====
-  const waveformCache = new Map();
-  const waveformPending = new Set();
+  // ===== FILMSTRIP THUMBNAILS =====
   const thumbStripCache = new Map();
   const thumbPending = new Set();
-
-  function getWaveformPeaks(mediaId, url, onReady, barCount = 180) {
-    if (waveformCache.has(mediaId)) return waveformCache.get(mediaId);
-    if (!url || waveformPending.has(mediaId)) return null;
-    waveformPending.add(mediaId);
-    decodeUrlToMonoPCM(url, 8000).then(({ pcm }) => {
-      const peaks = new Float32Array(barCount);
-      const step = Math.max(1, Math.floor(pcm.length / barCount));
-      let maxP = 0.01;
-      for (let i = 0; i < barCount; i++) {
-        let p = 0;
-        const start = i * step;
-        const end = Math.min(pcm.length, start + step);
-        for (let j = start; j < end; j++) {
-          const a = Math.abs(pcm[j]);
-          if (a > p) p = a;
-        }
-        peaks[i] = p;
-        if (p > maxP) maxP = p;
-      }
-      for (let i = 0; i < barCount; i++) peaks[i] = Math.min(1, peaks[i] / maxP);
-      waveformCache.set(mediaId, peaks);
-      waveformPending.delete(mediaId);
-      if (typeof onReady === 'function') onReady(peaks);
-    }).catch(() => {
-      waveformPending.delete(mediaId);
-    });
-    return null;
-  }
-
-  function drawWaveformCanvas(canvas, peaks, clipWidthPx) {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    const w = Math.max(24, Math.floor(clipWidthPx));
-    const h = 30;
-    canvas.width = Math.floor(w * dpr);
-    canvas.height = Math.floor(h * dpr);
-    canvas.style.width = `${w}px`;
-    canvas.style.height = `${h}px`;
-    const ctx = canvas.getContext('2d');
-    ctx.scale(dpr, dpr);
-    ctx.clearRect(0, 0, w, h);
-
-    // Subtle horizontal center reference line
-    ctx.fillStyle = 'rgba(120, 195, 245, 0.22)';
-    ctx.fillRect(0, Math.floor(h * 0.56), w, 1);
-
-    const barW = 2;
-    const gap = 1;
-    const stride = barW + gap;
-    const count = Math.max(4, Math.floor(w / stride));
-
-    for (let i = 0; i < count; i++) {
-      let amp = 0.45;
-      if (peaks && peaks.length > 0) {
-        const idx = Math.min(peaks.length - 1, Math.floor((i / count) * peaks.length));
-        amp = Math.max(0.08, peaks[idx]);
-      } else {
-        // Fallback deterministic waveform while audio decodes
-        amp = 0.25 + 0.65 * Math.abs(Math.sin(i * 0.37) * Math.cos(i * 0.13));
-      }
-      const barH = Math.max(3, Math.round(amp * (h - 3)));
-      const x = i * stride;
-      const y = h - barH;
-      ctx.fillStyle = '#1b8cc4';
-      ctx.fillRect(x, y, barW, barH);
-      // Orange peak tip matching CapCut waveform style
-      if (amp > 0.52) {
-        ctx.fillStyle = '#f97316';
-        ctx.fillRect(x, y, barW, 2);
-      }
-    }
-  }
 
   function getThumbnailStrip(mediaId, item, el, onReady) {
     if (thumbStripCache.has(mediaId)) return thumbStripCache.get(mediaId);
@@ -608,8 +535,6 @@
     acousticStats,
     encodeWavFromFloat32,
     decodeUrlToMonoPCM,
-    getWaveformPeaks,
-    drawWaveformCanvas,
     getThumbnailStrip
   };
 })(typeof window !== 'undefined' ? window : globalThis);
