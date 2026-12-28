@@ -4668,3 +4668,8 @@ video.motion-demo { object-fit: contain; display: block; }
 img.motion-demo { object-fit: contain; display: block; }
 .motion-card.far .motion-demo { opacity: 0.75; }
 .motion-card .far-get { top: 6px; bottom: auto; }
+.kho-guide { font-size: 12px; line-height: 1.6; color: var(--text-secondary, var(--text-muted)); }
+.kho-guide summary { width: fit-content; cursor: pointer; color: var(--cyan); }
+.kho-guide ol { margin: 6px 0; padding-left: 20px; }
+.kho-guide p { margin: 0; }
+.kho-guide b { color: var(--text-primary); font-weight: 600; }

@@ -21,7 +21,7 @@
       </div>
       <div class="topbar-right">
         <button type="button" class="update-pill" data-update-btn hidden></button>
-        <button id="btnHomeAi" class="ai-status-pill" title="Cấu hình AI Gemini và Groq">
+        <button id="btnHomeAi" class="ai-status-pill" title="Cài đặt cấu hình">
           <span class="status-dot" id="homeAiDot"></span>
           <span id="homeAiLabel">AI Gemini và Groq</span>
         </button>
@@ -98,7 +98,7 @@
           <div class="dropdown-sep"></div>
           <button class="dropdown-item" data-action="go-home"><span>Về Trang chủ dự án</span></button>
           <button class="dropdown-item" data-action="open-settings"><span>Cài đặt hệ thống...</span><span class="kbd-hint">Ctrl+,</span></button>
-          <button class="dropdown-item" data-action="open-ai-settings"><span>Cài đặt AI Gemini và Groq</span></button>
+          <button class="dropdown-item" data-action="open-ai-settings"><span>Cài đặt cấu hình</span></button>
           <button class="dropdown-item" data-action="open-shortcuts"><span>Phím tắt chỉnh sửa</span></button>
           <div class="dropdown-sep"></div>
           <button class="dropdown-item" data-action="quit-app"><span>Thoát CapCap</span></button>
@@ -452,7 +452,7 @@
   <div class="modal-backdrop" id="aiModal">
     <div class="modal-card" style="width: 780px;">
       <div class="modal-header">
-        <span class="modal-title">Cài đặt AI Gemini và Groq</span>
+        <span class="modal-title">Cài đặt cấu hình</span>
         <button class="win-btn" data-close-modal="aiModal">✕</button>
       </div>
       <div class="modal-body">
@@ -535,6 +535,18 @@
             <button class="btn-secondary" data-get-key="https://github.com/settings/personal-access-tokens/new">Lấy mã</button>
             <button class="btn-primary" id="btnTestKhoRieng">Kết nối</button>
           </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy mã</b>, đăng nhập GitHub. Đặt tên bất kỳ, chọn hạn dùng.</li>
+              <li><b>Repository access</b>: chọn <b>Only select repositories</b>, rồi chọn repo kho của bạn.</li>
+              <li><b>Permissions</b>: thêm <b>Contents</b>, để <b>Read-only</b>.</li>
+              <li>Bấm <b>Generate token</b>, chép mã. GitHub chỉ hiện mã một lần.</li>
+              <li>Ô trên điền <b>ten-github/ten-repo</b>, ô dưới dán mã, bấm <b>Kết nối</b>.</li>
+              <li>Vào tab Văn bản, mở nhóm <b>Của bạn</b>, bấm mục có dấu ⤓ để tải về.</li>
+            </ol>
+            <p>Báo mã sai hoặc hết hạn: lấy mã mới rồi dán lại. Phông và mẫu đã tải vẫn dùng được.</p>
+          </details>
         </div>
 
         <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -556,7 +568,7 @@
       </div>
       <div class="modal-footer">
         <button class="btn-secondary" data-close-modal="aiModal">Đóng</button>
-        <button class="btn-primary" id="btnSaveAiConfig">Lưu cấu hình AI</button>
+        <button class="btn-primary" id="btnSaveAiConfig">Lưu cấu hình</button>
       </div>
     </div>
   </div>
@@ -1037,7 +1049,7 @@
           </div>
           <div class="cc-row">
             <span class="cc-label" style="min-width:140px;">Trí tuệ nhân tạo</span>
-            <button class="btn-secondary" id="btnSetOpenAiModal">Mở cấu hình AI Gemini và Groq</button>
+            <button class="btn-secondary" id="btnSetOpenAiModal">Mở cài đặt cấu hình</button>
           </div>
           <div class="cc-row">
             <span class="cc-label" style="min-width:140px;">Chế độ giao diện</span>
