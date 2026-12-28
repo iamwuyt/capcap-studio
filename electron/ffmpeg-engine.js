@@ -1018,7 +1018,8 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   const probe = await probeMedia(sourcePath).catch(() => null);
   const w = Number(probe && probe.width) || 0;
   const h = Number(probe && probe.height) || 0;
-  const isHighRes = w >= 2560 || h >= 1440;
+  // Xét cạnh ngắn, vì video dọc 1080x1920 vẫn là 1080p
+  const isHighRes = Math.min(w, h) >= 1440;
   if (!opts.force && !isHighRes) {
     return { ok: true, created: false, proxyPath: '', width: w, height: h, reason: 'below_2k_4k' };
   }
@@ -1027,7 +1028,7 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   const safeBase = path.basename(sourcePath, path.extname(sourcePath)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   // Video nền trong suốt phải dựng bản xem trước giữ kênh alpha
   const ext = probe && probe.hasAlpha ? 'webm' : 'mp4';
-  const proxyName = `${safeBase}_${stat.size}_720p.${ext}`;
+  const proxyName = `${safeBase}_${stat.size}_${ext === 'webm' ? '720p' : '1080s'}.${ext}`;
   const proxyPath = path.join(proxyDir, proxyName);
   if (fs.existsSync(proxyPath) && fs.statSync(proxyPath).size > 1024) {
     return { ok: true, created: true, cached: true, proxyPath, width: w, height: h };
@@ -1040,7 +1041,7 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
     '-i', sourcePath,
     ...(ext === 'webm'
       ? ['-vf', "scale='min(720,iw)':-2", '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
-      : ['-vf', 'scale=-2:720', '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '28', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
+      : ['-vf', `scale=${w > h ? `-2:'min(1080,ih)'` : `'min(1080,iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
     partPath
   ], 3600000).catch((err) => {
     try { fs.unlinkSync(partPath); } catch (_) {}

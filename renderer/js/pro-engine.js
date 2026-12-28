@@ -531,53 +531,60 @@
       }
       return null;
     }
-    if (item.type !== 'video' || !item.url || thumbPending.has(mediaId)) return null;
+    const tries = thumbTries.get(item.url) || 0;
+    if (item.type !== 'video' || !item.url || thumbPending.has(mediaId) || tries >= 3) return null;
+    thumbTries.set(item.url, tries + 1);
     thumbPending.add(mediaId);
-
-    const probeVid = document.createElement('video');
-    probeVid.muted = true;
-    probeVid.playsInline = true;
-    probeVid.crossOrigin = 'anonymous';
-    probeVid.preload = 'auto';
-    probeVid.src = item.url;
-
-    probeVid.addEventListener('loadedmetadata', async () => {
-      try {
-        const dur = Math.max(0.5, probeVid.duration || item.duration || 5);
-        const frameCount = Math.min(6, Math.max(2, Math.ceil(dur / 2)));
-        const cvs = document.createElement('canvas');
-        cvs.width = 96;
-        cvs.height = 54;
-        const cctx = cvs.getContext('2d');
-        const frames = [];
-
-        for (let i = 0; i < frameCount; i++) {
-          const targetT = Math.min(dur - 0.05, (i + 0.2) * (dur / frameCount));
-          await new Promise((resolve) => {
-            const done = () => { probeVid.removeEventListener('seeked', done); resolve(); };
-            probeVid.addEventListener('seeked', done, { once: true });
-            try { probeVid.currentTime = Math.max(0, targetT); } catch (_) { resolve(); }
-            setTimeout(resolve, 450);
-          });
-          if (probeVid.videoWidth > 0) {
-            cctx.drawImage(probeVid, 0, 0, cvs.width, cvs.height);
-            frames.push(cvs.toDataURL('image/jpeg', 0.65));
-          }
-        }
-        if (frames.length > 0) {
-          thumbStripCache.set(mediaId, frames);
-          if (typeof onReady === 'function') onReady(frames);
-        }
-      } catch (_) {}
+    thumbLine = thumbLine.then(() => grabFrames(item)).catch(() => []).then((frames) => {
       thumbPending.delete(mediaId);
-      probeVid.src = '';
-    }, { once: true });
-
-    probeVid.addEventListener('error', () => {
-      thumbPending.delete(mediaId);
-    }, { once: true });
-
+      if (frames.length) thumbStripCache.set(mediaId, frames);
+      if (typeof onReady === 'function') onReady(frames);
+    });
     return null;
+  }
+
+  // Lấy ảnh thu nhỏ từng tệp một; chờ khung hình giải mã xong mới chụp, nếu không sẽ ra ảnh đen
+  let thumbLine = Promise.resolve();
+  const thumbTries = new Map();
+  async function grabFrames(item) {
+    const vid = document.createElement('video');
+    const wait = (name, ms) => new Promise((resolve) => {
+      const end = (ok) => { clearTimeout(timer); vid.removeEventListener(name, yes); vid.removeEventListener('error', no); resolve(ok); };
+      const yes = () => end(true);
+      const no = () => end(false);
+      const timer = setTimeout(no, ms);
+      vid.addEventListener(name, yes);
+      vid.addEventListener('error', no);
+    });
+    try {
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.preload = 'auto';
+      const loaded = wait('loadeddata', 8000);
+      vid.src = item.url;
+      if (!(await loaded) || !vid.videoWidth) return [];
+      const dur = Math.max(0.1, Number.isFinite(vid.duration) ? vid.duration : item.duration || 5);
+      const count = Math.min(6, Math.max(2, Math.ceil(dur / 2)));
+      const cvs = document.createElement('canvas');
+      cvs.width = 128;
+      cvs.height = 72;
+      const c = cvs.getContext('2d', { willReadFrequently: true });
+      // Cắt vừa khung, không bóp méo video dọc
+      const k = Math.max(cvs.width / vid.videoWidth, cvs.height / vid.videoHeight);
+      const [w, h] = [vid.videoWidth * k, vid.videoHeight * k];
+      const frames = [];
+      for (let i = 0; i < count; i++) {
+        const seeked = wait('seeked', 4000);
+        vid.currentTime = Math.max(0, Math.min(dur - 0.05, (i + 0.2) * (dur / count)));
+        if (!(await seeked) || vid.readyState < 2) continue;
+        c.drawImage(vid, (cvs.width - w) / 2, (cvs.height - h) / 2, w, h);
+        frames.push(cvs.toDataURL('image/jpeg', 0.7));
+      }
+      return frames;
+    } finally {
+      vid.removeAttribute('src');
+      vid.load();
+    }
   }
 
   global.CapCapProEngine = {

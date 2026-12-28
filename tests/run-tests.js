@@ -744,10 +744,17 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
 
     const pxRes = await ffmpegEngine.generateProxyVideo(sceneVid, proxyOutDir, { force: true });
     assert.strictEqual(pxRes.ok, true, 'generateProxyVideo phai thanh cong');
-    assert.strictEqual(pxRes.created, true, 'Proxy 720p phai duoc tao');
-    assert(fs.existsSync(pxRes.proxyPath), 'Tep proxy 720p phai ton tai tren dia');
+    assert.strictEqual(pxRes.created, true, 'Proxy phai duoc tao');
+    assert(fs.existsSync(pxRes.proxyPath), 'Tep proxy phai ton tai tren dia');
     const pxProbe = await ffmpegEngine.probeMedia(pxRes.proxyPath);
-    assert.strictEqual(pxProbe.height, 720, `Chieu cao proxy phai la 720 (ra ${pxProbe.height})`);
+    assert.strictEqual(pxProbe.height, 360, `Proxy khong duoc phong to tep nho (ra ${pxProbe.height})`);
+    for (const [size, made] of [['1080x1920', false], ['1920x1080', false], ['2160x3840', true], ['3840x2160', true]]) {
+      const src = path.join(tmpDir, `v_${size}.mp4`);
+      execFileSync(ffBin, ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', `color=c=red:s=${size}:d=0.2:r=10`, '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', src], { timeout: 30000, windowsHide: true });
+      const r = await ffmpegEngine.generateProxyVideo(src, proxyOutDir);
+      assert.strictEqual(r.created, made, `Proxy cho ${size} phai la ${made}`);
+      if (made) { const q = await ffmpegEngine.probeMedia(r.proxyPath); assert.strictEqual(Math.min(q.width, q.height), 1080, `Proxy ${size} phai con 1080p, ra ${q.width}x${q.height}`); }
+    }
   } finally {
     try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) {}
   }

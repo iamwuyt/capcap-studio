@@ -854,6 +854,15 @@ const tests = [
     assert(s.sel === 'g2' && s.clips[1].filterPreset === 'fj_10', 'Bộ lọc phải vào clip tại kim phát');
     await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
+  ['Dự án cũ bỏ bản xem nhẹ 720p, thẻ ghi đúng độ phân giải gốc, ảnh thu nhỏ không đen', async () => {
+    await openProject(makeProject('cu720', [], [{ ...media[0], width: 1080, height: 1920, proxyPath: 'D:/x/red_1_720p.mp4' }]));
+    await openTab('media');
+    await until(() => js(`!!document.querySelector('.media-card .media-thumb img')`), 'ảnh thu nhỏ', 12000);
+    const r = await js(`(async () => { const s = CapCapTools.context().state; const i = document.querySelector('.media-card .media-thumb img'); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1); return JSON.stringify({ px: s.mediaLibrary[0].proxyPath, tag: document.querySelector('.media-proxy-badge').textContent, red: x.getImageData(0, 0, 1, 1).data[0] }); })()`).then(JSON.parse);
+    assert.strictEqual(r.px, '', 'Phải dùng lại tệp gốc');
+    assert.strictEqual(r.tag, '1080P');
+    assert(r.red > 150, `Ảnh thu nhỏ phải đỏ, ra ${r.red}`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

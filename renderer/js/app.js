@@ -1233,6 +1233,9 @@
       vid.playsInline = true;
       vid.addEventListener('loadeddata', () => { if (!state.isPlaying) renderPreview(); });
       vid.addEventListener('seeked', () => { if (!state.isPlaying) renderPreview(); });
+      const live = () => state.mediaElements.get(item.id) === vid;
+      vid.addEventListener('error', () => { if (live()) mediaUnplayable(item); });
+      vid.addEventListener('loadedmetadata', () => { if (live() && !vid.videoWidth) mediaUnplayable(item); });
       vid.src = url;
       state.mediaElements.set(item.id, vid);
     } else if (item.type === 'audio') {
@@ -1406,6 +1409,42 @@
     return `${family}1`;
   }
 
+  // Bản xem nhẹ chỉ dùng để xem trước (video trên 1080p, nền trong suốt, hoặc máy không giải mã được). Xuất luôn lấy tệp gốc
+  const shortSide = (m) => Math.min(Number(m.width) || 0, Number(m.height) || 0);
+  const needsProxy = (m) => m.type === 'video' && m.filePath && !m.proxyPath && (m.seeThrough || shortSide(m) >= 1440 || state.settings.proxyEnabled);
+  const proxyTried = new Set();
+  let proxyLine = Promise.resolve();
+  function makeProxy(item) {
+    if (!api || !api.generateProxy || proxyTried.has(item.id)) return;
+    proxyTried.add(item.id);
+    // Làm lần lượt từng tệp để không chiếm hết máy
+    proxyLine = proxyLine.then(async () => {
+      if (!state.mediaLibrary.includes(item)) return;
+      const pr = await api.generateProxy({ sourcePath: item.filePath, force: true });
+      if (!pr || !pr.ok || !pr.created || !pr.proxyPath || !state.mediaLibrary.includes(item)) return;
+      item.proxyPath = pr.proxyPath;
+      createMediaElement(item);
+      if (state.activeTab === 'media') renderMediaPanel();
+      scheduleTimelineRefresh();
+      renderPreview();
+    }).catch(() => {});
+  }
+  // Bản xem nhẹ hỏng hay đã xóa thì về tệp gốc; tệp gốc không giải mã được thì dựng bản xem nhẹ
+  function mediaUnplayable(item) {
+    if (!state.mediaLibrary.includes(item) || !item.filePath) return;
+    if (item.proxyPath && !proxyTried.has(item.id)) { item.proxyPath = ''; createMediaElement(item); return; }
+    if (!item.proxyPath) makeProxy(item);
+  }
+  // Dự án cũ còn trỏ tới bản xem nhẹ cao 720 điểm ảnh thì bỏ, dùng lại tệp gốc
+  function refreshOldProxy(item) {
+    if (item.type === 'video' && /_720p\.mp4$/i.test(item.proxyPath || '')) item.proxyPath = '';
+    if (needsProxy(item)) makeProxy(item);
+  }
+  function resLabel(m) {
+    const n = shortSide(m);
+    return n >= 2160 ? '4K' : n >= 1440 ? '2K' : n ? `${n}P` : '';
+  }
+
   function addMediaItems(items) {
     const resolved = [];
     for (const raw of items) {
@@ -1446,16 +1485,8 @@
       state.mediaLibrary.push(item);
       createMediaElement(item);
       resolved.push(item);
-      const seeThrough = Boolean(raw.probe && raw.probe.hasAlpha && !/\.webm$/i.test(item.filePath));
-      if (type === 'video' && item.filePath && !item.proxyPath && api && api.generateProxy && (seeThrough || item.width >= 2560 || item.height >= 1440 || state.settings.proxyEnabled)) {
-        api.generateProxy({ sourcePath: item.filePath, force: seeThrough || Boolean(state.settings.proxyEnabled) }).then((pr) => {
-          if (pr && pr.ok && pr.created && pr.proxyPath) {
-            item.proxyPath = pr.proxyPath;
-            createMediaElement(item);
-            if (state.activeTab === 'media') renderMediaPanel();
-          }
-        }).catch(() => {});
-      }
+      item.seeThrough = Boolean(raw.probe && raw.probe.hasAlpha && !/\.webm$/i.test(item.filePath));
+      if (needsProxy(item)) makeProxy(item);
     }
     renderMediaPanel();
     scheduleAutosave();
@@ -1687,7 +1718,7 @@
               <div class="media-card ${isSel ? 'selected' : ''}" data-mid="${escapeHtml(m.id)}" draggable="true" title="Bấm để xem trước · Giữ Shift hoặc quét chuột để chọn nhiều">
                 <div class="media-thumb">
                   ${isUsed ? '<span class="media-added-badge">Đã thêm</span>' : ''}
-                  ${m.proxyPath ? '<span class="media-proxy-badge">720P</span>' : ''}
+                  ${m.type === 'video' && resLabel(m) ? `<span class="media-proxy-badge" title="${Number(m.width)} × ${Number(m.height)}">${resLabel(m)}</span>` : ''}
                   ${thumbInner}
                   <span class="media-dur">${formatMmSs(m.duration)}</span>
                   <button class="media-add-btn" data-add-mid="${escapeHtml(m.id)}" title="Thêm vào dòng thời gian">+</button>
@@ -3620,6 +3651,7 @@
   // Ảnh hỏng hoặc đã mất thì bỏ qua, không để cả khung xem trước dừng vẽ
   function drawFrame(target, el, ...box) {
     if (el instanceof HTMLImageElement && !el.naturalWidth) return;
+    target.imageSmoothingQuality = state.isPlaying ? 'low' : 'high';
     target.drawImage(el, ...box);
   }
 
@@ -6639,6 +6671,7 @@
     state.project = clean.project || state.project;
     releaseMediaElements();
     state.mediaLibrary = clean.mediaLibrary;
+    state.mediaLibrary.forEach(refreshOldProxy);
     state.mediaLibrary.forEach(createMediaElement);
     state.clips = clean.clips;
     state.selectedClipId = null;
