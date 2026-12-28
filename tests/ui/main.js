@@ -861,7 +861,28 @@ const tests = [
     const r = await js(`(async () => { const s = CapCapTools.context().state; const i = document.querySelector('.media-card .media-thumb img'); await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 1; const x = c.getContext('2d'); x.drawImage(i, 0, 0, 1, 1); return JSON.stringify({ px: s.mediaLibrary[0].proxyPath, tag: document.querySelector('.media-proxy-badge').textContent, red: x.getImageData(0, 0, 1, 1).data[0] }); })()`).then(JSON.parse);
     assert.strictEqual(r.px, '', 'Phải dùng lại tệp gốc');
     assert.strictEqual(r.tag, '1080P');
+    assert(await js(`document.querySelector('.media-card .media-thumb img').naturalWidth`) >= 384, 'Ảnh thu nhỏ phải đủ nét');
     assert(r.red > 150, `Ảnh thu nhỏ phải đỏ, ra ${r.red}`);
+  }],
+  ['Chất lượng xem trước 1/2 và 1/4 dựng khung nhỏ khi phát, dừng lại thì đủ nét', async () => {
+    const pick = (v) => js(`(() => { const s = document.getElementById('previewQualSelect'); s.value = '${v}'; s.dispatchEvent(new Event('change')); })();0`);
+    const play = () => js(`document.getElementById('btnPlayPause').click();0`);
+    // Đếm số màu khác nhau quanh mép: khung nhỏ phóng lên sẽ có dải chuyển màu rộng hơn
+    const edge = () => js(`(() => { const k = document.getElementById('previewCanvas'); const d = k.getContext('2d').getImageData(0, Math.round(k.height / 2), k.width, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 12 && d[i] < 225) n++; const S = CapCapTools.context().state; return JSON.stringify([n, k.width, [d[0], d[(k.width / 2) * 4], S.isPlaying, S.previewQuality, S.currentTime, S.clips.length, (S.clips[0] || {}).scale].join()]); })()`).then(JSON.parse);
+    await openProject(makeProject('chatluong', [{ ...video, duration: 3, scale: 50 }], media));
+    await sleep(900);
+    const sharp = await edge();
+    await pick('0.25');
+    await play();
+    await sleep(900);
+    const low = await edge();
+    await play();
+    await sleep(500);
+    const back = await edge();
+    await pick('1');
+    assert.strictEqual(low[1], sharp[1], 'Tọa độ khung xem trước không được đổi');
+    assert(low[0] > sharp[0] + 1, `Mức 1/4 phải dựng khung nhỏ khi phát: ${JSON.stringify([sharp, low, back])}`);
+    assert(back[0] <= sharp[0] + 1, `Dừng lại phải đủ nét: ${sharp[0]} -> ${back[0]}`);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

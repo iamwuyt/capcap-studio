@@ -1097,8 +1097,11 @@
     return 'video';
   }
 
+  // Bản 540p cho mức xem 1/2 và 1/4, chỉ sống trong phiên này
+  const liteOf = new Map();
   function getMediaSrc(mediaItem) {
     if (!mediaItem) return '';
+    if (state.previewQuality !== 1 && liteOf.has(mediaItem.id)) return toFileUrl(liteOf.get(mediaItem.id));
     if (mediaItem.proxyPath) return toFileUrl(mediaItem.proxyPath);
     return mediaItem.objectUrl || toFileUrl(mediaItem.filePath) || mediaItem.url || '';
   }
@@ -1428,6 +1431,24 @@
       scheduleTimelineRefresh();
       renderPreview();
     }).catch(() => {});
+  }
+  const whenStopped = async () => { while (state.isPlaying) await new Promise((r) => setTimeout(r, 400)); };
+  // Mức 1/2 và 1/4: dựng dần bản 540p cho các video đang nằm trên timeline
+  const liteTried = new Set();
+  function ensureLite() {
+    if (state.previewQuality === 1 || !api || !api.generateProxy) return;
+    for (const id of new Set(getFlatClips().filter((c) => c.type === 'video').map((c) => c.mediaId))) {
+      const item = state.mediaLibrary.find((m) => m.id === id);
+      if (!item || !item.filePath || item.seeThrough || /\.webm$/i.test(item.proxyPath || item.filePath) || shortSide(item) <= 540 || liteTried.has(id)) continue;
+      liteTried.add(id);
+      proxyLine = proxyLine.then(async () => {
+        await whenStopped();
+        if (state.previewQuality === 1 || !state.mediaLibrary.includes(item)) return liteTried.delete(id);
+        const pr = await api.generateProxy({ sourcePath: item.filePath, force: true, lite: true });
+        await whenStopped(); // đổi tệp giữa lúc đang phát sẽ khựng
+        if (pr && pr.ok && pr.proxyPath && /_540s\.mp4$/.test(pr.proxyPath)) { liteOf.set(id, pr.proxyPath); renderPreview(); }
+      }).catch(() => {});
+    }
   }
   // Bản xem nhẹ hỏng hay đã xóa thì về tệp gốc; tệp gốc không giải mã được thì dựng bản xem nhẹ
   function mediaUnplayable(item) {
@@ -3208,6 +3229,7 @@
   }
 
   function renderTimeline() {
+    ensureLite();
     if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish();
     if (state.timelineFitMode) {
       state.pxPerSec = computeFitTimelinePxPerSec();
@@ -4537,6 +4559,18 @@
     const activeAdjs = ColorVoiceTts ? ColorVoiceTts.getActiveAdjustmentsAt(flatClips, t) : [];
     const adjCssGlobal = activeAdjs.map((a) => ColorVoiceTts.buildCssFilterFromAdjust(a.adjust)).filter(Boolean).join(' ');
 
+    // Khi phát ở mức 1/2, 1/4 thì hình được dựng trên khung nhỏ rồi phóng lên; dừng lại là về đủ nét
+    const q = state.isPlaying ? state.previewQuality : 1;
+    const [qW, qH] = [Math.round(canvas.width * q), Math.round(canvas.height * q)];
+    const fine = (css) => (q === 1 ? css : css.replace(/blur\(([\d.]+)px\)/g, (_, n) => `blur(${Number(n) * q}px)`));
+    const stage = q === 1 ? ctx : getScratchCanvas(30, qW, qH).getContext('2d');
+    if (q !== 1) {
+      stage.fillStyle = '#000';
+      stage.fillRect(0, 0, qW, qH);
+      stage.scale(q, q);
+    }
+    // Phần vẽ theo điểm ảnh của khung thì bỏ tỉ lệ, đưa đúng cỡ khung nhỏ
+    const onPixels = (c, draw) => { c.save(); if (q !== 1) c.setTransform(1, 0, 0, 1, 0, 0); draw(qW, qH); c.restore(); };
     const drawLayer = (ctx, activeVideo, localT, quiet = false) => {
       const el = getClipVisual(activeVideo);
       if (!el) return;
@@ -4575,7 +4609,7 @@
           }
         }
         ctx.globalAlpha *= val('o', 1);
-        const baseCss = cssFilterForClip(activeVideo);
+        const baseCss = fine(cssFilterForClip(activeVideo));
         ctx.filter = [baseCss, adjCssGlobal].filter(Boolean).join(' ') || 'none';
         ctx.translate(cx, cy);
         ctx.scale(val('sx', 1), val('sy', 1));
@@ -4616,8 +4650,8 @@
         const clipLut = ColorVoiceTts && activeVideo.lutPath ? state.lutCache.get(activeVideo.lutPath) : null;
         if (keyed || clipLut || fx.px) {
           // Cùng thứ tự với bản xuất: tách nền trên ảnh gốc, chỉnh màu, rồi LUT của riêng clip này
-          const offW = Math.max(2, Math.min(canvas.width * 2, Math.round(drawW)));
-          const offH = Math.max(2, Math.min(canvas.height * 2, Math.round(drawH)));
+          const offW = Math.max(2, Math.round(Math.min(canvas.width * 2, Math.round(drawW)) * q));
+          const offH = Math.max(2, Math.round(Math.min(canvas.height * 2, Math.round(drawH)) * q));
           const off = getScratchCanvas(0, offW, offH);
           const octx = off.getContext('2d', { willReadFrequently: true });
           drawFrame(octx, el, 0, 0, offW, offH);
@@ -4670,7 +4704,7 @@
           rotDeg: Number(activeVideo.rotation) || 0
         });
 
-        if (fx.ov) FxPack.drawOverlay(fx.ov, ctx, canvas.width, canvas.height, localT);
+        if (fx.ov) onPixels(ctx, (w, h) => FxPack.drawOverlay(fx.ov, ctx, w, h, localT));
         else if (efObj && efObj.overlay) {
           drawVideoEffectOverlay(ctx, canvas, efObj.overlay, localT);
         }
@@ -4681,25 +4715,26 @@
     };
     const textOn = (c) => getTrackFamily(c.track) === 'T' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration;
     const backTexts = flatClips.filter((c) => c.behind && textOn(c));
-    const drawBack = () => backTexts.splice(0).forEach((tc) => { const box = renderAnimatedCaption(ctx, canvas, tc, t); if (box) state.renderedLayers.push(box); });
+    const drawBack = () => backTexts.splice(0).forEach((tc) => { const box = renderAnimatedCaption(stage, canvas, tc, t); if (box) state.renderedLayers.push(box); });
     activeVideos.forEach((clip) => {
       if (clip.track !== 'V1') drawBack();
       const localT = Math.max(0, t - clip.start);
       const join = clip.track === 'V1' ? findJoin(flatClips, clip) : null;
       const p = join ? Math.floor(localT * state.project.fps + 0.01) / join.frames : 1;
-      if (!join || p >= 1) return drawLayer(ctx, clip, localT);
+      if (!join || p >= 1) return drawLayer(stage, clip, localT);
       // Chuyển tiếp: vẽ trọn cảnh cũ và cảnh mới ra hai khung riêng rồi ghép như lúc xuất
-      const [W, H] = [canvas.width, canvas.height];
+      const [W, H] = [qW, qH];
       const scene = (slot, c, at, quiet) => {
         const o = getScratchCanvas(slot, W, H).getContext('2d');
         o.fillStyle = '#000';
         o.fillRect(0, 0, W, H);
+        if (q !== 1) o.scale(q, q);
         drawLayer(o, c, at, quiet);
         return o.canvas;
       };
       const oldScene = scene(10, join.prev, Math.max(0, join.prev.duration - 1 / state.project.fps), true);
       const newScene = scene(11, clip, localT, false);
-      return FxPack.drawTransition(FxPack.transitionFx(clip.transition), ctx, oldScene, newScene, W, H, p, (slot) => getScratchCanvas(12 + slot, W, H));
+      return onPixels(stage, () => FxPack.drawTransition(FxPack.transitionFx(clip.transition), stage, oldScene, newScene, W, H, p, (slot) => getScratchCanvas(12 + slot, W, H)));
     });
 
     drawBack();
@@ -4708,12 +4743,14 @@
     if (ColorVoiceTts) {
       activeAdjs.filter((a) => a.lutPath && state.lutCache.has(a.lutPath)).forEach((a) => {
         try {
-          const idata = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const idata = stage.getImageData(0, 0, qW, qH);
           ColorVoiceTts.applyLutToImageData(idata, state.lutCache.get(a.lutPath), (a.lutIntensity ?? 100) / 100);
-          ctx.putImageData(idata, 0, 0);
+          stage.putImageData(idata, 0, 0);
         } catch (_) {}
       });
     }
+
+    if (q !== 1) ctx.drawImage(stage.canvas, 0, 0, canvas.width, canvas.height);
 
     // Split-Screen Before/After Preview comparison
     if (state.splitCompare && activeVideos.length > 0) {
@@ -4930,6 +4967,7 @@
     else {
       cancelAnimationFrame(rafId);
       syncPlaybackMedia(false);
+      if (state.previewQuality !== 1) renderPreview();
     }
   }
 
@@ -7044,6 +7082,8 @@
         { freeOnly: state.aiConfig.freeOnly, usageMap: state.aiConfig.dailyUsage.counts }
       );
       if (cfg.settings) state.settings = { ...state.settings, ...cfg.settings };
+      if ([0.5, 0.25].includes(state.settings.previewQuality)) state.previewQuality = state.settings.previewQuality;
+      $('previewQualSelect').value = String(state.previewQuality);
       document.documentElement.setAttribute('data-theme', state.settings.theme === 'light' ? 'light' : 'dark');
       if (!state.settings.draftDir && cfg.defaultProjectDir) state.settings.draftDir = cfg.defaultProjectDir;
       if (cfg.defaultProjectDir) state.project.path = `${state.settings.draftDir}/${state.project.name}`;
@@ -7329,6 +7369,9 @@
     });
     $('btnClearProxy')?.addEventListener('click', async () => {
       if (!api) return;
+      liteOf.clear();
+      liteTried.clear();
+      renderPreview();
       const res = await api.clearCache('proxy');
       $('setProxySizeLabel').textContent = '0 B';
       showToast(`Đã xóa ${formatBytes(res.freedBytes)} bộ nhớ proxy`);
@@ -7449,6 +7492,10 @@
     });
     $('previewQualSelect')?.addEventListener('change', (e) => {
       state.previewQuality = Number(e.target.value) || 1;
+      state.settings.previewQuality = state.previewQuality;
+      api.saveConfig({ settings: state.settings }).catch(() => {});
+      ensureLite();
+      renderPreview();
       showToast(`Đã chọn chất lượng xem trước ${e.target.options[e.target.selectedIndex].text}`);
     });
     $('btnPreviewZoom')?.addEventListener('click', (e) => {

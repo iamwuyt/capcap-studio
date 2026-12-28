@@ -565,20 +565,22 @@
       if (!(await loaded) || !vid.videoWidth) return [];
       const dur = Math.max(0.1, Number.isFinite(vid.duration) ? vid.duration : item.duration || 5);
       const count = Math.min(6, Math.max(2, Math.ceil(dur / 2)));
-      const cvs = document.createElement('canvas');
-      cvs.width = 128;
-      cvs.height = 72;
-      const c = cvs.getContext('2d', { willReadFrequently: true });
-      // Cắt vừa khung, không bóp méo video dọc
-      const k = Math.max(cvs.width / vid.videoWidth, cvs.height / vid.videoHeight);
-      const [w, h] = [vid.videoWidth * k, vid.videoHeight * k];
+      // Gấp đôi cỡ hiển thị để vẫn nét trên màn hình phóng 150–200%; cắt vừa khung, không bóp méo video dọc
+      const [W, H] = [384, 216];
+      const k = Math.max(W / vid.videoWidth, H / vid.videoHeight);
+      const [cw, ch] = [W / k, H / k];
       const frames = [];
       for (let i = 0; i < count; i++) {
         const seeked = wait('seeked', 4000);
         vid.currentTime = Math.max(0, Math.min(dur - 0.05, (i + 0.2) * (dur / count)));
         if (!(await seeked) || vid.readyState < 2) continue;
-        c.drawImage(vid, (cvs.width - w) / 2, (cvs.height - h) / 2, w, h);
-        frames.push(cvs.toDataURL('image/jpeg', 0.7));
+        const bmp = await createImageBitmap(vid, Math.round((vid.videoWidth - cw) / 2), Math.round((vid.videoHeight - ch) / 2), Math.floor(cw), Math.floor(ch), { resizeWidth: W, resizeHeight: H, resizeQuality: 'high' });
+        const cvs = document.createElement('canvas');
+        cvs.width = W;
+        cvs.height = H;
+        cvs.getContext('2d').drawImage(bmp, 0, 0);
+        bmp.close();
+        frames.push(cvs.toDataURL('image/jpeg', 0.88));
       }
       return frames;
     } finally {

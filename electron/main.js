@@ -1027,9 +1027,9 @@ ipcMain.handle('ffmpeg:benchmark-gpu', async () => {
   return ffmpegEngine.benchmarkHardwareEncoders();
 });
 
-ipcMain.handle('ffmpeg:generate-proxy', async (_e, { sourcePath, force }) => {
+ipcMain.handle('ffmpeg:generate-proxy', async (_e, { sourcePath, force, lite }) => {
   const proxyDir = path.join(getDefaultProjectDir(), '_proxy');
-  return ffmpegEngine.generateProxyVideo(sourcePath, proxyDir, { force: Boolean(force) });
+  return ffmpegEngine.generateProxyVideo(sourcePath, proxyDir, { force: Boolean(force), lite: Boolean(lite) });
 });
 
 ipcMain.handle('ffmpeg:detect-scenes', async (_e, { filePath, threshold, startSec, durationSec }) => {

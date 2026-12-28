@@ -1028,11 +1028,12 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   const safeBase = path.basename(sourcePath, path.extname(sourcePath)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   // Video nền trong suốt phải dựng bản xem trước giữ kênh alpha
   const ext = probe && probe.hasAlpha ? 'webm' : 'mp4';
-  const proxyName = `${safeBase}_${stat.size}_${ext === 'webm' ? '720p' : '1080s'}.${ext}`;
+  const proxyName = `${safeBase}_${stat.size}_${ext === 'webm' ? '720p' : opts.lite ? '540s' : '1080s'}.${ext}`;
   const proxyPath = path.join(proxyDir, proxyName);
   if (fs.existsSync(proxyPath) && fs.statSync(proxyPath).size > 1024) {
     return { ok: true, created: true, cached: true, proxyPath, width: w, height: h };
   }
+  const side = opts.lite ? 540 : 1080;
   const ffmpegBin = resolveBinary('ffmpeg');
   const partPath = proxyPath.replace(/\.(mp4|webm)$/, `.part${Date.now()}.$1`);
   await execText(ffmpegBin, [
@@ -1041,7 +1042,7 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
     '-i', sourcePath,
     ...(ext === 'webm'
       ? ['-vf', "scale='min(720,iw)':-2", '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
-      : ['-vf', `scale=${w > h ? `-2:'min(1080,ih)'` : `'min(1080,iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-g', '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
+      : ['-vf', `scale=${w > h ? `-2:'min(${side},ih)'` : `'min(${side},iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', opts.lite ? 'ultrafast' : 'veryfast', '-crf', '22', '-g', opts.lite ? '15' : '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
     partPath
   ], 3600000).catch((err) => {
     try { fs.unlinkSync(partPath); } catch (_) {}
