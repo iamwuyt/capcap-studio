@@ -714,12 +714,20 @@ const tests = [
     try {
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
       assert.strictEqual(init.result.protocolVersion, '2025-06-18');
-      assert.strictEqual((await rpc('tools/list')).result.tools.length, 4);
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 5);
       await sleep(600);
       assert(JSON.parse((await call('capcap_state', {})).content[0].text).clips.length === 1);
       const edit = await call('capcap_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
       const clip = JSON.parse(edit.content[0].text).clips.find((c) => c.text === 'Chào từ Claude');
       assert(clip && clip.start === 1 && clip.captionAnim === 'none', edit.content[0].text.slice(0, 300));
+      const st = JSON.parse((await call('capcap_state', {})).content[0].text);
+      assert(st.guide.chuyenTiep.includes('t2_whip') && st.agentNote, 'Trạng thái phải kèm hướng dẫn cho Claude');
+      assert((await call('capcap_catalog', { kind: 'transition', query: 'lia' })).content[0].text.includes('t2_whip'));
+      assert((await call('capcap_catalog', { kind: 'effect' })).content[0].text.split('\n').length > 290);
+      const look = JSON.parse((await call('capcap_edit', { actions: [{ type: 'update_clip', track: 'V1', index: 0, transition: 'vẩy máy', filter: 'fj_10' }, { type: 'apply_transition', transitionId: 'xyz khong co' }] })).content[0].text);
+      const v0 = look.clips.find((c) => c.track === 'V1');
+      assert(v0.transition === 't2_whip' && v0.filter === 'fj_10', `Tên phải đổi đúng thành mã: ${v0.transition} ${v0.filter}`);
+      assert(look.logs.some((l) => l.includes('Kiểu gần nhất')), 'Kiểu lạ phải được gợi ý, không áp bừa');
       const shot = await call('capcap_snapshot', { time: 1.5 });
       assert.strictEqual(Buffer.from(shot.content[0].data, 'base64').subarray(0, 2).toString('hex'), 'ffd8');
       assert.strictEqual((await call('capcap_edit', { actions: [{ type: 'xoa_het' }] })).isError, true);
@@ -883,6 +891,21 @@ const tests = [
     assert.strictEqual(low[1], sharp[1], 'Tọa độ khung xem trước không được đổi');
     assert(low[0] > sharp[0] + 1, `Mức 1/4 phải dựng khung nhỏ khi phát: ${JSON.stringify([sharp, low, back])}`);
     assert(back[0] <= sharp[0] + 1, `Dừng lại phải đủ nét: ${sharp[0]} -> ${back[0]}`);
+  }],
+  ['Ảnh thu nhỏ của video có cờ xoay kiểu iPhone phải phủ kín khung', async () => {
+    const land = path.join(TMP, 'nam.mp4');
+    const rot = path.join(TMP, 'xoay.mov');
+    const ff = require(path.join(APP, 'electron', 'ffmpeg-engine.js'));
+    const run = (args) => require('child_process').execFileSync(ff.resolveBinary('ffmpeg'), ['-v', 'error', '-y', ...args], { windowsHide: true });
+    run(['-f', 'lavfi', '-i', 'color=c=red:s=1920x1080:d=1:r=30', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', land]);
+    run(['-display_rotation', '270', '-i', land, '-c', 'copy', rot]);
+    const p = await ff.probeMedia(rot);
+    assert(p.width === 1080 && p.height === 1920, `Tệp thử phải là dọc: ${p.width}x${p.height}`);
+    await openProject(makeProject('xoay', [], [{ id: 'mx', name: 'xoay.mov', type: 'video', filePath: rot, duration: 1, width: 1080, height: 1920, hasAudio: false }]));
+    await openTab('media');
+    await until(() => js(`!!document.querySelector('.media-card .media-thumb img')`), 'ảnh thu nhỏ', 12000);
+    const r = JSON.parse(await js(`(async () => { const i = document.querySelector('.media-card .media-thumb img'); await i.decode(); const c = document.createElement('canvas'); c.width = i.naturalWidth; c.height = i.naturalHeight; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return JSON.stringify([[4, 4], [c.width - 5, 4], [4, c.height - 5], [c.width - 5, c.height - 5]].map(([a, b]) => x.getImageData(a, b, 1, 1).data[0])); })()`));
+    assert(r.every((v) => v > 200), `Bốn góc phải có hình, ra ${r}`);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

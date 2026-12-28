@@ -19,7 +19,8 @@ add_text {text, start, duration, fontFamily, fontSize, color, yPos, captionAnim}
 captionAnim: none (mặc định, văn bản thuần), karaoke, word_glow_box, word_pop, two_word_punch, bounce_up, tilt_swing, shake_hype, rainbow_shift, typewriter, slide_up_fade, slide_left_snap, blur_focus_in, bounce_elastic, wave_flow, cinematic_wide, neon_pink_glow, gradient_fire, glitch_neon
 auto_captions · translate_captions
 add_bgm {genre: "Quảng cáo"|"Điện tử"|"Thư giãn", volumeDb, fadeIn, fadeOut} · update_audio {track: "V1"|"A1"|"all", volumeDb, denoise, voiceEnhance, normalizeLoudness} · spectral_denoise
-apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId: "fade"|"wipeleft"|"dissolve"|"none"}
+apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId}: áp cho cả V1. Muốn khác nhau từng chỗ nối thì update_clip {clipId của clip đứng sau, transition}
+CapCap có 300 chuyển tiếp, 300 hiệu ứng, 300 bộ lọc màu. filter/effect/transition nhận mã, tên tiếng Việt hoặc từ khóa ("lia máy mờ", "zoom hai nấc", "rò sáng", "Fuji"); "none" để bỏ. Xem danh sách bằng capcap_catalog
 seek {time} · play · pause · select_clip {clipId}
 export_video {filename, width, height, fps}: tệp luôn nằm trong thư mục exports của cầu nối`;
 
@@ -36,7 +37,7 @@ const TOOLS = [
   },
   {
     name: 'capcap_edit',
-    description: `Chỉnh dự án đang mở trong CapCap bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được.\n${ACTIONS}`,
+    description: `Dựng, sửa và xuất video ngay trong CapCap bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được. Dùng công cụ này cho mọi yêu cầu dựng video khi CapCap đang mở, thay vì tự dựng bằng ffmpeg.\n${ACTIONS}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -50,6 +51,12 @@ const TOOLS = [
     name: 'capcap_snapshot',
     description: 'Chụp khung hình xem trước tại một mốc thời gian (giây) để kiểm tra bố cục.',
     inputSchema: { type: 'object', properties: { time: { type: 'number' } } },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'capcap_catalog',
+    description: 'Tìm chuyển tiếp, hiệu ứng hoặc bộ lọc màu có trong CapCap. Gọi trước khi nói rằng CapCap không có một kiểu nào đó.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['transition', 'effect', 'filter'] }, query: { type: 'string', description: 'Từ khóa trong tên hoặc nhóm; bỏ trống để lấy hết' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {
@@ -92,7 +99,7 @@ async function waitResult(id, ms) {
 function describe(id, r) {
   if (!r) {
     const st = readJson('state.json') || {};
-    const paused = st.agentVisual === 'paused' ? ' Agent đang tạm dừng: người dùng cần bấm ô Agent trên CapCap.' : '';
+    const paused = st.agentVisual === 'paused' ? ' Người dùng đã dừng Agent; lệnh đã xếp hàng và tự chạy khi họ bấm lại ô Agent. Nhắc họ bấm, không dựng ngoài CapCap.' : '';
     return text(`Lệnh ${id} vẫn đang chạy.${paused} Gọi capcap_result với id này để lấy kết quả.`);
   }
   if (!r.ok) return text(r.error || 'CapCap báo lỗi', true);
@@ -122,6 +129,16 @@ async function callTool(name, args = {}) {
     const file = path.join(ROOT, 'snapshots', path.basename(String(shot).replace(/\\/g, '/')));
     return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/jpeg' }] };
   }
+  if (name === 'capcap_catalog') {
+    const cat = readJson('catalog.json');
+    if (!cat) throw new Error('Chưa có danh mục. Nhờ người dùng cập nhật rồi mở lại CapCap.');
+    const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+    const words = plain(args.query).split(/\s+/).filter(Boolean);
+    const list = cat[args.kind];
+    if (!list) throw new Error('kind phải là transition, effect hoặc filter');
+    const hit = list.filter(([id, title, group]) => { const hay = plain(`${id} ${title} ${group}`); return words.every((w) => hay.includes(w)); });
+    return text(hit.length ? hit.map(([id, title, group]) => `${id} = ${title} [${group}]`).join('\n') : `Không có tên nào chứa "${args.query}". Các nhóm: ${[...new Set(list.map((x) => x[2]))].join(', ')}`);
+  }
   if (name === 'capcap_result') {
     const id = String(args.id || '').replace(/[^\w-]/g, '');
     return describe(id, await waitResult(id, WAIT_MS));
@@ -136,7 +153,7 @@ async function handle(msg) {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'capcap', title: 'CapCap', version: VERSION },
-      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Xem capcap_state trước, chỉnh bằng capcap_edit, kiểm tra bằng capcap_snapshot. Chỉ xuất video khi người dùng yêu cầu.'
+      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), chỉnh bằng capcap_edit, kiểm tra bằng capcap_snapshot. Chỉ xuất video khi người dùng yêu cầu.'
     };
   }
   if (method === 'ping') return {};

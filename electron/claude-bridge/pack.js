@@ -53,6 +53,7 @@ function buildManifest(bridgeDir, version) {
       { name: 'capcap_state', description: 'Xem dự án đang mở' },
       { name: 'capcap_edit', description: 'Chỉnh dòng thời gian' },
       { name: 'capcap_snapshot', description: 'Chụp khung hình xem trước' },
+      { name: 'capcap_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
       { name: 'capcap_result', description: 'Lấy kết quả lệnh chạy lâu' }
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'] },

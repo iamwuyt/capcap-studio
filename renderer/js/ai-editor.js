@@ -560,7 +560,7 @@ Các loại action hỗ trợ:
 - {"type":"update_audio","track":"V1"|"A1"|"all","volumeDb":-18,"denoise":true,"voiceEnhance":true,"voiceMode":"podcast"|"bright"|"warm"|"auto","normalizeLoudness":true}
 - {"type":"apply_filter","filterId":"none"|"cinematic"|"warm_sun"|...,"filterName":"..."}
 - {"type":"apply_effect","effectId":"none"|"zoom_in"|...,"effectName":"..."}
-- {"type":"apply_transition","transitionId":"fade"|"wipeleft"|"dissolve"}
+- {"type":"apply_transition","transitionId":"fade"|"wipeleft"|"dissolve"|"zoomin"|"t2_whip"|"t2_slam"|"t2_speed"|"t2_leak"|"t2_jolt"}
 - {"type":"set_speed","speed":1.15}
 - {"type":"cut_range","start":0,"end":10}
 - {"type":"auto_captions"}

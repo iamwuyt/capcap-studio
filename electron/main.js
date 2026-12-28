@@ -902,6 +902,12 @@ function startGeminiBridgeWatcher() {
     startedAt: Date.now(),
     active: true
   });
+  // Danh mục để Claude tra, luôn theo đúng phiên bản app đang chạy
+  try {
+    const Catalog = require('../renderer/js/catalog.js');
+    const rows = (list) => list.map((x) => [x.id, x.name, x.group || 'Cơ bản']);
+    writeJsonAtomic(path.join(dirs.root, 'catalog.json'), { transition: rows(Catalog.VIDEO_TRANSITIONS), effect: rows(Catalog.VIDEO_EFFECTS), filter: rows(Catalog.COLOR_FILTERS) });
+  } catch (_) {}
 
   try {
     let debounceTimer = null;

@@ -535,7 +535,9 @@
     if (item.type !== 'video' || !item.url || thumbPending.has(mediaId) || tries >= 3) return null;
     thumbTries.set(item.url, tries + 1);
     thumbPending.add(mediaId);
-    thumbLine = thumbLine.then(() => grabFrames(item)).catch(() => []).then((frames) => {
+    const show = (frames) => { thumbStripCache.set(mediaId, frames.slice()); if (typeof onReady === 'function') onReady(frames); };
+    const lane = thumbTurn++ % thumbLines.length;
+    thumbLines[lane] = thumbLines[lane].then(() => grabFrames(item, show)).catch(() => []).then((frames) => {
       thumbPending.delete(mediaId);
       if (frames.length) thumbStripCache.set(mediaId, frames);
       if (typeof onReady === 'function') onReady(frames);
@@ -543,10 +545,11 @@
     return null;
   }
 
-  // Lấy ảnh thu nhỏ từng tệp một; chờ khung hình giải mã xong mới chụp, nếu không sẽ ra ảnh đen
-  let thumbLine = Promise.resolve();
+  // Lấy ảnh thu nhỏ hai tệp một lúc, có hình đầu là hiện ngay; chờ khung hình giải mã xong mới chụp, nếu không sẽ ra ảnh đen
+  const thumbLines = [Promise.resolve(), Promise.resolve()];
+  let thumbTurn = 0;
   const thumbTries = new Map();
-  async function grabFrames(item) {
+  async function grabFrames(item, onFirst) {
     const vid = document.createElement('video');
     const wait = (name, ms) => new Promise((resolve) => {
       const end = (ok) => { clearTimeout(timer); vid.removeEventListener(name, yes); vid.removeEventListener('error', no); resolve(ok); };
@@ -568,19 +571,21 @@
       // Gấp đôi cỡ hiển thị để vẫn nét trên màn hình phóng 150–200%; cắt vừa khung, không bóp méo video dọc
       const [W, H] = [384, 216];
       const k = Math.max(W / vid.videoWidth, H / vid.videoHeight);
-      const [cw, ch] = [W / k, H / k];
+      const [w, h] = [vid.videoWidth * k, vid.videoHeight * k];
       const frames = [];
       for (let i = 0; i < count; i++) {
         const seeked = wait('seeked', 4000);
         vid.currentTime = Math.max(0, Math.min(dur - 0.05, (i + 0.2) * (dur / count)));
         if (!(await seeked) || vid.readyState < 2) continue;
-        const bmp = await createImageBitmap(vid, Math.round((vid.videoWidth - cw) / 2), Math.round((vid.videoHeight - ch) / 2), Math.floor(cw), Math.floor(ch), { resizeWidth: W, resizeHeight: H, resizeQuality: 'high' });
         const cvs = document.createElement('canvas');
         cvs.width = W;
         cvs.height = H;
-        cvs.getContext('2d').drawImage(bmp, 0, 0);
-        bmp.close();
+        // Dùng drawImage vì createImageBitmap bỏ qua cờ xoay của video điện thoại
+        const c = cvs.getContext('2d');
+        c.imageSmoothingQuality = 'high';
+        c.drawImage(vid, (W - w) / 2, (H - h) / 2, w, h);
         frames.push(cvs.toDataURL('image/jpeg', 0.88));
+        if (frames.length === 1) onFirst(frames);
       }
       return frames;
     } finally {

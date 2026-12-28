@@ -102,6 +102,64 @@
     return map[t] || `Thực thi ${t}`;
   }
 
+  // ===== Danh mục cho Agent: nhận mã, tên tiếng Việt hoặc từ khóa =====
+  const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const SAME = [[/\b(vay may|whip pan|whip|lia may|quet may)\b/g, 'lia may mo'], [/\b(zoom giat|zoom punch|punch in)\b/g, 'dap can canh'], [/\b(giat|shake)\b/g, 'rung'], [/\b(fade in|fade out|crossfade|cross fade)\b/g, 'fade'], [/\b(flash)\b/g, 'chop'], [/\b(spin)\b/g, 'xoay'], [/\b(glitch)\b/g, 'nhieu'], [/\b(light leak)\b/g, 'ro sang']];
+  const LOOKS = { transition: ['VIDEO_TRANSITIONS', 'chuyển tiếp'], effect: ['VIDEO_EFFECTS', 'hiệu ứng'], filter: ['COLOR_FILTERS', 'bộ lọc'] };
+
+  function findLook(Catalog, kind, query) {
+    const list = (Catalog && Catalog[LOOKS[kind][0]]) || [];
+    const raw = String(query === undefined || query === null ? '' : query).trim();
+    const byId = list.find((x) => x.id === raw);
+    if (byId) return { hit: byId, near: [] };
+    const alias = (q) => SAME.reduce((s, [re, to]) => s.replace(re, to), q);
+    const q0 = plain(raw);
+    const exact = list.find((x) => plain(x.name) === q0 || plain(x.id) === q0) || (q0 && list.find((x) => plain(x.name) === alias(q0)));
+    if (exact) return { hit: exact, near: [] };
+    const words = alias(q0).split(' ').filter((w) => w.length > 1);
+    const near = list.map((x) => { const hay = ` ${plain(x.name)} ${plain(x.id)} ${plain(x.group)} `; return [words.filter((w) => hay.includes(` ${w} `)).length, x]; })
+      .filter(([n]) => n > 0).sort((a, b) => b[0] - a[0]).slice(0, 12).map(([, x]) => x);
+    return { hit: null, near: near.length ? near : list.slice(0, 12) };
+  }
+
+  // Đổi tên thành mã trước khi áp; không có thì báo kiểu gần nhất thay vì áp bừa
+  function resolveLooks(Catalog, act, logs) {
+    if (!Catalog) return true;
+    const t = String(act.type).toLowerCase();
+    const pairs = t === 'apply_transition' ? [['transition', 'transitionId', 'transitionName']] : t === 'apply_effect' ? [['effect', 'effectId', 'effectName']]
+      : t === 'apply_filter' ? [['filter', 'filterId', 'filterName']] : t === 'update_clip' ? [['transition', 'transition'], ['effect', 'effect'], ['filter', 'filter']] : [];
+    let ok = true;
+    for (const [kind, key, nameKey] of pairs) {
+      const want = act[key] !== undefined ? act[key] : nameKey && act[nameKey];
+      if (want === undefined || want === null) continue;
+      const { hit, near } = findLook(Catalog, kind, want);
+      if (hit) { act[key] = hit.id; continue; }
+      logs.push(`Chưa áp ${LOOKS[kind][1]} vì không có "${want}". Kiểu gần nhất: ${near.map((x) => `${x.id} (${x.name})`).join(', ')}`);
+      delete act[key];
+      if (nameKey) { delete act[nameKey]; ok = false; }
+    }
+    return ok;
+  }
+
+  const agentGuide = (Catalog) => {
+    if (!Catalog) return undefined;
+    const pick = (list, ids) => ids.map((id) => list.find((x) => x.id === id)).filter(Boolean).map((x) => `${x.id} = ${x.name}`).join('; ');
+    return {
+      viec: 'Dựng và sửa video ngay trong CapCap bằng capcap_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài CapCap.',
+      chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
+      hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
+      boLoc: `Có ${Catalog.COLOR_FILTERS.length - 1} bộ lọc màu (Fujifilm, Kodak, điện ảnh, vintage...), dùng update_clip {clipId, filter} theo mã, tên hoặc từ khóa.`,
+      tocDo: 'Speed ramp: thêm nhiều clip cùng nguồn sát nhau, mỗi clip có trimStart, duration và speed riêng (0.2 đến 5).',
+      khongChu: 'Bản không chữ: delete_clip {clearTrack: "T1"} cho từng track chữ rồi export_video với tên khác.'
+    };
+  };
+
+  const agentNote = (status, sec) => (status === 'paused_manual'
+    ? 'Người dùng đã bấm dừng Agent. Vẫn gửi lệnh bằng capcap_edit: lệnh được xếp hàng và tự chạy khi họ bấm lại ô Agent trên thanh tiêu đề. Nhắc họ bấm rồi chờ bằng capcap_result; không chuyển sang dựng ngoài CapCap.'
+    : status === 'paused_timeline'
+      ? `Người dùng vừa thao tác trên timeline, Agent tự chạy tiếp sau ${sec} giây. Cứ gửi lệnh bình thường.`
+      : 'Sẵn sàng nhận lệnh.');
+
   function resolveTargetClips(state, act) {
     if (act.clipId) {
       const found = (state.clips || []).find((c) => c.id === act.clipId);
@@ -157,15 +215,19 @@
     };
 
     for (let i = 0; i < list.length; i++) {
-      const act = list[i];
-      if (!act || !act.type) continue;
+      if (!list[i] || !list[i].type) continue;
+      const act = { ...list[i] };
       if (typeof options.beforeStep === 'function') {
         await options.beforeStep(i + 1, list.length, act);
       }
       const t = String(act.type).toLowerCase();
       onStep(i + 1, list.length, describeAction(act), act);
 
-      if (t === 'ping') {
+      const known = resolveLooks(ctx.Catalog, act, logs);
+
+      if (!known) {
+        // đã ghi kiểu gần nhất vào nhật ký
+      } else if (t === 'ping') {
         logs.push('Pong: CapCap đang hoạt động và sẵn sàng nhận lệnh');
       } else if (t === 'create_project') {
         if (typeof createNewProjectAndEnter === 'function') {
@@ -746,8 +808,12 @@
       try {
         const snap = buildStateSnapshot(ctx);
         snap.agentStatus = agentCtrl.getStatus();
-        snap.agentVisual = agentCtrl.getVisualState();
         snap.resumeInSec = agentCtrl.getResumeInSec();
+        // Dừng do người dùng chạm timeline sẽ tự hết, nên không báo ra ngoài là đang tạm dừng
+        snap.agentVisual = snap.agentStatus === 'paused_timeline' ? 'idle' : agentCtrl.getVisualState();
+        if (snap.agentStatus === 'paused_timeline') snap.agentStatus = 'ready_soon';
+        snap.agentNote = agentNote(agentCtrl.getStatus(), snap.resumeInSec);
+        snap.guide = agentGuide(ctx.Catalog);
         await api.bridgePublishState(snap);
       } catch (_) {}
     }
