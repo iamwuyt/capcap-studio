@@ -821,6 +821,39 @@ const tests = [
     await until(() => js(`document.getElementById('aiModal').classList.contains('open')`), 'mở chỗ gắn key Pixabay', 5000);
     await js(`document.querySelector('[data-close-modal="aiModal"]').click();document.querySelector('[data-msub="project"]').click();0`);
   }],
+  ['Chưa chọn clip vẫn gắn được chuyển tiếp, hiệu ứng, bộ lọc', async () => {
+    const pic = (id, start) => ({ ...video, id, type: 'image', mediaId: 'mi', name: 'blue.png', filePath: file('blue.png'), hasAudio: false, start, duration: 2, transition: 'none', effect: 'none', filterPreset: 'none' });
+    await js(`(() => { const c = CapCapTools.context(); window.keepClips = c.state.clips; c.state.clips = ${JSON.stringify([pic('g1', 0), pic('g2', 2.08)])}; c.select(null); c.seek(1.5); })();0`);
+    const now = () => js(`(() => { const s = CapCapTools.context().state; return JSON.stringify({ sel: s.selectedClipId, clips: s.clips, on: document.querySelectorAll('#mediaBody .preset-card-rich.active').length, toast: document.querySelector('.toast').textContent }); })()`).then(JSON.parse);
+    const pick = (attr, id) => js(`document.querySelector('[data-${attr}="${id}"]').click();0`);
+    const free = async () => { await js(`document.getElementById('btnDeselectClip').click();0`); await sleep(150); };
+    await openTab('transitions');
+    await pick('trans', 't2_star');
+    let s = await now();
+    assert(s.sel === 'g2' && s.clips[1].transition === 't2_star' && s.on === 1, `Phải gắn vào chỗ nối: ${s.sel} ${s.clips[1].transition} ${s.on}`);
+    assert(Math.abs(s.clips[0].duration - 2.08) < 0.001, 'Khe hở nhỏ phải được khép lại');
+    assert(s.toast.includes('cùng một ảnh'), `Hai ảnh giống nhau phải báo, đang là "${s.toast}"`);
+    await sleep(2600);
+    assert(!(await js(`CapCapTools.context().state.isPlaying`)), 'Chạy thử chỗ nối phải tự dừng');
+    await js(`CapCapTools.context().state.clips.forEach((c) => { c.scale = 50; });0`);
+    await pick('trans', 't2_x_m_revealup');
+    s = await now();
+    assert(s.toast.includes('Kéo rèm lên'), `Kiểu có chuyển động phải báo đã gắn: "${s.toast}"`);
+    await free();
+    assert.strictEqual((await now()).on, 0, 'Bỏ chọn clip thì không ô nào còn sáng');
+    await openTab('effects');
+    await js(`CapCapTools.context().seek(0.5);0`);
+    await pick('effect', 'k2_negblue');
+    s = await now();
+    assert(s.sel === 'g1' && s.clips[0].effect === 'k2_negblue', 'Hiệu ứng phải vào clip tại kim phát');
+    await free();
+    await openTab('filters');
+    await js(`CapCapTools.context().seek(3);0`);
+    await pick('filter', 'fj_10');
+    s = await now();
+    assert(s.sel === 'g2' && s.clips[1].filterPreset === 'fj_10', 'Bộ lọc phải vào clip tại kim phát');
+    await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

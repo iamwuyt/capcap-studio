@@ -4678,3 +4678,7 @@ img.motion-demo { object-fit: contain; display: block; }
 .live-thumb canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .live-thumb.on { background-image: none !important; }
 .motion-demo.on { background-image: linear-gradient(160deg, #56738c, #34495c) !important; background-size: 100% 100% !important; }
+.tl-join {
+  position: absolute; left: 3px; bottom: 5px; z-index: 6; width: 20px; height: 18px; border-radius: 4px; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; color: #04262a; background: #ffffff;
+}

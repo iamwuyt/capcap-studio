@@ -367,6 +367,74 @@
     return state.clips.reduce((max, c) => Math.max(max, c.start + c.duration), 0);
   }
 
+  // Clip nhận hiệu ứng, bộ lọc: clip đang chọn, nếu không thì clip nằm trên cùng tại kim phát, rồi tới clip gần nhất
+  const looksOf = () => state.clips.filter((c) => getTrackFamily(c.track) === 'V' && c.type !== 'adjustment');
+  function clipForLook() {
+    const list = looksOf();
+    const sel = getSelectedClip();
+    if (sel && list.includes(sel)) return sel;
+    const t = state.currentTime;
+    const far = (c) => Math.max(0, c.start - t, t - c.start - c.duration + 0.001);
+    return list.sort((a, b) => far(a) - far(b) || getTrackIndex(b.track) - getTrackIndex(a.track))[0] || null;
+  }
+  // Clip nhận chuyển tiếp: chỗ nối ngay trước clip đang chọn, rồi chỗ nối ngay sau nó, rồi chỗ nối gần kim phát nhất
+  function clipForJoin() {
+    const sel = getSelectedClip();
+    if (sel && looksOf().includes(sel) && sel.track !== 'V1') return sel;
+    const line = looksOf().filter((c) => c.track === 'V1' && !c.disabled).sort((a, b) => a.start - b.start);
+    const joins = line.filter((c, i) => i > 0 && c.start - line[i - 1].start - line[i - 1].duration < 0.2);
+    if (joins.includes(sel)) return sel;
+    const next = line[line.indexOf(sel) + 1];
+    if (line.includes(sel) && joins.includes(next)) return next;
+    const t = state.currentTime;
+    return joins.sort((a, b) => Math.abs(a.start - t) - Math.abs(b.start - t))[0] || null;
+  }
+  // Hở vài khung hình nhìn vẫn như sát nhau, nên khép lại để chuyển tiếp chạy được
+  function closeGap(c) {
+    const prev = c.track === 'V1' && looksOf().filter((x) => x.track === 'V1' && !x.disabled && x.start < c.start).sort((a, b) => b.start - a.start)[0];
+    const gap = prev ? c.start - prev.start - prev.duration : 0;
+    if (gap <= 0 || gap >= 0.2) return prev;
+    if (prev.type === 'image') prev.duration += gap;
+    else {
+      c.start -= gap;
+      if (c.type === 'image') c.duration += gap;
+    }
+    return prev;
+  }
+  // Hai bên cùng một ảnh thì kiểu mở hình, rèm, ô không để lại khác biệt nào: thử ngay trên ảnh đó
+  function joinShows(prev, c) {
+    const def = FxPack.transitionFx(c.transition);
+    const el = getClipVisual(c);
+    if (!def || !prev || prev.type !== 'image' || c.type !== 'image' || prev.filePath !== c.filePath || !el || !el.naturalWidth) return true;
+    const look = (x) => JSON.stringify([x.scale, x.posX, x.posY, x.rotation, x.opacity, x.flipH, x.flipV, x.effect, x.filterPreset, x.adjust, x.crop, x.lutPath]);
+    if (look(prev) !== look(c)) return true;
+    const [W, H] = Ratios.previewSize(state.project.ratio).map((v) => Math.max(2, Math.round(v / 8)));
+    const make = () => Object.assign(document.createElement('canvas'), { width: W, height: H });
+    const pad = new Map();
+    const read = (k) => k.getContext('2d').getImageData(0, 0, W, H).data;
+    const still = make();
+    const g = still.getContext('2d');
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, H);
+    const k = Math.min(W / el.naturalWidth, H / el.naturalHeight) * ((Number(c.scale) || 100) / 100);
+    g.drawImage(el, (W - el.naturalWidth * k) / 2, (H - el.naturalHeight * k) / 2, el.naturalWidth * k, el.naturalHeight * k);
+    const a = read(still);
+    return [0.25, 0.5, 0.75].some((p) => {
+      const out = make();
+      FxPack.drawTransition(def, out.getContext('2d'), still, still, W, H, p, (n) => pad.get(n) || pad.set(n, make()).get(n));
+      const b = read(out);
+      let sum = 0;
+      for (let i = 0; i < a.length; i++) sum += Math.abs(a[i] - b[i]);
+      return sum / a.length > 0.75;
+    });
+  }
+  function focusClip(c) {
+    setSelection([c.id]);
+    renderTimeline();
+    renderInspector();
+    renderMediaPanel();
+  }
+
   function getSelectedClip() {
     return state.clips.find((c) => c.id === state.selectedClipId) || null;
   }
@@ -2100,7 +2168,7 @@
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Bộ lọc màu</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
+            <span style="font-size:10.5px;color:var(--text-muted);">Clip đang chọn hoặc tại kim phát</span>
           </div>
           ${listBar('filter', Catalog.GROUPS.filter)}
           ${gridHtml('filter', 'preset-grid-compact', [listView.filter, favList('filter')], () => favFirst('filter', Catalog.COLOR_FILTERS).filter(seen('filter')).map((p) => `
@@ -2115,11 +2183,11 @@
       `, 'filter');
       bindListBar(body, 'filter');
       mountGrid('filter', 'filter', cur ? cur.filterPreset || 'none' : '', (id, btn) => {
-        const c = getSelectedClip();
-        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        const c = clipForLook();
+        if (!c) return showToast('Hãy thêm video hoặc ảnh vào timeline');
         pushHistory();
         c.filterPreset = id;
-        renderMediaPanel();
+        focusClip(c);
         renderPreview();
         showToast(`Đã áp dụng bộ lọc ${btn.querySelector('span').textContent}`);
       });
@@ -2132,7 +2200,7 @@
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Hiệu ứng video</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
+            <span style="font-size:10.5px;color:var(--text-muted);">Clip đang chọn hoặc tại kim phát</span>
           </div>
           ${listBar('effect', Catalog.GROUPS.effect)}
           ${gridHtml('effect', 'preset-grid-compact', [listView.effect, favList('effect')], () => favFirst('effect', Catalog.VIDEO_EFFECTS).filter(seen('effect')).map((ef) => `
@@ -2147,11 +2215,11 @@
       `, 'effect');
       bindListBar(body, 'effect');
       mountGrid('effect', 'effect', cur ? cur.effect || 'none' : '', (id, btn) => {
-        const c = getSelectedClip();
-        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        const c = clipForLook();
+        if (!c) return showToast('Hãy thêm video hoặc ảnh vào timeline');
         pushHistory();
         c.effect = id;
-        renderMediaPanel();
+        focusClip(c);
         renderPreview();
         showToast(`Đã chọn hiệu ứng ${btn.querySelector('span').textContent}`);
       });
@@ -2174,7 +2242,7 @@
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Chuyển tiếp</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">Gắn vào đầu clip đang chọn</span>
+            <span style="font-size:10.5px;color:var(--text-muted);">Chỗ nối gần clip đang chọn hoặc kim phát</span>
           </div>
           ${listBar('transition', Catalog.GROUPS.transition)}
           ${gridHtml('transition', 'preset-grid-compact', [listView.transition, favList('transition')], () => favFirst('transition', Catalog.VIDEO_TRANSITIONS).filter(seen('transition')).map((tr) => `
@@ -2191,14 +2259,15 @@
       `, 'transition');
       bindListBar(body, 'transition');
       mountGrid('transition', 'trans', cur ? cur.transition || 'none' : '', (id, btn) => {
-        const c = getSelectedClip();
-        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        const c = clipForJoin();
+        if (!c) return showToast('Chuyển tiếp cần hai clip nằm sát nhau');
         pushHistory();
         c.transition = id;
-        renderMediaPanel();
-        renderTimeline();
+        const prev = id === 'none' ? null : closeGap(c);
+        focusClip(c);
         renderPreview();
-        showToast(FxPack.transitionFx(c.transition) && c.track === 'V1' && !findJoin(getFlatClips(), c) ? 'Chuyển tiếp cần một clip nằm sát phía trước' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
+        if (id !== 'none') playJoin(c);
+        showToast(id === 'none' ? 'Đã bỏ chuyển tiếp' : !joinShows(prev, c) ? 'Hai clip cùng một ảnh nên không thấy kiểu này, hãy đổi ảnh hoặc chọn kiểu trượt, xoay' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
       });
       return;
     }
@@ -2309,8 +2378,8 @@
   function renderInspector() {
     const c = getSelectedClip();
     keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
-    // Chọn chữ khác thì tab Văn bản phải sáng đúng phông và hiệu ứng của chữ đó
-    if (state.activeTab === 'text' && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
+    // Chọn clip khác hoặc bỏ chọn thì danh sách mẫu phải sáng đúng theo clip đó
+    if (['text', 'filters', 'effects', 'transitions'].includes(state.activeTab) && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
   }
 
   function drawInspector() {
@@ -3322,6 +3391,20 @@
           `;
         }
 
+        if (clip.transition && clip.transition !== 'none' && getTrackFamily(clip.track) === 'V') {
+          const mark = document.createElement('span');
+          mark.className = 'tl-join';
+          mark.textContent = '⋈';
+          mark.title = (Catalog.VIDEO_TRANSITIONS.find((x) => x.id === clip.transition) || {}).name || '';
+          mark.addEventListener('pointerdown', (ev) => {
+            ev.stopPropagation();
+            setSelection([clip.id]);
+            renderTimeline();
+            renderInspector();
+            document.querySelector('.tool-tab[data-tab="transitions"]').click();
+          });
+          el.appendChild(mark);
+        }
         if (Array.isArray(clip.keyframes) && clip.keyframes.length > 0) {
           clip.keyframes.forEach((kf) => {
             const dot = document.createElement('span');
@@ -4764,8 +4847,20 @@
   let rafId = null;
   let lastTick = 0;
   let playTicket = 0;
+  let playStop = 0;
+
+  // Chạy thử chỗ nối vừa gắn rồi tự dừng
+  function playJoin(c) {
+    if (state.previewMediaId) exitSourcePreview();
+    if (state.isPlaying) togglePlay();
+    state.currentTime = Math.max(0, c.start - 0.4);
+    updatePlayheadUI();
+    togglePlay();
+    playStop = Math.min(c.start + Math.min(0.9, c.duration), getTotalDuration());
+  }
 
   function togglePlay() {
+    playStop = 0;
     if (state.previewMediaId) {
       const pm = state.mediaLibrary.find((x) => x.id === state.previewMediaId);
       const pel = pm ? state.mediaElements.get(pm.id) : null;
@@ -4826,6 +4921,14 @@
         state.currentTime = end;
         updatePlayheadUI();
         togglePlay();
+        return;
+      }
+      if (state.currentTime > playStop + 0.3) playStop = 0; // người dùng đã tua đi chỗ khác
+      if (playStop && state.currentTime >= playStop) {
+        state.currentTime = playStop;
+        updatePlayheadUI();
+        togglePlay();
+        renderPreview();
         return;
       }
       engine.syncPlaying(state.currentTime);
