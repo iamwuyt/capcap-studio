@@ -28,6 +28,13 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     cancel: () => ipcRenderer.invoke('mau:cancel'),
     onProgress: (cb) => ipcRenderer.on('mau:progress', (_e, d) => cb(d))
   },
+  privateKho: {
+    cached: () => ipcRenderer.invoke('rieng:cached'),
+    refresh: () => ipcRenderer.invoke('rieng:refresh'),
+    font: (face) => ipcRenderer.invoke('rieng:font', face),
+    motion: (id) => ipcRenderer.invoke('rieng:motion', id),
+    onProgress: (cb) => ipcRenderer.on('rieng:progress', (_e, d) => cb(d))
+  },
   listFonts: () => ipcRenderer.invoke('fonts:list'),
   importFonts: (taken) => ipcRenderer.invoke('fonts:import', taken),
   removeFont: (face) => ipcRenderer.invoke('fonts:remove', face),

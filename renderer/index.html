@@ -522,6 +522,21 @@
           </div>
         </div>
 
+        <div class="ai-provider-card" id="khoRiengCard">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Kho riêng trên GitHub</strong>
+            <span id="khoRiengStatus" style="font-size:11.5px;color:var(--text-muted);"></span>
+          </div>
+          <div class="ai-row">
+            <input type="text" id="khoRepoInput" class="text-input" placeholder="ten-github/ten-repo" spellcheck="false" />
+          </div>
+          <div class="ai-row">
+            <input type="password" id="khoTokenInput" class="text-input" placeholder="Mã truy cập github_pat_..." />
+            <button class="btn-secondary" data-get-key="https://github.com/settings/personal-access-tokens/new">Lấy mã</button>
+            <button class="btn-primary" id="btnTestKhoRieng">Kết nối</button>
+          </div>
+        </div>
+
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <strong>Bảng tự động gán Model cho từng tính năng AI</strong>
           <button class="btn-secondary" id="btnAutoAssignAll">Tự động chọn tối ưu</button>

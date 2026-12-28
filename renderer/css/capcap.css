@@ -4664,3 +4664,7 @@ a.media-name:hover { color: var(--cyan); }
 video.motion-demo { object-fit: contain; display: block; }
 .lib-more { margin-top: 6px; padding: 4px 10px; font-size: 11px; color: var(--text-muted); background: none; border: 1px solid var(--bd-2f2f38); border-radius: 5px; cursor: pointer; }
 .lib-more:hover { color: var(--text-primary); border-color: var(--cyan); }
+.far-get { position: absolute; right: 6px; bottom: 5px; min-width: 18px; padding: 1px 4px; border-radius: 9px; text-align: center; font-style: normal; font-size: 11px; color: #04262a; background: var(--cyan); }
+img.motion-demo { object-fit: contain; display: block; }
+.motion-card.far .motion-demo { opacity: 0.75; }
+.motion-card .far-get { top: 6px; bottom: auto; }

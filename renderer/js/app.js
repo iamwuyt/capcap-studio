@@ -599,6 +599,8 @@
   const listView = { motion: { q: '', cat: 'Tất cả' }, font: { q: '', cat: 'Tất cả' } };
   let localMotions = [];
   let localBusy = null;
+  let remoteMotions = [];
+  const remoteBusy = new Map();
   const plainText = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   const inView = (key, name, cat) => { const v = listView[key]; return (v.cat === 'Tất cả' || v.cat === cat) && plainText(v.q).split(/\s+/).every((w) => plainText(name).includes(w)); };
   const listBar = (key, cats, add) => `
@@ -628,6 +630,12 @@
     const tpl = mg ? Motion.get(mg.tpl) : null;
     const shown = favFirst('motion', Motion.TEMPLATES).filter((t) => inView('motion', t.name, Motion.groupOf(t)));
     const mineList = localMotions.filter((x) => inView('motion', x.name, MINE));
+    const farList = remoteMotions.filter((x) => !localMotions.some((m) => m.id === x.id) && inView('motion', x.name, MINE));
+    const farCard = (x) => `
+      <button type="button" class="preset-card-rich motion-card far" data-far="${x.id}" title="Tải về">
+        <img class="motion-demo" loading="lazy" alt="" src="${x.thumb}" />
+        <span>${escapeHtml(x.name)}</span><i class="far-get">${remoteBusy.has(x.id) ? `${remoteBusy.get(x.id)}%` : '⤓'}</i>
+      </button>`;
     const mineCard = (x) => `
       <div role="button" tabindex="0" class="preset-card-rich motion-card" data-mine="${x.id}" title="${escapeHtml(x.name)}">
         <video class="motion-demo" muted loop playsinline preload="none" poster="${escapeHtml(toFileUrl(x.thumb))}" data-src="${escapeHtml(toFileUrl(x.preview))}"></video>
@@ -653,7 +661,7 @@
         <textarea id="inpMotionLines" class="textarea-input" rows="2" placeholder="Chữ lớn">${escapeHtml(lay.lines.join('\n'))}</textarea>
         <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}
       ${listBar('motion', [MINE, ...Motion.GROUPS], `<button type="button" class="btn-secondary" id="btnMotionMine" title="Thêm tệp .mov, .webm của bạn">${localBusy ? `Dừng ${localBusy.done}/${localBusy.total}` : '+ Tệp'}</button>`)}
-      <div class="motion-grid">${card('none', 'Không')}${mineList.map(mineCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}</div>`;
+      <div class="motion-grid">${card('none', 'Không')}${mineList.map(mineCard).join('')}${farList.map(farCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}</div>`;
   }
 
   // Áp mẫu ngay bằng cách sắp chữ có sẵn, rồi nhờ AI chỉnh lại nếu máy đã gắn key
@@ -726,7 +734,26 @@
     renderMediaPanel();
   }
 
+  // Tải một mẫu từ kho riêng rồi đặt luôn lên timeline
+  async function takeRemoteMotion(id) {
+    if (remoteBusy.has(id)) return;
+    remoteBusy.set(id, 0);
+    renderMediaPanel();
+    const res = await api.privateKho.motion(id).catch((err) => ({ ok: false, error: err.message }));
+    remoteBusy.delete(id);
+    if (res.ok) localMotions = res.items;
+    renderMediaPanel();
+    if (!res.ok) return showToast(res.error);
+    placeLocalMotion(id);
+  }
+  async function loadPrivateKho(fresh) {
+    const res = await (fresh ? api.privateKho.refresh() : api.privateKho.cached()).catch((err) => ({ ok: false, error: err.message }));
+    if (res.fonts) { remoteMotions = res.motion; Fonts.setRemote(res.fonts); if (state.activeTab === 'text') renderMediaPanel(); }
+    return res;
+  }
+
   function bindMotion(box) {
+    box.querySelectorAll('[data-far]').forEach((el) => el.addEventListener('click', () => takeRemoteMotion(el.dataset.far)));
     bindListBar(box, 'motion');
     $('btnMotionMine').addEventListener('click', importLocalMotions);
     box.querySelectorAll('[data-mine]').forEach((el) => {
@@ -1779,12 +1806,12 @@
           </div>
           ${listBar('font', Fonts.cats(), '<button type="button" class="btn-secondary" id="btnAddFonts" title="Thêm tệp .ttf, .otf hoặc .zip của bạn">+ Phông</button>')}
           <div class="font-preview-strip">
-            ${favFirst('font', Fonts.all()).filter((f) => inView('font', f.name, f.cat)).map((f) => `
+            ${favFirst('font', Fonts.shown()).filter((f) => inView('font', f.name, f.cat)).map((f) => `
               <div role="button" tabindex="0" class="font-card ${curFont === f.id ? 'active' : ''}" data-pick-font="${escapeHtml(f.id)}">
                 ${f.row === undefined
-                  ? `<span class="font-sample-pill" ${f.face ? `data-lazy-font="${escapeHtml(f.id)}"` : ''} style="font-family:'${CaptionAss.fontInfo(f.id).face}',sans-serif;">${escapeHtml(f.name)}</span>`
+                  ? `<span class="font-sample-pill" ${f.remote ? 'data-remote-font' : ''} ${f.face ? `data-lazy-font="${escapeHtml(f.id)}"` : ''} style="font-family:${f.remote ? 'inherit' : `'${CaptionAss.fontInfo(f.id).face}',sans-serif`};">${escapeHtml(f.name)}</span>`
                   : `<span class="font-name-img" role="img" aria-label="${escapeHtml(f.name)}" style="--row:${f.row};"></span>`}
-                <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app">×</i>` : ''}
+                <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app">×</i>` : ''}${f.remote ? '<i class="far-get">⤓</i>' : ''}
               </div>`).join('') || '<div class="lib-empty">Không có kết quả</div>'}
           </div>`,
         effects: () => textEffectsHtml(cur),
@@ -1905,6 +1932,15 @@
         btn.addEventListener('click', async (ev) => {
           if (ev.target.dataset.fontDel) { Fonts.setMine(await api.removeFont(ev.target.dataset.fontDel)); return renderMediaPanel(); }
           const fontId = btn.dataset.pickFont;
+          const far = Fonts.shown().find((f) => f.id === fontId && f.remote);
+          if (far) {
+            btn.classList.add('loading');
+            const res = await api.privateKho.font(far.remote).catch((err) => ({ ok: false, error: err.message }));
+            btn.classList.remove('loading');
+            if (!res.ok) return showToast(res.error);
+            Fonts.setMine(res.fonts);
+            renderMediaPanel();
+          }
           if (!Fonts.isReady(fontId)) {
             btn.classList.add('loading');
             const err = await Fonts.load(fontId).then(() => null, (e) => e);
@@ -6804,6 +6840,9 @@
       $('groqKeyInput').value = state.aiConfig.groqKey;
       $('pixabayKeyInput').value = cfg.pixabayKey || '';
       $('freesoundKeyInput').value = cfg.freesoundKey || '';
+      $('khoRepoInput').value = cfg.khoRepo || '';
+      $('khoTokenInput').value = cfg.githubToken || '';
+      state.khoRieng = Boolean(cfg.khoRepo && cfg.githubToken);
       useOnlineCovers(Boolean(cfg.pixabayKey));
       projectTemplates = Array.isArray(cfg.projectTemplates) ? cfg.projectTemplates : [];
       initTools();
@@ -6823,6 +6862,11 @@
     if (api && api.localMotion) {
       localMotions = await api.localMotion.list().catch(() => []);
       api.localMotion.onProgress((p) => { localBusy = p.end ? null : p; if ($('btnMotionMine')) $('btnMotionMine').textContent = localBusy ? `Dừng ${p.done}/${p.total}` : '+ Tệp'; });
+    }
+    if (api && api.privateKho) {
+      await loadPrivateKho(false);
+      if (state.khoRieng) loadPrivateKho(true);
+      api.privateKho.onProgress((p) => { if (!remoteBusy.has(p.id)) return; remoteBusy.set(p.id, p.percent); const el = document.querySelector(`[data-far="${p.id}"] .far-get`); if (el) el.textContent = `${p.percent}%`; });
     }
     updateAiStatusPill();
     renderAiAssignmentTable();
@@ -7940,6 +7984,13 @@
     document.querySelectorAll('[data-get-key]').forEach((b) => b.addEventListener('click', () => api && api.openSourcePage(b.dataset.getKey)));
     $('btnTestGemini').addEventListener('click', () => testProvider('gemini'));
     $('btnTestGroq').addEventListener('click', () => testProvider('groq'));
+    $('btnTestKhoRieng').addEventListener('click', async () => {
+      const box = $('khoRiengStatus');
+      box.textContent = 'Đang kết nối...';
+      await api.saveConfig({ khoRepo: $('khoRepoInput').value.trim(), githubToken: $('khoTokenInput').value.trim() });
+      const res = await loadPrivateKho(true);
+      box.textContent = res.ok ? `${res.fonts.length} phông, ${res.motion.length} motion` : res.error;
+    });
     $('btnAutoAssignAll').addEventListener('click', () => {
       recomputeAiAssignments(true);
       renderAiAssignmentTable();
@@ -7956,6 +8007,8 @@
           groqKey: state.aiConfig.groqKey,
           pixabayKey: $('pixabayKeyInput').value.trim(),
           freesoundKey: $('freesoundKeyInput').value.trim(),
+          khoRepo: $('khoRepoInput').value.trim(),
+          githubToken: $('khoTokenInput').value.trim(),
           freeOnly: state.aiConfig.freeOnly,
           discoveredModels: state.aiConfig.discoveredModels,
           aiAssignments: state.aiConfig.assignments,

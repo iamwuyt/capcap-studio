@@ -15,6 +15,7 @@
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **284 phông tiếng Việt** đủ dấu; nút **+ Phông** thêm tệp `.ttf`, `.otf`, `.zip` của bạn, phông thiếu dấu bị báo và bỏ qua.
 - **Motion của bạn:** nút **+ Tệp** thêm `.mov`, `.webm` nền trong suốt vào danh sách mẫu; tệp chỉ nằm trên máy bạn.
+- **Kho riêng trên GitHub:** khai báo repo riêng tư và mã truy cập trong phần gắn key, phông và motion của bạn hiện trong nhóm **Của bạn**, bấm là tải về dùng.
 - **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn, sửa được chữ, màu, phông chính và phông phụ; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
 
 ## Yêu cầu trên Windows để đóng gói .exe

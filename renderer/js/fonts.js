@@ -10,6 +10,7 @@
   const own = Catalog.VIETNAMESE_FONTS.map((f) => ({ id: f.id, name: f.name, cat: 'Có sẵn', family: f.family }));
   const more = FontCatalog.FONTS.map((f) => ({ id: f.name, name: f.name, cat: f.cat, row: f.row }));
   let mine = [];
+  let remote = [];
 
   function setMine(list) {
     mine.forEach((m) => delete CaptionAss.FONTS[m.id]);
@@ -18,8 +19,12 @@
       return { id: f.name, name: f.name, cat: MINE, face: f.face };
     });
   }
+  // Phông trong kho riêng chưa tải về máy: hiện trong danh sách nhưng chưa dùng được
+  const setRemote = (list) => { remote = list || []; };
+  const waiting = () => remote.filter((f) => !mine.some((m) => m.face === f.face) && !CaptionAss.FONTS[f.name]).map((f) => ({ id: f.name, name: f.name, cat: MINE, remote: f.face }));
   const all = () => [...mine, ...own, ...more];
-  const cats = () => [...(mine.length ? [MINE] : []), 'Có sẵn', ...FontCatalog.CATS];
+  const shown = () => [...mine, ...waiting(), ...own, ...more];
+  const cats = () => [...(mine.length || remote.length ? [MINE] : []), 'Có sẵn', ...FontCatalog.CATS];
 
   const fileUrl = (p) => `file:///${encodeURI(String(p).replace(/\\/g, '/').replace(/^\/+/, '')).replace(/[?#']/g, (c) => `%${c.charCodeAt(0).toString(16)}`)}`;
   const jobs = new Map();
@@ -51,5 +56,5 @@
   // Phông ngoài gói gốc mà bộ xuất cần biết
   const forExport = (ids) => [...new Set(ids)].map((id) => [id, CaptionAss.FONTS[id]]).filter(([, f]) => f && (f.them || f.kho || f.mine)).map(([name, f]) => ({ name, face: f.face, ratio: f.ratio, them: f.them || '', path: f.path || '' }));
 
-  root.CapCapFonts = { MINE, all, cats, setMine, load, loadAll, isReady, forExport, options: () => cats().map((c) => [c, all().filter((f) => f.cat === c)]) };
+  root.CapCapFonts = { MINE, all, shown, cats, setMine, setRemote, load, loadAll, isReady, forExport, options: () => cats().map((c) => [c, all().filter((f) => f.cat === c)]) };
 })(typeof self !== 'undefined' ? self : this);

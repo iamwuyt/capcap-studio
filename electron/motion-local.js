@@ -54,12 +54,19 @@ async function importFiles(bin, probe, files, dir, onProgress) {
 }
 function cancel() { stop = true; jobs.forEach((p) => { try { p.kill(); } catch (_) { /* đã thoát */ } }); }
 
-// Chỉ xóa bản xem trước trong app, tệp gốc của người dùng giữ nguyên
+// Ghi nhận mẫu vừa tải từ kho riêng
+function add(item, dir) {
+  store(dir, [...read(dir).filter((x) => x.id !== item.id), item]);
+  return list(dir);
+}
+
+// Xóa bản xem trước và bản gốc do app tự tải; tệp gốc nằm ngoài app của người dùng giữ nguyên
 function remove(id, dir) {
   if (!/^[0-9a-f]{12}$/.test(id)) return list(dir);
   store(dir, read(dir).filter((x) => x.id !== id));
+  ['mov', 'webm', 'mp4', 'm4v'].forEach((e) => fs.rmSync(path.join(dir, 'goc', `${id}.${e}`), { force: true }));
   ['webm', 'webp'].forEach((e) => fs.rmSync(path.join(dir, `${id}.${e}`), { force: true }));
   return list(dir);
 }
 
-module.exports = { list, importFiles, cancel, remove };
+module.exports = { list, add, importFiles, cancel, remove };

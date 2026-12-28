@@ -222,6 +222,15 @@ function importFiles(files, dir, taken = []) {
   return { ok: true, added, failed, fonts: have };
 }
 
+// Ghi nhận phông vừa tải từ kho riêng; tệp hỏng hoặc sai tên thì bỏ
+function add(f, dir) {
+  const file = path.join(dir, f.file);
+  const t = tablesOf(fs.readFileSync(file));
+  if (!t || nameOf(t, 1) !== f.face) { fs.rmSync(file, { force: true }); throw new Error('Tệp phông tải về bị hỏng'); }
+  store(dir, [...list(dir).filter((x) => x.face !== f.face), f]);
+  return list(dir);
+}
+
 function remove(face, dir) {
   const l = list(dir);
   const f = l.find((x) => x.face === face);
@@ -245,4 +254,4 @@ function exportDir(bundled, extra, tmp) {
   return dir;
 }
 
-module.exports = { VIET, tablesOf, missingOf, nameOf, ratioOf, rebuild, unzipFonts, list, importFiles, remove, exportDir };
+module.exports = { VIET, tablesOf, missingOf, nameOf, ratioOf, rebuild, unzipFonts, list, importFiles, add, remove, exportDir };

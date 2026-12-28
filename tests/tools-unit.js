@@ -149,6 +149,30 @@ module.exports = async () => {
   const args = mediaTools.buildArgs({ kind: 'cutout', file: 'a.mp4', mask: 'm.mkv', start: 0, dur: 1, fps: 30, w: 100, h: 100, outline: 6, color: '#ff0000' }, 'o.webm').join(' ');
   assert(args.includes('yuva420p') && args.includes('0xff0000'));
   assert.throws(() => mediaTools.buildArgs({ kind: 'khac' }, 'o'));
+  // Kho riêng: từ chối repo công khai, lọc danh mục, không gửi mã truy cập sang máy chủ khác
+  const PK = require('../electron/private-kho');
+  const krDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'kr-'));
+  const list = { fonts: [{ name: '<b>A</b>', face: 'CapSub U0123abcd', file: '0123abcd.ttf' }, { name: 'X', face: 'CapSub U0123abcd', file: '../../x.ttf' }], motion: [{ id: 'a1b2c3d4e5f6', ext: 'mov', name: 'M', thumb: 'javascript:1' }, { id: '../x', ext: 'mov' }, { id: 'a1b2c3d4e5f6', ext: 'exe' }] };
+  const fake = (priv) => () => async (u) => Readable.from([Buffer.from(u.endsWith('danh-muc.json') ? JSON.stringify(list) : u.includes('/contents/') ? 'tep' : JSON.stringify({ private: priv }))]);
+  const who = { repo: 'https://github.com/a/b.git', token: 't' };
+  await assert.rejects(PK.refresh(who, krDir, fake(false)), /công khai/);
+  await assert.rejects(PK.refresh({ repo: 'a/../b', token: 't' }, krDir, fake(true)), /Tên repo/);
+  const got = await PK.refresh(who, krDir, fake(true));
+  assert(got.fonts.length === 1 && got.motion.length === 1 && !/[<>]/.test(got.fonts[0].name) && got.motion[0].thumb === '');
+  assert(PK.cached(krDir, 'a/b').motion.length === 1 && PK.cached(krDir, 'a/khac').motion.length === 0);
+  const mo = await PK.getMotion(who, got.motion[0], krDir, () => {}, fake(true));
+  assert(fs.readFileSync(mo.src, 'utf8') === 'tep' && fs.existsSync(path.join(krDir, 'a1b2c3d4e5f6.webm')));
+  const https = require('https');
+  const realGet = https.get;
+  const sent = [];
+  https.get = (url, opt, cb) => { sent.push([new URL(url).hostname, opt.headers.Authorization]); const first = sent.length === 1; cb(Object.assign(Readable.from(['x']), { statusCode: first ? 302 : 200, headers: first ? { location: 'https://raw.githubusercontent.com/x' } : {} })); return { on() {} }; };
+  try {
+    await PK.getter('bi-mat')('https://api.github.com/x');
+    assert.deepStrictEqual(sent, [['api.github.com', 'Bearer bi-mat'], ['raw.githubusercontent.com', undefined]]);
+    await assert.rejects(PK.getter('bi-mat')('https://example.com/x'), /không hợp lệ/);
+  } finally { https.get = realGet; }
+  fs.rmSync(krDir, { recursive: true, force: true });
+
   fs.rmSync(tmp, { recursive: true, force: true });
   console.log(`  OK ${all.length} tai nguyen, Pixabay, Freesound, mo hinh, phu de, ha nhac, chia o, bam vat, can mau, tu khoa`);
 };

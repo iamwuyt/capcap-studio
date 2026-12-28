@@ -8,6 +8,7 @@ const freeAudio = require('./free-audio');
 const online = require('./online-assets');
 const fontTools = require('./font-tools');
 const motionLocal = require('./motion-local');
+const privateKho = require('./private-kho');
 const mediaTools = require('./media-tools');
 const khoCatalog = require('../renderer/js/kho-catalog');
 const { setupRecording } = require('./rec-windows');
@@ -60,7 +61,7 @@ function getDirSizeBytes(dirPath) {
   return total;
 }
 
-const SECRET_KEYS = ['geminiKey', 'groqKey', 'pixabayKey', 'freesoundKey'];
+const SECRET_KEYS = ['geminiKey', 'groqKey', 'pixabayKey', 'freesoundKey', 'githubToken'];
 
 function canEncrypt() {
   try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
@@ -300,7 +301,7 @@ ipcMain.handle('online:search', (_e, params) => {
 ipcMain.handle('online:download', (_e, item) => libraryFile((dir) => online.download(item || {}, path.join(dir, 'online'))));
 ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
 ipcMain.handle('online:open-page', (_e, url) => {
-  if (/^https:\/\/(pixabay\.com|freesound\.org)\//i.test(String(url || ''))) shell.openExternal(url);
+  if (/^https:\/\/(pixabay\.com\/|freesound\.org\/|github\.com\/settings\/personal-access-tokens\/new)/i.test(String(url || ''))) shell.openExternal(url);
 });
 ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
   ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))
@@ -324,6 +325,26 @@ ipcMain.handle('fonts:import', async (_e, taken) => {
   if (res.canceled || !res.filePaths.length) return { ok: false };
   return fontTools.importFiles(res.filePaths, fontsDir(), Array.isArray(taken) ? taken.map(String) : []);
 });
+
+// Kho riêng tư trên GitHub của người dùng
+const khoDir = () => path.join(app.getPath('userData'), 'kho-rieng');
+const khoAuth = () => { const c = loadConfig(); return { repo: privateKho.cleanRepo(c.khoRepo), token: c.githubToken || '' }; };
+const khoTry = (fn) => async (e, ...a) => { try { return await fn(e, ...a); } catch (err) { return { ok: false, error: err.message }; } };
+ipcMain.handle('rieng:cached', () => { const a = khoAuth(); return a.repo && a.token ? privateKho.cached(khoDir(), a.repo) : { fonts: [], motion: [] }; });
+ipcMain.handle('rieng:refresh', khoTry(async () => ({ ok: true, ...(await privateKho.refresh(khoAuth(), khoDir())) })));
+ipcMain.handle('rieng:font', khoTry(async (_e, face) => {
+  const a = khoAuth();
+  const item = privateKho.cached(khoDir(), a.repo).fonts.find((f) => f.face === face);
+  if (!item) throw new Error('Không còn trong kho');
+  return { ok: true, fonts: fontTools.add(await privateKho.getFont(a, item, fontsDir()), fontsDir()) };
+}));
+ipcMain.handle('rieng:motion', khoTry(async (e, id) => {
+  const a = khoAuth();
+  const item = privateKho.cached(khoDir(), a.repo).motion.find((m) => m.id === id);
+  if (!item) throw new Error('Không còn trong kho');
+  const got = await privateKho.getMotion(a, item, motionDir(), (percent) => { if (!e.sender.isDestroyed()) e.sender.send('rieng:progress', { id, percent }); });
+  return { ok: true, items: motionLocal.add(got, motionDir()) };
+}));
 
 // ===== Tab Công cụ =====
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');

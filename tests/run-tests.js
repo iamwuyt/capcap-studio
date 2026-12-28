@@ -39,6 +39,7 @@ const jsFiles = [
   'renderer/js/fonts.js',
   'electron/font-tools.js',
   'electron/motion-local.js',
+  'electron/private-kho.js',
   'renderer/js/caption-split.js',
   'electron/motion-cache.js',
   'renderer/js/html-safe.js',
