@@ -259,10 +259,24 @@ function buildTimeFilters(clip, dur, fps) {
   return out;
 }
 
+// Ma trận màu của bộ lọc CSS, đổi sang colorchannelmixer để bản xuất trùng xem trước
+function cssMatrix(kind, v) {
+  let m;
+  if (kind === 'sepia') {
+    const k = 1 - v;
+    m = [0.393 + 0.607 * k, 0.769 - 0.769 * k, 0.189 - 0.189 * k, 0.349 - 0.349 * k, 0.686 + 0.314 * k, 0.168 - 0.168 * k, 0.272 - 0.272 * k, 0.534 - 0.534 * k, 0.131 + 0.869 * k];
+  } else {
+    const [L, a, n] = [[0.213, 0.715, 0.072], kind === 'hue' ? Math.cos((v * Math.PI) / 180) : v, kind === 'hue' ? Math.sin((v * Math.PI) / 180) : 0];
+    const S = [-0.213, -0.715, 0.928, 0.143, 0.14, -0.283, -0.787, 0.715, 0.072];
+    m = S.map((q, i) => L[i % 3] + a * ((i % 4 === 0 ? 1 : 0) - L[i % 3]) + n * q);
+  }
+  return `colorchannelmixer=${['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'].map((k, i) => `${k}=${num(Math.max(-2, Math.min(2, m[i])))}`).join(':')}`;
+}
+
 function buildColorFilters(clip) {
   const filters = [];
   if (clip.stabilize) filters.push('deshake');
-  if (clip.enhance) filters.push('unsharp=5:5:0.8:5:5:0.0,eq=contrast=1.06:saturation=1.05');
+  if (clip.enhance) filters.push('unsharp=5:5:0.8:5:5:0.0');
   if (clip.denoiseVideo) filters.push('hqdn3d=1.5:1.5:6:6');
   // Điều chỉnh màu chuyên sâu 15 thông số
   const adj = clip.adjust || {};
@@ -280,21 +294,18 @@ function buildColorFilters(clip) {
   const fade = Number(adj.fade) || 0;
   const vignette = Number(adj.vignette) || 0;
 
-  const brightnessVal = ((Number(adj.brightness) || 0) + exposure * 0.7 + highlights * 0.25 + shadows * 0.25 + whites * 0.2 + blacks * 0.2 + brilliance * 0.25 + fade * 0.2) / 100;
-  const contrastVal = 1 + ((Number(adj.contrast) || 0) + clarity * 0.35 - fade * 0.35) / 100;
-  const saturationVal = 1 + ((Number(adj.saturation) || 0) + brilliance * 0.2) / 100;
-  const gammaVal = Math.max(0.4, Math.min(2.5, 1 + (shadows * 0.3 - blacks * 0.2) / 100));
-
-  if (Math.abs(brightnessVal) > 0.005 || Math.abs(contrastVal - 1) > 0.005 || Math.abs(saturationVal - 1) > 0.005 || Math.abs(gammaVal - 1) > 0.01) {
-    filters.push(`eq=brightness=${brightnessVal.toFixed(2)}:contrast=${Math.max(0.2, contrastVal).toFixed(2)}:saturation=${Math.max(0, saturationVal).toFixed(2)}:gamma=${gammaVal.toFixed(2)}`);
+  // Cùng công thức với cssFilterForClip: nhân sáng, tương phản quanh mức giữa, rồi các ma trận màu
+  const b = Math.max(20, 100 + (Number(adj.brightness) || 0) + exposure * 0.8 + highlights * 0.25 + shadows * 0.25 + whites * 0.2 + blacks * 0.2 + brilliance * 0.25 + fade * 0.2) / 100;
+  const c = Math.max(20, 100 + (Number(adj.contrast) || 0) + clarity * 0.35 - fade * 0.35 + (clip.enhance ? 6 : 0)) / 100;
+  const s = Math.max(0, 100 + (Number(adj.saturation) || 0) + brilliance * 0.25 + (clip.enhance ? 5 : 0)) / 100;
+  if (Math.abs(b - 1) > 0.004 || Math.abs(c - 1) > 0.004) {
+    const f = `'clip(clip(val*${num(b, 3)},0,255)*${num(c, 3)}+${num(127.5 * (1 - c), 2)},0,255)'`;
+    filters.push(`lutrgb=r=${f}:g=${f}:b=${f}`);
   }
-
-  if (temp !== 0 || tint !== 0) {
-    const rs = Math.max(-0.5, Math.min(0.5, temp / 200)).toFixed(2);
-    const bs = Math.max(-0.5, Math.min(0.5, -temp / 200)).toFixed(2);
-    const gs = Math.max(-0.5, Math.min(0.5, -tint / 200)).toFixed(2);
-    filters.push(`colorbalance=rs=${rs}:gs=${gs}:bs=${bs}`);
-  }
+  if (Math.abs(s - 1) > 0.004) filters.push(cssMatrix('saturate', s));
+  if (temp > 0) filters.push(cssMatrix('sepia', Math.min(60, temp) / 100));
+  if (temp < 0) filters.push(cssMatrix('hue', temp * 0.5));
+  if (tint !== 0) filters.push(cssMatrix('hue', tint * 0.6));
 
   if (sharpen > 0 || clarity > 0) {
     const amt = Math.min(2.0, (sharpen * 0.018 + clarity * 0.008)).toFixed(2);
@@ -518,11 +529,20 @@ function compositeLayer(parts, base, layer, clip, key, out, opts) {
 
 // Lớp phủ (hạt rơi, khung, ánh sáng) dựng sẵn thành đoạn lặp, nằm trên toàn khung hình
 function pushOverlayLoop(parts, inLabel, clip, key, dur, startSec, view, out) {
-  const ov = fxPack.effectFx(clip.effect).ov;
-  const file = ov && view.fxFiles && view.fxFiles[`ov:${ov}`];
-  if (!file || !view.addInput) return inLabel;
+  if (!view.addInput) return inLabel;
+  const list = fxPack.loopsOf(clip.effect).map((x) => ({ ...x, file: view.fxFiles && view.fxFiles[x.key] })).filter((x) => x.file);
+  return list.reduce((cur, x, n) => pushLoop(parts, cur, x, `${key}${n || ''}`, dur, startSec, view, n === list.length - 1 ? out : `${key}lp${n}`), inLabel);
+}
+function pushLoop(parts, inLabel, { file, mode }, key, dur, startSec, view, out) {
   const i = view.addInput(['-stream_loop', '-1', '-t', num(dur + 0.2, 3), '-i', file]);
   const enable = startSec > 0 ? `:enable='between(t,${num(startSec, 3)},${num(startSec + dur - 0.5 / view.fps, 3)})'` : '';
+  if (mode) {
+    // Hạt phim trộn overlay: xám giữa là không đổi nên phần trước khi clip bắt đầu được lấp bằng xám
+    const wait = startSec > 0 ? `,tpad=start_duration=${num(startSec, 3)}:start_mode=add:color=gray` : '';
+    parts.push(`[${i}:v]fps=${view.fps},setpts=PTS-STARTPTS,format=gbrp${wait},setsar=1[${key}ov]`, `[${inLabel}]format=gbrp,setsar=1[${key}ob]`);
+    parts.push(`[${key}ob][${key}ov]blend=all_mode=${mode}:eof_action=repeat${enable},format=yuv420p[${out}]`);
+    return out;
+  }
   parts.push(`[${i}:v]fps=${view.fps},format=rgba,setpts=PTS-STARTPTS+${num(startSec, 3)}/TB[${key}ov]`);
   parts.push(`[${inLabel}][${key}ov]overlay=0:0:eof_action=pass${enable},format=yuv420p[${out}]`);
   return out;
@@ -530,7 +550,7 @@ function pushOverlayLoop(parts, inLabel, clip, key, dur, startSec, view, out) {
 
 function buildV1Segment(parts, inLabel, clip, key, dur, view, out) {
   const target = out;
-  if (fxPack.effectFx(clip.effect).ov) out = `${key}raw`;
+  if (fxPack.loopsOf(clip.effect).length) out = `${key}raw`;
   const finish = () => {
     if (out === target) return;
     if (pushOverlayLoop(parts, out, clip, key, dur, 0, view, target) !== target) parts.push(`[${out}]null[${target}]`);
@@ -760,16 +780,31 @@ function buildExportCommand(job, srtPath = '') {
     if (oc.type !== 'image' && oc.hasAudio !== false) pushMixAudio(oc, inIdx, dur, `ao${oIdx}`);
   });
 
-  (job.adjustmentClips || []).forEach((ac, aIdx) => {
-    const plain = colorVoiceTts.buildAdjustmentFfmpegFilters([{ ...ac, lutPath: '' }]);
-    if (plain.length > 0) {
-      filterParts.push(`[${finalVideoLabel}]${plain.join(',')}[vadj${aIdx}]`);
-      finalVideoLabel = `vadj${aIdx}`;
-    }
-    if (ac.lutPath && !ac.disabled) {
-      const s = Math.max(0, Number(ac.start) || 0);
-      pushLut(filterParts, finalVideoLabel, `vlut${aIdx}`, `j${aIdx}`, ac.lutPath, ac.lutIntensity, `between(t,${s.toFixed(3)},${(s + clipDurOf(ac)).toFixed(3)})`);
-      finalVideoLabel = `vlut${aIdx}`;
+  // Lớp hiệu ứng, bộ lọc, màu: cắt đúng đoạn của lớp, cho đi qua bộ lọc như một clip rồi nối lại; mọi lớp chồng tiếp lên kết quả của lớp dưới
+  const allFrames = Math.round(curDur * fps);
+  (job.adjustmentClips || []).filter((c) => c && !c.disabled).forEach((ac, i) => {
+    const k = Math.max(0, Math.min(1, Number(ac.strength ?? 100) / 100));
+    const from = Math.max(0, Math.round((Number(ac.start) || 0) * fps));
+    const to = Math.min(allFrames, Math.round(((Number(ac.start) || 0) + clipDurOf(ac)) * fps));
+    if (k < 0.005 || to - from < 1) return;
+    const key = `j${i}`;
+    const same = `fps=${fps},settb=1/${fps}`;
+    const segs = [...(from > 0 ? ['a'] : []), 'm', ...(to < allFrames ? ['z'] : [])];
+    const cutOf = { a: `trim=end_frame=${from}`, m: `trim=start_frame=${from}:end_frame=${to}`, z: `trim=start_frame=${to}` };
+    filterParts.push(`[${finalVideoLabel}]${same}${segs.length > 1 ? `,split=${segs.length}` : ',null'}${segs.map((x) => `[${key}${x}0]`).join('')}`);
+    segs.forEach((x) => filterParts.push(`[${key}${x}0]${cutOf[x]},setpts=PTS-STARTPTS,${same}[${key}${x}1]`));
+    const dur = (to - from) / fps;
+    const look = { type: 'image', duration: dur, srcWidth: width, srcHeight: height, effect: ac.effect, filterPreset: ac.filterPreset, adjust: ac.adjust, lutPath: ac.lutPath, lutIntensity: ac.lutIntensity };
+    let src = `${key}m1`;
+    if (k < 0.995) { filterParts.push(`[${src}]split=2[${key}o][${key}i]`); src = `${key}i`; }
+    buildV1Segment(filterParts, src, look, key, dur, view, `${key}x`);
+    let mid = `${key}x`;
+    if (k < 0.995) { filterParts.push(`[${key}x][${key}o]blend=all_mode=normal:all_opacity=${num(k, 3)}:shortest=1,format=yuv420p[${key}b]`); mid = `${key}b`; }
+    if (segs.length === 1) finalVideoLabel = mid;
+    else {
+      segs.forEach((x) => filterParts.push(`[${x === 'm' ? mid : `${key}${x}1`}]setsar=1,format=yuv420p,${same}[${key}${x}2]`));
+      filterParts.push(`${segs.map((x) => `[${key}${x}2]`).join('')}concat=n=${segs.length}:v=1:a=0,fps=${fps}[${key}v]`);
+      finalVideoLabel = `${key}v`;
     }
   });
 

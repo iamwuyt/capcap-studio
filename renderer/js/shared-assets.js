@@ -43,7 +43,7 @@
                 ${a.type === 'image'
                   ? `<img draggable="false" src="${esc(fileUrl(a.filePath))}" />`
                   : `<span style="color:var(--cyan);font-weight:600;font-size:10.5px;">${esc(String(a.category).toUpperCase())}</span>`}
-                <button class="media-add-btn" data-shared-add="${esc(a.filePath)}" title="Đưa vào dự án">+</button>
+                <button class="media-add-btn" data-shared-add="${esc(a.filePath)}" title="Đưa vào dự án"><em class="ic ic-plus"></em></button>
               </div>
               <div class="media-name" title="${esc(a.name)}">${esc(a.name)}</div>
             </div>

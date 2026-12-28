@@ -522,7 +522,7 @@ const tests = [
     const r = await cmd([{ type: 'export_video', filename: 'goi.mp4', width: 360, height: 640 }]);
     assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
     for (const f of ['goi.mp4', 'goi0.jpg', 'goi1.jpg', 'goi2.jpg', 'goi3.jpg', 'goi4.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
-    for (const [tab, n] of [['effects', 301], ['transitions', 301], ['filters', 301]]) {
+    for (const [tab, n] of [['effects', 309], ['transitions', 301], ['filters', 301]]) {
       await openTab(tab);
       assert.strictEqual(await js(`document.querySelectorAll('.preset-grid-compact .preset-card-rich').length`), n);
     }
@@ -853,13 +853,15 @@ const tests = [
     await js(`CapCapTools.context().seek(0.5);0`);
     await pick('effect', 'k2_negblue');
     s = await now();
-    assert(s.sel === 'g1' && s.clips[0].effect === 'k2_negblue', 'Hiệu ứng phải vào clip tại kim phát');
+    let lop = s.clips.find((c) => c.effect === 'k2_negblue');
+    assert(lop && lop.type === 'adjustment' && lop.track === 'F1' && s.sel === lop.id && lop.start === 0 && s.clips[0].effect === 'none', 'Hiệu ứng phải thành lớp riêng phủ clip tại kim phát');
     await free();
     await openTab('filters');
     await js(`CapCapTools.context().seek(3);0`);
     await pick('filter', 'fj_10');
     s = await now();
-    assert(s.sel === 'g2' && s.clips[1].filterPreset === 'fj_10', 'Bộ lọc phải vào clip tại kim phát');
+    lop = s.clips.find((c) => c.filterPreset === 'fj_10');
+    assert(lop && s.sel === lop.id && Math.abs(lop.start - 2.08) < 0.01, 'Bộ lọc phải thành lớp riêng phủ clip tại kim phát');
     await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
   ['Dự án cũ bỏ bản xem nhẹ 720p, thẻ ghi đúng độ phân giải gốc, ảnh thu nhỏ không đen', async () => {
@@ -1013,6 +1015,63 @@ const tests = [
     await js(`document.querySelector('[data-track-mute="A1"]').click();0`);
     assert(await high('cg', 0, 0.4) < 0.1, 'Tắt tiếng lớp thì sóng phẳng');
     await js(`document.querySelector('[data-track-mute="A1"]').click();0`);
+  }],
+  ['Lớp hiệu ứng, bộ lọc chồng nhau; bấm video thấy đang áp dụng gì; chuyển tiếp ghi tên trên timeline', async () => {
+    const pic = (id, start, tr) => ({ ...video, id, type: 'image', mediaId: 'mi', name: 'blue.png', filePath: file('blue.png'), hasAudio: false, start, duration: 3, transition: tr, effect: 'none', filterPreset: 'none' });
+    await js(`(() => { const c = CapCapTools.context(); window.keepClips = c.state.clips; c.state.clips = ${JSON.stringify([pic('p1', 0, 'none'), pic('p2', 3, 't2_star'), { id: 'tx', type: 'text', text: 'Chữ', name: 'Chữ', track: 'T1', start: 0.5, duration: 2, captionAnim: 'typewriter', fontFamily: 'Anton', fontSize: 36, color: '#ffffff', yPos: 80 }])}; c.select('p1'); c.seek(1); })();0`);
+    const clips = () => js(`JSON.stringify(CapCapTools.context().state.clips)`).then(JSON.parse);
+    const tap = (id) => js(`(() => { const x = document.querySelector('[data-clip-id="${id}"]'); x.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); })();0`);
+    const px = () => js(`(() => { const k = document.getElementById('previewCanvas'); return [...k.getContext('2d').getImageData(k.width / 2, k.height / 2, 1, 1).data].slice(0, 3).join(); })()`);
+    await sleep(500);
+    const goc = await px();
+    await openTab('effects');
+    await js(`document.querySelector('[data-effect="k2_negblue"] [data-look-add]').click();0`);
+    await sleep(200);
+    const mot = await px();
+    assert.notStrictEqual(mot, goc, 'Lớp hiệu ứng phải đổi hình');
+    await js(`document.querySelector('[data-effect="blur_soft"] [data-look-add]').click();0`);
+    await openTab('filters');
+    await js(`document.querySelector('[data-filter="bw_noir"]').click();0`);
+    let looks = (await clips()).filter((c) => c.type === 'adjustment');
+    assert.deepStrictEqual(looks.map((c) => c.track), ['F1', 'F2', 'F3'], 'Mỗi lần thêm là một lớp mới');
+    assert(looks.every((c) => c.start === 0 && c.duration === 3), 'Lớp phải phủ đúng clip đang chọn');
+    await sleep(200);
+    assert.notStrictEqual(await px(), mot, 'Bộ lọc phải chồng tiếp lên hiệu ứng');
+    await js(`document.querySelector('[data-filter="fj_10"]').click();0`);
+    assert.strictEqual((await clips()).filter((c) => c.type === 'adjustment').length, 3, 'Bấm ô khác khi đang chọn lớp cùng loại thì đổi kiểu, không đẻ thêm lớp');
+    assert(await js(`document.querySelector('.tl-join b').textContent.length > 2`), 'Chuyển tiếp phải ghi tên trên timeline');
+    await tap('p1');
+    await sleep(200);
+    const info = await js(`document.querySelector('.applied').textContent`);
+    for (const t of ['Chuyển tiếp ra', 'Lớp hiệu ứng', 'Lớp bộ lọc', 'Hiệu ứng chữ']) assert(info.includes(t), `Thiếu "${t}": ${info}`);
+    await js(`[...document.querySelectorAll('.ap-row')].find((r) => r.textContent.includes('Lớp bộ lọc')).querySelector('.ap-x').click();0`);
+    looks = (await clips()).filter((c) => c.type === 'adjustment');
+    assert.strictEqual(looks.length, 2, 'Nút bỏ phải xóa đúng lớp');
+    await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
+  }],
+  ['Số nhảy: nhập Từ, Đến, đơn vị; tự chấm hàng nghìn; đảo chiều được. Bộ lọc dùng ảnh minh họa riêng', async () => {
+    await js(`(() => { const c = CapCapTools.context(); window.keepClips = c.state.clips; c.state.clips = []; c.select(null); c.seek(0); })();0`);
+    await openTab('text');
+    await js(`document.querySelector('[data-textsub="motion"]').click();0`);
+    await until(() => js(`!!document.querySelector('[data-list-cat="motion"]')`), 'danh sách motion');
+    await js(`(() => { const s = document.querySelector('[data-list-cat="motion"]'); s.value = 'Số nhảy'; s.dispatchEvent(new Event('change')); })();0`);
+    await until(() => js(`!!document.querySelector('[data-motion="sc_countup"]')`), 'nhóm Số nhảy');
+    assert.strictEqual(await js(`document.querySelectorAll('[data-motion^="sc_"]').length`), 6, 'Nhóm Số nhảy có sáu mẫu');
+    await js(`document.querySelector('[data-motion="sc_countup"]').click();0`);
+    await until(() => js(`!!document.querySelector('[data-count="to"]')`), 'ô nhập số');
+    const text = () => js(`CapCapTools.context().state.clips[0].text`);
+    assert.strictEqual(await js(`CapCapTools.context().state.clips[0].duration`), 4, 'Mẫu dài 4 giây');
+    const put = (k, v) => js(`(() => { const x = document.querySelector('[data-count="${k}"]'); x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('input', { bubbles: true })); x.dispatchEvent(new Event('change', { bubbles: true })); return x.value; })()`);
+    await put('from', '150');
+    assert.strictEqual(await put('to', '9876543'), '9.876.543', 'Phải tự chấm hàng nghìn');
+    await put('unit', ' km');
+    await put('sub', 'Quãng đường');
+    assert.strictEqual(await text(), '150 → 9.876.543 km\nQuãng đường');
+    await js(`document.getElementById('btnCountSwap').click();0`);
+    assert.strictEqual(await text(), '9.876.543 → 150 km\nQuãng đường');
+    await openTab('filters');
+    assert(await js(`document.querySelector('[data-filter="fj_10"] img').src.includes('sample-color')`), 'Bộ lọc không dùng chung ảnh với hiệu ứng');
+    await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

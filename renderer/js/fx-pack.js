@@ -277,6 +277,16 @@
     EXTRA_DEFS.push(...defs);
   }
 
+  // Các lớp dựng sẵn mà một hiệu ứng cần khi xuất: hạt phim lặp mỗi giây, lớp phủ lặp mỗi LOOP giây
+  function loopsOf(id) {
+    const fx = effectFx(id);
+    const out = [];
+    if (fx.gr) out.push({ key: `gr:${id}`, secs: 1, mode: 'overlay', draw: (c, W, H, t) => api.grainFrame(fx.gr, c, W, H, t) });
+    if (fx.ov) out.push({ key: `ov:${fx.ov}`, secs: (OVERLAYS[fx.ov] || {}).secs || LOOP, mode: '', draw: (c, W, H, t) => drawOverlay(fx.ov, c, W, H, t) });
+    return out;
+  }
+  const drawLoops = (id, c, W, H, t) => { const fx = effectFx(id); if (fx.gr) api.drawGrain(fx.gr, c, W, H, t); if (fx.ov) drawOverlay(fx.ov, c, W, H, t); };
+
   function svgDefs() {
     return [...EXTRA_DEFS, ...COLOR_FILTERS.map((f) => colorSvg(`cf-${f.id}`, f.g)), ...VIDEO_EFFECTS.filter((e) => e.fx.g).map((e) => colorSvg(`cf-${e.id}`, e.fx.g)),
       ...['1 0 0 0 0 0 0 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0'].map((v, i) => `<filter id="ch-${i}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${v} 0 0 0 1 0"/></filter>`)].join('');
@@ -733,5 +743,6 @@
   }
 
   const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
-  return { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  const api = { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  return api;
 });

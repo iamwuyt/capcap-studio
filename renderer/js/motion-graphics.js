@@ -299,7 +299,7 @@ Chỉ trả về JSON: [{"i":0,"lines":["..."],"sub":"..."}]`,
     return [clip.fontFamily, ...(tpl ? [tpl.font2 ? clip.mg.font2 || tpl.font2 : '', ...(tpl.fonts || [])] : [])].filter(Boolean);
   }
   const GROUPS = ['Cảnh đồ họa', 'Chữ phối', 'Chữ động'];
-  const groupOf = (tpl) => tpl.group || GROUPS[2];
+  const groupOf = (tpl) => tpl.group || 'Chữ động';
 
   function create(id, clip) {
     const tpl = get(id);

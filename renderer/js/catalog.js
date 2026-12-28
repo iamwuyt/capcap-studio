@@ -1,6 +1,6 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions')][0], require('./text-fx-more'));
+    module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions'), require('./fx-film')][0], require('./text-fx-more'));
   } else {
     root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx);
   }
@@ -274,7 +274,7 @@
   groupBy(TEXT_EFFECTS, [[/^ch_/, 'Vào theo chữ cái'], [/^w_/, 'Vào theo từ'], [/^l_/, 'Vào cả câu'], [/^p_/, 'Chuyển động liên tục'], [/^io_/, 'Vào và ra']], 'Cơ bản');
   const GROUPS = {
     filter: groupsOf(COLOR_FILTERS, ['Fujifilm', 'Kodak', 'Phim màu khác', 'Phim đen trắng', 'Điện ảnh', 'Vintage', 'Theo chủ đề', 'Sáng tạo', 'Cơ bản']),
-    effect: groupsOf(VIDEO_EFFECTS, ['Chuyển động', 'Màu', 'Nét vẽ', 'Ghép khung', 'Lát cắt', 'Chồng lớp', 'Hạt bay', 'Ánh sáng', 'Khung viền', 'Màn hình', 'Thời tiết và tốc độ']),
+    effect: groupsOf(VIDEO_EFFECTS, ['Phim và ảnh xưa', 'Chuyển động', 'Màu', 'Nét vẽ', 'Ghép khung', 'Lát cắt', 'Chồng lớp', 'Hạt bay', 'Ánh sáng', 'Khung viền', 'Màn hình', 'Thời tiết và tốc độ']),
     transition: groupsOf(VIDEO_TRANSITIONS, ['Cơ bản', 'Mở hình', 'Khép hình', 'Lưới ô', 'Quét', 'Dải và hạt', 'Chuyển động', 'Lớp che']),
     textfx: groupsOf(TEXT_EFFECTS, ['Cơ bản', 'Vào theo chữ cái', 'Vào theo từ', 'Theo từ đang đọc', 'Vào cả câu', 'Chuyển động liên tục', 'Vào và ra'])
   };

@@ -72,10 +72,10 @@
 
   const row = ({ id, title, sub, playing, cover = '', extra = '', star = '', drag = false }) => `
     <div class="bgm-row ${playing ? 'playing' : ''}" data-row="${esc(id)}" ${drag ? 'draggable="true"' : ''}>
-      <button type="button" class="bgm-play-btn cover" data-play="${esc(id)}" title="Nghe thử">${cover ? `<img loading="lazy" draggable="false" alt="" src="${esc(cover)}" />` : ''}<i>${playing ? '■' : '▶'}</i></button>
+      <button type="button" class="bgm-play-btn cover" data-play="${esc(id)}" title="Nghe thử">${cover ? `<img loading="lazy" draggable="false" alt="" src="${esc(cover)}" />` : ''}<i><em class="ic ic-${playing ? 'stop' : 'play'}"></em></i></button>
       <div class="bgm-meta"><div class="bgm-title" title="${esc(title)}">${esc(title)}</div><div class="bgm-sub">${esc(sub)}</div></div>
       ${extra}${star}
-      <button type="button" class="bgm-add-btn" data-add="${esc(id)}" title="Thêm tại kim phát">+</button>
+      <button type="button" class="bgm-add-btn" data-add="${esc(id)}" title="Thêm tại kim phát"><em class="ic ic-plus"></em></button>
     </div>`;
 
   // Mỗi nhóm một tiêu đề như thư viện nhạc quen thuộc; mục đã gắn sao nằm riêng trên cùng
@@ -178,7 +178,7 @@
     box.querySelector('#onlineQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') search(false); });
     box.querySelector('#onlineKind').addEventListener('change', (e) => { o.kind = e.target.value; });
     box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => { ctx.onSynthStop(); togglePreview(b.dataset.play, pick(b.dataset.play).url); }));
-    box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; b.textContent = '…'; await ctx.onAddOnline(pick(b.dataset.add)); b.disabled = false; b.textContent = '+'; }));
+    box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', async () => { b.disabled = true; b.classList.add('ic-busy'); await ctx.onAddOnline(pick(b.dataset.add)); b.disabled = false; b.classList.remove('ic-busy'); }));
     box.querySelectorAll('[data-credit]').forEach((b) => b.addEventListener('click', () => ctx.onCopyCredit(pick(b.dataset.credit).credit)));
   }
 
@@ -240,7 +240,7 @@
       ${o.note ? `<div class="lib-empty">${esc(o.note)}</div>` : ''}
       <div class="media-grid">${o.items.map((m) => `
         <div class="media-card" data-px="${esc(m.id)}" title="${esc(m.title)}">
-          <div class="media-thumb"><img loading="lazy" draggable="false" src="${esc(m.thumb)}" alt="" />${m.type === 'video' ? `<span class="media-dur">${mmss(m.duration)}</span>` : ''}<button class="media-add-btn" title="Thêm vào dòng thời gian">+</button></div>
+          <div class="media-thumb"><img loading="lazy" draggable="false" src="${esc(m.thumb)}" alt="" />${m.type === 'video' ? `<span class="media-dur">${mmss(m.duration)}</span>` : ''}<button class="media-add-btn" title="Thêm vào dòng thời gian"><em class="ic ic-plus"></em></button></div>
           <a class="media-name" data-page title="Mở trang nguồn">${esc(m.creator)} · Pixabay</a>
         </div>`).join('')}</div>
       ${o.items.length && o.more ? '<button type="button" class="btn-secondary" id="btnPixabayMore">Xem thêm</button>' : ''}`;
@@ -267,7 +267,7 @@
     box.querySelectorAll('[data-px]').forEach((card) => {
       const item = o.items.find((x) => x.id === card.dataset.px);
       card.querySelector('[data-page]').addEventListener('click', () => ctx.openPage(item.page));
-      card.querySelector('.media-add-btn').addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; b.textContent = '…'; await ctx.onAddPixabay(item); b.disabled = false; b.textContent = '+'; });
+      card.querySelector('.media-add-btn').addEventListener('click', async (e) => { const b = e.currentTarget; b.disabled = true; b.classList.add('ic-busy'); await ctx.onAddPixabay(item); b.disabled = false; b.classList.remove('ic-busy'); });
     });
   }
 

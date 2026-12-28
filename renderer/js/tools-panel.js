@@ -940,7 +940,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     cuts: () => ((view.extra.cuts || []).length ? `<div class="tool-list">${view.extra.cuts.map((x, i) => `<label><input type="checkbox" data-cut="${i}" ${x.on ? 'checked' : ''} /><span title="${esc(x.name)}">${esc(x.name)}</span><time data-seek="${x.from}">${ctx.clock(x.from)} · ${Math.round(x.to - x.from)}s</time></label>`).join('')}</div>` : ''),
     brand: () => {
       const b = ctx.brand();
-      return `${field('Logo', `<button type="button" class="tool-logo" data-do="logo">${b.logo ? `<img src="${esc(ctx.fileUrl(b.logo))}" alt="" />` : '+'}</button>${b.logo ? '<button type="button" class="btn-secondary" data-do="nologo">Bỏ</button>' : ''}`)}
+      return `${field('Logo', `<button type="button" class="tool-logo" data-do="logo">${b.logo ? `<img src="${esc(ctx.fileUrl(b.logo))}" alt="" />` : '<em class="ic ic-plus"></em>'}</button>${b.logo ? '<button type="button" class="btn-secondary" data-do="nologo">Bỏ</button>' : ''}`)}
         ${field('Góc đặt logo', `<div class="tool-seg">${[['tren-trai', '↖'], ['tren-phai', '↗'], ['duoi-trai', '↙'], ['duoi-phai', '↘']].map(([id, n]) => `<button type="button" data-brand-pos="${id}" class="${(b.pos || 'tren-phai') === id ? 'active' : ''}">${n}</button>`).join('')}</div>`)}
         ${field('Màu chữ', `<input type="color" data-brand="color" value="${esc(b.color || '#ffffff')}" />`)}
         ${field('Màu nhấn', `<input type="color" data-brand="color2" value="${esc(b.color2 || '#ffd60a')}" />`)}
@@ -959,7 +959,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
           <div class="tool-go"><button type="button" class="btn-primary" data-do="tpluse">Tạo từ mẫu</button></div>`;
       }
       return `<div class="tool-go"><button type="button" class="btn-primary" data-do="tplsave">Lưu dự án này thành mẫu</button></div>
-        <div class="tool-list">${list.map((x) => `<div class="tool-row" data-tpl="${esc(x.id)}"><span>${esc(x.name)}</span><time>${Math.round(x.duration)}s</time><button type="button" class="tool-x" data-tpldel="${esc(x.id)}" title="Xóa mẫu">✕</button></div>`).join('')}</div>`;
+        <div class="tool-list">${list.map((x) => `<div class="tool-row" data-tpl="${esc(x.id)}"><span>${esc(x.name)}</span><time>${Math.round(x.duration)}s</time><button type="button" class="tool-x" data-tpldel="${esc(x.id)}" title="Xóa mẫu"><em class="ic ic-x"></em></button></div>`).join('')}</div>`;
     }
   };
 
@@ -1007,7 +1007,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       const v = valuesOf(tool);
       const sel1 = ctx.selected();
       const acts = tool.actions || (tool.go === '' || (tool.opts || []).some((o) => o.now) ? [] : [['run', tool.go || 'Thực hiện']]);
-      box.innerHTML = `<header class="tool-head"><button type="button" data-do="back" title="Quay lại">‹</button><strong>${tool.name}</strong>${sel1 && sel1.origin && tool.g === 0 ? '<button type="button" class="btn-secondary" data-do="restore">Về bản gốc</button>' : ''}</header>
+      box.innerHTML = `<header class="tool-head"><button type="button" data-do="back" title="Quay lại"><em class="ic ic-back"></em></button><strong>${tool.name}</strong>${sel1 && sel1.origin && tool.g === 0 ? '<button type="button" class="btn-secondary" data-do="restore">Về bản gốc</button>' : ''}</header>
         ${(tool.opts || []).map((o) => DRAW[o.t](o, v)).join('')}
         ${tool.note ? `<div class="tool-hint">${tool.note}</div>` : ''}
         ${acts.length ? `<div class="tool-go">${acts.map(([id, n], i) => `<button type="button" class="${i === 0 ? 'btn-primary' : 'btn-secondary'}" data-act="${id}" ${job ? 'disabled' : ''}>${n}</button>`).join('')}</div>` : ''}${jobHtml}`;

@@ -149,6 +149,7 @@
       chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
       hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
       boLoc: `Có ${Catalog.COLOR_FILTERS.length - 1} bộ lọc màu (Fujifilm, Kodak, điện ảnh, vintage...), dùng update_clip {clipId, filter} theo mã, tên hoặc từ khóa.`,
+      lopRieng: 'Kết hợp nhiều hiệu ứng, bộ lọc: add_clip {effect hoặc filter, start, duration, strength 0-100} không kèm mediaId sẽ tạo một lớp riêng phủ lên mọi hình bên dưới; thêm nhiều lớp cùng lúc sẽ chồng lên nhau. Xóa bằng delete_clip.',
       tocDo: 'Speed ramp: thêm nhiều clip cùng nguồn sát nhau, mỗi clip có trimStart, duration và speed riêng (0.2 đến 5).',
       khongChu: 'Bản không chữ: delete_clip {clearTrack: "T1"} cho từng track chữ rồi export_video với tên khác.'
     };
@@ -294,6 +295,16 @@
               logs.push(`Đã đặt "${probed.name}" lên dòng thời gian`);
             }
           }
+        }
+      } else if (t === 'add_clip' && (act.effect || act.filter) && !act.mediaId && !act.mediaName) {
+        // Lớp hiệu ứng hoặc bộ lọc riêng, chồng được nhiều lớp
+        const kind = act.effect ? 'effect' : 'filter';
+        const { hit, near } = findLook(ctx.Catalog, kind, act[kind]);
+        if (!hit || !ctx.addLook) logs.push(`Chưa thêm lớp vì không có "${act[kind]}". Kiểu gần nhất: ${near.map((q) => `${q.id} (${q.name})`).join(', ')}`);
+        else {
+          const c = ctx.addLook(kind, hit.id, act.start !== undefined ? { start: Number(act.start) || 0, duration: Number(act.duration) || 3 } : null);
+          if (c && act.strength !== undefined) c.strength = Math.max(0, Math.min(100, Number(act.strength)));
+          logs.push(c ? `Đã thêm lớp ${kind === 'effect' ? 'hiệu ứng' : 'bộ lọc'} ${hit.name} trên ${c.track}, ${c.start}s dài ${c.duration}s` : 'Chưa có video để thêm lớp');
         }
       } else if (t === 'add_clip') {
         let media = null;

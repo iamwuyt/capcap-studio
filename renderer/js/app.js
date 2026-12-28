@@ -5,6 +5,7 @@
   const FxPack = window.CapCapFxPack;
   const Posters = window.CapCapPosters;
   const Motion = window.CapCapMotion;
+  const Count = window.CapCapMotionCount;
   const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
@@ -204,7 +205,7 @@
       videoClips: visible.filter((c) => c.track === 'V1' && c.type !== 'adjustment').sort(byStart),
       overlayClips: visible.filter((c) => getTrackFamily(c.track) === 'V' && getTrackIndex(c.track) > 1 && c.type !== 'adjustment')
         .sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track) || a.start - b.start),
-      adjustmentClips: visible.filter((c) => c.type === 'adjustment'),
+      adjustmentClips: looksOn(visible),
       audioClips: live.filter((c) => getTrackFamily(c.track) === 'A' && !ts(c).muted),
       motionSource: visible.filter((c) => c.type === 'text' && (Motion.isMotion(c) || Painted.isPainted(c))),
       captions: visible.filter((c) => getTrackFamily(c.track) === 'T' && !Motion.isMotion(c) && !Painted.isPainted(c)).map((c) => ({ ...c, _layout: measureCaption(c) })),
@@ -364,11 +365,157 @@
 
   function getTotalDuration() {
     if (state.clips.length === 0) return 0;
-    return state.clips.reduce((max, c) => Math.max(max, c.start + c.duration), 0);
+    const real = state.clips.filter((c) => c.type !== 'adjustment');
+    return (real.length ? real : state.clips).reduce((max, c) => Math.max(max, c.start + c.duration), 0);
   }
 
   // Clip nhận hiệu ứng, bộ lọc: clip đang chọn, nếu không thì clip nằm trên cùng tại kim phát, rồi tới clip gần nhất
   const looksOf = () => state.clips.filter((c) => getTrackFamily(c.track) === 'V' && c.type !== 'adjustment');
+  // ===== LỚP HIỆU ỨNG, BỘ LỌC, MÀU =====
+  // Mỗi lớp là một clip kiểu adjustment trên hàng F: lấy cả khung hình bên dưới làm nguồn nên chồng bao nhiêu lớp cũng được
+  const LOOKS = { effect: ['effect', 'Hiệu ứng', 'effects', () => Catalog.VIDEO_EFFECTS], filter: ['filterPreset', 'Bộ lọc', 'filters', () => Catalog.COLOR_FILTERS] };
+  const isLook = (c) => Boolean(c && c.type === 'adjustment');
+  const has = (v) => Boolean(v && v !== 'none');
+  const lookKind = (c) => (has(c.effect) ? 'effect' : has(c.filterPreset) ? 'filter' : 'color');
+  const nameOfLook = (kind, id) => (LOOKS[kind][3]().find((x) => x.id === id) || { name: id }).name;
+  const lookName = (c) => { const k = lookKind(c); return k === 'color' ? (c.lutName || 'Lớp màu') : nameOfLook(k, c[LOOKS[k][0]]); };
+  const looksOn = (list) => list.filter((c) => isLook(c) && !c.disabled).sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track) || a.start - b.start);
+  function liftOldLooks() {
+    state.clips.filter((c) => isLook(c) && getTrackFamily(c.track) !== 'F').forEach((c) => { c.track = findFreeTrack('F', c.start, c.duration, c.id); });
+  }
+  function addLook(kind, id, at = null) {
+    const sel = getSelectedClip();
+    const base = isLook(sel) ? sel : clipForLook();
+    if (!base) { showToast('Hãy thêm video hoặc ảnh vào timeline'); return null; }
+    const span = at ? { start: Math.max(0, at.start), duration: Math.max(0.3, at.duration) } : { start: base.start, duration: base.duration };
+    pushHistory('Thêm lớp hiệu ứng');
+    const c = { ...ColorVoiceTts.createAdjustmentClip(span.start, span.duration, findFreeTrack('F', span.start, span.duration)), strength: 100 };
+    if (LOOKS[kind]) { c[LOOKS[kind][0]] = id; c.name = nameOfLook(kind, id); }
+    state.clips.push(c);
+    if (state.currentTime < c.start || state.currentTime >= c.start + c.duration) state.currentTime = c.start;
+    focusClip(c);
+    renderPreview();
+    return c;
+  }
+  // Bấm một ô: lớp đang chọn cùng loại thì đổi kiểu tại chỗ để thử nhanh, không thì thêm lớp mới
+  function pickLook(kind, id, stack = false) {
+    const key = LOOKS[kind][0];
+    const sel = getSelectedClip();
+    if (id === 'none') {
+      const goner = isLook(sel) && lookKind(sel) === kind ? sel : null;
+      const c = goner ? null : clipForLook();
+      if (!goner && !(c && has(c[key]))) return showToast('Hãy chọn lớp cần bỏ trên timeline');
+      pushHistory('Bỏ hiệu ứng');
+      if (goner) { state.clips = state.clips.filter((x) => x !== goner); setSelection([]); } else c[key] = 'none';
+      renderTimeline(); renderInspector(); renderMediaPanel(); renderPreview();
+      return showToast(`Đã bỏ ${LOOKS[kind][1].toLowerCase()}`);
+    }
+    if (!stack && isLook(sel) && lookKind(sel) === kind) {
+      pushHistory('Đổi hiệu ứng');
+      sel[key] = id;
+      sel.name = nameOfLook(kind, id);
+      focusClip(sel);
+      renderPreview();
+      return showToast(`${LOOKS[kind][1]}: ${sel.name}`);
+    }
+    const c = addLook(kind, id);
+    if (c) showToast(`Đã thêm lớp ${LOOKS[kind][1].toLowerCase()} ${c.name}`);
+  }
+  const stackBtn = '<i class="look-add" data-look-add title="Thêm thành lớp mới"><em class="ic ic-plus"></em></i>';
+  let _dragLook = null;
+  function bindLooks(kind, el, attr) {
+    el.ondragstart = (e) => {
+      const b = e.target.closest && e.target.closest(`[data-${attr}]`);
+      const id = b && b.getAttribute(`data-${attr}`);
+      if (!id || id === 'none') return e.preventDefault();
+      _dragLook = { kind, id };
+      e.dataTransfer.setData('text/plain', id);
+      e.dataTransfer.effectAllowed = 'copy';
+    };
+    el.ondragend = () => { _dragLook = null; };
+  }
+  // Thả ô hiệu ứng lên timeline: trúng clip thì phủ đúng clip đó, chỗ trống thì dài 3 giây; chuyển tiếp thì vào chỗ nối gần nhất
+  function dropLook({ kind, id }, sec, track) {
+    if (kind === 'transition') {
+      const line = looksOf().filter((c) => c.track === 'V1' && !c.disabled).sort((a, b) => a.start - b.start).slice(1);
+      const c = line.sort((a, b) => Math.abs(a.start - sec) - Math.abs(b.start - sec))[0];
+      return c ? setTransition(c, id) : showToast('Chuyển tiếp cần hai clip nằm sát nhau');
+    }
+    const hit = state.clips.find((c) => c.track === track && getTrackFamily(track) !== 'T' && getTrackFamily(track) !== 'A' && sec >= c.start && sec < c.start + c.duration);
+    const c = addLook(kind, id, hit ? hit : { start: sec, duration: 3 });
+    if (c) showToast(`Đã thêm lớp ${LOOKS[kind][1].toLowerCase()} ${c.name}`);
+  }
+  function setTransition(c, id) {
+    pushHistory();
+    c.transition = id;
+    const prev = id === 'none' ? null : closeGap(c);
+    focusClip(c);
+    renderPreview();
+    if (id !== 'none') playJoin(c);
+    showToast(id === 'none' ? 'Đã bỏ chuyển tiếp' : !joinShows(prev, c) ? 'Hai clip cùng một ảnh nên không thấy kiểu này, hãy đổi ảnh hoặc chọn kiểu trượt, xoay' : `Đã gắn chuyển tiếp ${transName(id)}`);
+  }
+  const transName = (id) => (Catalog.VIDEO_TRANSITIONS.find((x) => x.id === id) || { name: id }).name;
+  const joinSec = (c) => { const j = findJoin(getFlatClips(), c); return j ? j.frames / (Number(state.project.fps) || 30) : Math.min(0.6, c.duration * 0.4); };
+  const nextOnLine = (c) => looksOf().filter((x) => x.track === 'V1' && c.track === 'V1' && !x.disabled && Math.abs(x.start - c.start - c.duration) < 0.05)[0];
+
+  // Clip đang chịu những gì: chuyển tiếp hai đầu, hiệu ứng riêng, các lớp phủ lên nó
+  function appliedOf(clip) {
+    const sec = (v) => `${v.toFixed(1).replace('.', ',')}s`;
+    const rows = [];
+    if (clip.type === 'text') {
+      const name = textFxName(clip);
+      return name ? [{ key: 'text', label: 'Hiệu ứng chữ', name, text: true, go: clip, drop: () => Object.assign(clip, { captionAnim: 'none', karaoke: false, mg: null }) }] : [];
+    }
+    const next = nextOnLine(clip);
+    if (has(clip.transition)) rows.push({ key: 'in', label: 'Chuyển tiếp vào', name: transName(clip.transition), note: sec(joinSec(clip)), tab: 'transitions', drop: () => { clip.transition = 'none'; } });
+    if (next && has(next.transition)) rows.push({ key: 'out', label: 'Chuyển tiếp ra', name: transName(next.transition), note: sec(joinSec(next)), tab: 'transitions', go: next, drop: () => { next.transition = 'none'; } });
+    for (const kind of ['effect', 'filter']) if (has(clip[LOOKS[kind][0]])) rows.push({ key: kind, label: `${LOOKS[kind][1]} của clip`, name: nameOfLook(kind, clip[LOOKS[kind][0]]), tab: LOOKS[kind][2], drop: () => { clip[LOOKS[kind][0]] = 'none'; } });
+    if (clip.lutPath) rows.push({ key: 'lut', label: 'LUT', name: clip.lutName || 'LUT', tab: 'adjust', drop: () => { clip.lutPath = ''; clip.lutName = ''; } });
+    looksOn(state.clips).filter((l) => l.start < clip.start + clip.duration - 0.01 && l.start + l.duration > clip.start + 0.01).forEach((l) => {
+      const k = lookKind(l);
+      rows.push({ key: l.id, label: k === 'color' ? 'Lớp màu' : `Lớp ${LOOKS[k][1].toLowerCase()}`, name: lookName(l), note: (l.strength ?? 100) < 100 ? `${l.strength}%` : '', tab: k === 'color' ? 'adjust' : LOOKS[k][2], go: l, drop: () => { state.clips = state.clips.filter((x) => x !== l); } });
+    });
+    // Chữ nằm trên đoạn này, gộp theo hiệu ứng vì phụ đề có thể dài hàng chục câu
+    const texts = new Map();
+    state.clips.filter((c) => c.type === 'text' && !c.disabled && c.start < clip.start + clip.duration - 0.01 && c.start + c.duration > clip.start + 0.01).forEach((c) => {
+      const name = textFxName(c);
+      if (name) texts.set(name, [...(texts.get(name) || []), c]);
+    });
+    texts.forEach((list, name) => rows.push({ key: `t:${name}`, label: 'Hiệu ứng chữ', name, note: list.length > 1 ? `${list.length} chữ` : '', text: true, go: list[0], drop: () => list.forEach((c) => { Object.assign(c, { captionAnim: 'none', karaoke: false, mg: null }); }) }));
+    return rows;
+  }
+  function textFxName(c) {
+    if (Motion.isMotion(c)) return (Motion.get(c.mg.tpl) || {}).name || 'Motion';
+    const id = textEffectOf(c);
+    return has(id) ? (Catalog.TEXT_EFFECTS.find((x) => x.id === id) || {}).name : '';
+  }
+  function showApplied(clip, bodyEl) {
+    const rows = appliedOf(clip);
+    bodyEl.insertAdjacentHTML('afterbegin', `<div class="cc-section applied"><div class="cc-sec-head"><span class="cc-sec-title">Đang áp dụng</span></div>${rows.map((x, i) => `
+      <div class="ap-row"><button type="button" data-ap="${i}"><span>${escapeHtml(x.label)}</span><b>${escapeHtml(x.name)}</b>${x.note ? `<i>${x.note}</i>` : ''}</button><button type="button" class="ap-x" data-ap-x="${i}" title="Bỏ"><em class="ic ic-x"></em></button></div>`).join('') || '<div class="ap-none">Chưa có hiệu ứng</div>'}</div>`);
+    bodyEl.querySelectorAll('[data-ap]').forEach((b) => b.addEventListener('click', () => {
+      const x = rows[Number(b.dataset.ap)];
+      if (x.text) state.textInspectorTab = 'effects';
+      if (x.go) { setSelection([x.go.id]); renderTimeline(); renderInspector(); }
+      if (x.text) return;
+      setActiveTab(x.tab);
+      const on = $('mediaBody').querySelector('.preset-card-rich.active');
+      if (on) on.scrollIntoView({ block: 'center' });
+    }));
+    bodyEl.querySelectorAll('[data-ap-x]').forEach((b) => b.addEventListener('click', () => {
+      pushHistory('Bỏ hiệu ứng');
+      rows[Number(b.dataset.apX)].drop();
+      renderTimeline(); renderInspector(); renderMediaPanel(); renderPreview();
+    }));
+  }
+  function showStrength(clip, bodyEl) {
+    const v = Number(clip.strength ?? 100);
+    bodyEl.insertAdjacentHTML('afterbegin', `<div class="cc-section"><div class="cc-row"><span class="cc-label">Cường độ</span><input type="range" id="lookStrength" class="cc-slider" min="0" max="100" value="${v}" /><input type="number" id="lookStrengthNum" class="cc-num-box" min="0" max="100" value="${v}" /></div></div>`);
+    const set = (x) => { clip.strength = Math.max(0, Math.min(100, Math.round(Number(x)) || 0)); $('lookStrength').value = clip.strength; $('lookStrengthNum').value = clip.strength; renderPreview(); };
+    $('lookStrength').addEventListener('input', (e) => set(e.target.value));
+    $('lookStrengthNum').addEventListener('change', (e) => set(e.target.value));
+  }
+
   function clipForLook() {
     const list = looksOf();
     const sel = getSelectedClip();
@@ -603,6 +750,8 @@
       ctx.rotate((val('r', 0) * Math.PI) / 180);
       ctx.drawImage(src, -w / 2, -h / 2, w, h);
       ctx.restore();
+      // Ô mẫu nhỏ thì hạt phải to hơn thật mới nhìn thấy
+      if (fx.gr) FxPack.drawGrain({ ...fx.gr, size: fx.gr.size * 2.4, a: fx.gr.a * 1.3 }, ctx, w, h, t);
       if (fx.ov) FxPack.drawOverlay(fx.ov, ctx, w, h, t);
     },
     trans(ctx, w, h, t, id) {
@@ -706,7 +855,9 @@
     const { el } = grids[key];
     const on = active ? el.querySelector(`[data-${attr}="${active}"]`) : null;
     if (el._on !== on) { if (el._on) el._on.classList.remove('active'); if (on) on.classList.add('active'); el._on = on; }
-    el.onclick = (e) => { const b = e.target.closest(`[data-${attr}]`); if (b) onPick(b.getAttribute(`data-${attr}`), b); };
+    el.onclick = (e) => { const b = e.target.closest(`[data-${attr}]`); if (b) onPick(b.getAttribute(`data-${attr}`), b, Boolean(e.target.closest('[data-look-add]'))); };
+    const look = { filter: 'filter', effect: 'effect', trans: 'transition' }[attr];
+    if (look) bindLooks(look, el, attr);
     return el;
   }
 
@@ -766,7 +917,7 @@
     const mineCard = (x) => `
       <div role="button" tabindex="0" class="preset-card-rich motion-card" data-mine="${x.id}" title="${escapeHtml(x.name)}">
         <video class="motion-demo" muted loop playsinline preload="none" poster="${escapeHtml(toFileUrl(x.thumb))}" data-src="${escapeHtml(toFileUrl(x.preview))}"></video>
-        <span>${escapeHtml(x.name)}</span><i class="mine-del" data-mine-del="${x.id}" title="Bỏ khỏi danh sách">×</i>
+        <span>${escapeHtml(x.name)}</span><i class="mine-del" data-mine-del="${x.id}" title="Bỏ khỏi danh sách"><em class="ic ic-x"></em></i>
       </div>`;
     const card = (id, name) => `
       <button type="button" class="preset-card-rich motion-card" data-motion="${id}">
@@ -774,7 +925,14 @@
         <span>${name}</span>${id === 'none' ? '' : favStar('motion', id)}
       </button>`;
     return `
-      ${mg && tpl.group ? `
+      ${mg && tpl.count ? (() => { const n = Count.parse(clip.text, tpl.count === 'down'); return `
+        <div class="count-row"><label>Từ<input type="text" inputmode="decimal" class="text-input" data-count="from" value="${Count.format(n.from, n.d, n.sep)}" /></label>
+          <button type="button" class="cc-icon-btn" id="btnCountSwap" title="Đảo chiều"><em class="ic ic-swap"></em></button>
+          <label>Đến<input type="text" inputmode="decimal" class="text-input" data-count="to" value="${Count.format(n.to, n.d, n.sep)}" /></label>
+          <label class="unit">Đơn vị<input type="text" class="text-input" data-count="unit" maxlength="14" value="${escapeHtml(n.unit)}" /></label></div>
+        <div class="cap-row"><input type="text" class="text-input" data-count="sub" placeholder="Dòng phụ" value="${escapeHtml(n.sub)}" />
+          <label class="motion-accent">Màu nhấn<input type="color" id="inpMotionAccent" value="${escapeHtml(mg.accent || '#ff7f1a')}" /></label></div>`; })() : ''}
+      ${mg && tpl.group && !tpl.count ? `
         <textarea id="inpMotionText" class="textarea-input" rows="4" placeholder="Mỗi dòng một ý">${escapeHtml(clip.text)}</textarea>
         <div class="cap-row">
           ${tpl.font2 ? `<select id="selMotionFont2" class="select-input" title="Phông phụ">${fontOptions(mg.font2 || tpl.font2)}</select>` : ''}
@@ -801,6 +959,8 @@
     // Mẫu nhiều dòng đọc thẳng nội dung chữ, nên dòng phụ viết thêm phải nằm trong đó
     targets.forEach((c) => {
       if (tpl && tpl.group && Motion.isMotion(c) && !Motion.get(c.mg.tpl).group) { const l = Motion.layoutOf(c); if (l.sub) c.text = `${l.lines.join(' ')}\n${l.sub}`; }
+      // Chữ đang có mà chưa có số thì thành dòng phụ của mẫu số nhảy
+      if (tpl && tpl.count && !/\d/.test(c.text.split('\n')[0])) { c.text = `${tpl.demo.text.split('\n')[0]}\n${c.text.replace(/\s+/g, ' ').trim()}`; showClipText(c); }
       c.mg = Motion.create(id, c);
       if (tpl) Object.assign(c, { fontFamily: tpl.font, fontSize: 36 });
     });
@@ -920,6 +1080,32 @@
       renderTimeline();
       renderPreview();
     });
+    const setCount = (change) => {
+      const c = getSelectedClip();
+      if (!c || !Motion.isMotion(c)) return;
+      const n = Count.parse(c.text, Motion.get(c.mg.tpl).count === 'down');
+      change(n);
+      Motion.setText(c, Count.compose(n));
+      showClipText(c);
+      scheduleAutosave();
+      renderTimeline();
+      renderPreview();
+    };
+    box.querySelectorAll('[data-count]').forEach((el) => {
+      const k = el.dataset.count;
+      const isNum = k === 'from' || k === 'to';
+      el.addEventListener('input', () => setCount((n) => {
+        if (!isNum) { n[k] = el.value; return; }
+        if (!/\d/.test(el.value)) return;
+        const r = Count.read(el.value.trim());
+        n[k] = r.v;
+        const other = Count.read(box.querySelector(`[data-count="${k === 'from' ? 'to' : 'from'}"]`).value);
+        n.d = Math.max(r.d, other.d);
+      }));
+      // Gõ xong mới chấm lại hàng nghìn, để con trỏ không nhảy khi đang gõ
+      if (isNum) el.addEventListener('change', () => { const c = getSelectedClip(); if (c && Motion.isMotion(c)) { const n = Count.parse(c.text, false); el.value = Count.format(n[k], n.d, n.sep); } });
+    });
+    $('btnCountSwap')?.addEventListener('click', () => { pushHistory('Đảo chiều số'); setCount((n) => { [n.from, n.to] = [n.to, n.from]; }); renderMediaPanel(); });
     $('selMotionFont2')?.addEventListener('change', (e) => {
       getTextTargets(getSelectedClip()).filter(Motion.isMotion).forEach((c) => { c.mg = { ...c.mg, font2: e.target.value }; });
       scheduleAutosave();
@@ -977,7 +1163,7 @@
   const favList = (kind) => (state.settings.favorites && state.settings.favorites[kind]) || [];
   const favStar = (kind, id) => {
     const on = favList(kind).includes(id);
-    return `<span class="fav-star ${on ? 'on' : ''}" role="button" data-fav="${kind}:${escapeHtml(id)}" title="${on ? 'Bỏ yêu thích' : 'Yêu thích'}">★</span>`;
+    return `<span class="fav-star ${on ? 'on' : ''}" role="button" data-fav="${kind}:${escapeHtml(id)}" title="${on ? 'Bỏ yêu thích' : 'Yêu thích'}"><em class="ic ic-star"></em></span>`;
   };
   function favFirst(kind, list) {
     const fav = favList(kind);
@@ -1365,7 +1551,7 @@
 
   function getTrackFamily(track) {
     const t = String(track || 'V1').toUpperCase();
-    return t.startsWith('T') ? 'T' : (t.startsWith('A') ? 'A' : 'V');
+    return ['T', 'A', 'F'].includes(t[0]) ? t[0] : 'V'; // F: lớp hiệu ứng, bộ lọc, màu phủ lên mọi hình bên dưới
   }
 
   function getTrackIndex(track) {
@@ -1381,13 +1567,14 @@
   }
 
   function getActiveTracks() {
-    let maxT = 1, maxV = 1, maxA = 1;
+    let maxT = 1, maxV = 1, maxA = 1, maxF = 0;
     state.clips.forEach((c) => {
       const fam = getTrackFamily(c.track);
       const idx = getTrackIndex(c.track);
       if (fam === 'T' && idx > maxT) maxT = idx;
       if (fam === 'V' && idx > maxV) maxV = idx;
       if (fam === 'A' && idx > maxA) maxA = idx;
+      if (fam === 'F' && idx > maxF) maxF = idx;
     });
     const tTracks = [];
     for (let i = maxT; i >= 1; i--) tTracks.push(`T${i}`);
@@ -1395,7 +1582,9 @@
     for (let i = maxV; i >= 1; i--) vTracks.push(`V${i}`);
     const aTracks = [];
     for (let i = 1; i <= maxA; i++) aTracks.push(`A${i}`);
-    return { tTracks, vTracks, aTracks, maxT, maxV, maxA };
+    const fTracks = [];
+    for (let i = maxF; i >= 1; i--) fTracks.push(`F${i}`);
+    return { tTracks, fTracks, vTracks, aTracks, maxT, maxV, maxA };
   }
 
   const overlapsAny = (list, c) => list.some((o) => c.start < o.start + o.duration - 0.02 && c.start + c.duration > o.start + 0.02);
@@ -1807,14 +1996,14 @@
                   ${m.type === 'video' && resLabel(m) ? `<span class="media-proxy-badge" title="${Number(m.width)} × ${Number(m.height)}">${resLabel(m)}</span>` : ''}
                   ${thumbInner}
                   <span class="media-dur">${formatMmSs(m.duration)}</span>
-                  <button class="media-add-btn" data-add-mid="${escapeHtml(m.id)}" title="Thêm vào dòng thời gian">+</button>
+                  <button class="media-add-btn" data-add-mid="${escapeHtml(m.id)}" title="Thêm vào dòng thời gian"><em class="ic ic-plus"></em></button>
                 </div>
                 <div class="media-name" title="${escapeHtml(m.name)}">${escapeHtml(m.name)}</div>
               </div>`;
             }).join('')}
           </div>`
         : `<div class="dropzone" id="mediaDropzone">
-            <div class="dropzone-title"><span class="plus-circle">+</span><span>Nhập</span></div>
+            <div class="dropzone-title"><span class="plus-circle"><em class="ic ic-plus"></em></span><span>Nhập</span></div>
             <div class="dropzone-sub">Kéo và thả video, ảnh và tệp âm thanh vào đây</div>
           </div>`;
 
@@ -1953,7 +2142,7 @@
               <option value="auto">Tự nhận diện</option>
             </select>
             <button class="btn-primary" id="btnRunAutoCaption" title="${escapeHtml(featureQuotaSummary('stt'))}">Tạo phụ đề</button>
-            <button class="btn-secondary" id="btnAddManualCaption" title="Thêm chú thích">+</button>
+            <button class="btn-secondary" id="btnAddManualCaption" title="Thêm chú thích"><em class="ic ic-plus"></em></button>
           </div>
           <div id="captionStatusLog" class="cap-status"></div>
           <div class="cap-row">
@@ -2073,7 +2262,7 @@
                 ${f.row === undefined
                   ? `<span class="font-sample-pill" ${f.remote ? 'data-remote-font' : ''} ${f.face ? `data-lazy-font="${escapeHtml(f.id)}"` : ''} style="font-family:${f.remote ? 'inherit' : `'${CaptionAss.fontInfo(f.id).face}',sans-serif`};">${escapeHtml(f.name)}</span>`
                   : `<span class="font-name-img" role="img" aria-label="${escapeHtml(f.name)}" style="--row:${f.row};"></span>`}
-                <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app">×</i>` : ''}${f.remote ? '<i class="far-get">⤓</i>' : ''}
+                <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app"><em class="ic ic-x"></em></i>` : ''}${f.remote ? '<i class="far-get"><em class="ic ic-bb"></em></i>' : ''}
               </div>`).join('') || '<div class="lib-empty">Không có kết quả</div>'}
           </div>`,
         effects: () => textEffectsHtml(),
@@ -2095,7 +2284,7 @@
                   <div class="sub-quick-row ${tc.id === state.selectedClipId ? 'active' : ''}">
                     <button class="sub-time-btn" data-sub-jump="${escapeHtml(tc.id)}" title="Nhảy tới mốc này">${formatMmSs(tc.start)}</button>
                     <input type="text" class="sub-inline-input" data-sub-edit="${escapeHtml(tc.id)}" value="${escapeHtml(tc.text || '')}" />
-                    <button class="sub-del-btn" data-sub-del="${escapeHtml(tc.id)}" title="Xóa thẻ chữ">×</button>
+                    <button class="sub-del-btn" data-sub-del="${escapeHtml(tc.id)}" title="Xóa thẻ chữ"><em class="ic ic-x"></em></button>
                   </div>
                 `).join('')}
               </div>`}`
@@ -2285,28 +2474,22 @@
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Bộ lọc màu</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">Clip đang chọn hoặc tại kim phát</span>
+            <span style="font-size:10.5px;color:var(--text-muted);">Bấm để thử · + để chồng thêm lớp</span>
           </div>
           ${listBar('filter', Catalog.GROUPS.filter)}
           ${gridHtml('filter', 'preset-grid-compact', [listView.filter, favList('filter')], () => favFirst('filter', Catalog.COLOR_FILTERS).filter(seen('filter')).map((p) => `
-              <button class="preset-card-rich" data-filter="${p.id}">
+              <button class="preset-card-rich" draggable="true" data-filter="${p.id}">
                 <div class="preset-thumb-img-wrap">
-                  <img src="../assets/sample-portrait.jpg" loading="lazy" alt="${p.name}" style="filter:${p.css || 'none'};" />
+                  <img src="../assets/sample-color.jpg" loading="lazy" alt="${p.name}" style="filter:${p.css || 'none'};" />
                 </div>
-                <span>${p.name}</span>${p.id === 'none' ? '' : favStar('filter', p.id)}
+                <span>${p.name}</span>${p.id === 'none' ? '' : stackBtn + favStar('filter', p.id)}
               </button>
             `).join(''))}
         </div>
       `, 'filter');
       bindListBar(body, 'filter');
-      mountGrid('filter', 'filter', cur ? cur.filterPreset || 'none' : '', (id, btn) => {
-        const c = clipForLook();
-        if (!c) return showToast('Hãy thêm video hoặc ảnh vào timeline');
-        pushHistory();
-        c.filterPreset = id;
-        focusClip(c);
-        renderPreview();
-        showToast(`Đã áp dụng bộ lọc ${btn.querySelector('span').textContent}`);
+      mountGrid('filter', 'filter', cur && has(cur.filterPreset) ? cur.filterPreset : '', (id, btn, stack) => {
+        pickLook('filter', id, stack);
       });
       return;
     }
@@ -2317,28 +2500,22 @@
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Hiệu ứng video</strong>
-            <span style="font-size:10.5px;color:var(--text-muted);">Clip đang chọn hoặc tại kim phát</span>
+            <span style="font-size:10.5px;color:var(--text-muted);">Bấm để thử · + để chồng thêm lớp</span>
           </div>
           ${listBar('effect', Catalog.GROUPS.effect)}
           ${gridHtml('effect', 'preset-grid-compact', [listView.effect, favList('effect')], () => favFirst('effect', Catalog.VIDEO_EFFECTS).filter(seen('effect')).map((ef) => `
-              <button class="preset-card-rich" data-effect="${ef.id}">
+              <button class="preset-card-rich" draggable="true" data-effect="${ef.id}">
                 ${ef.fx ? thumbHtml('effect', ef.id, 'preset-thumb-img-wrap') : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
                   <img src="../assets/sample-portrait.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
                 </div>`}
-                <span>${ef.name}</span>${ef.id === 'none' ? '' : favStar('effect', ef.id)}
+                <span>${ef.name}</span>${ef.id === 'none' ? '' : stackBtn + favStar('effect', ef.id)}
               </button>
             `).join(''))}
         </div>
       `, 'effect');
       bindListBar(body, 'effect');
-      mountGrid('effect', 'effect', cur ? cur.effect || 'none' : '', (id, btn) => {
-        const c = clipForLook();
-        if (!c) return showToast('Hãy thêm video hoặc ảnh vào timeline');
-        pushHistory();
-        c.effect = id;
-        focusClip(c);
-        renderPreview();
-        showToast(`Đã chọn hiệu ứng ${btn.querySelector('span').textContent}`);
+      mountGrid('effect', 'effect', cur && has(cur.effect) ? cur.effect : '', (id, btn, stack) => {
+        pickLook('effect', id, stack);
       });
       return;
     }
@@ -2363,7 +2540,7 @@
           </div>
           ${listBar('transition', Catalog.GROUPS.transition)}
           ${gridHtml('transition', 'preset-grid-compact', [listView.transition, favList('transition')], () => favFirst('transition', Catalog.VIDEO_TRANSITIONS).filter(seen('transition')).map((tr) => `
-              <button class="preset-card-rich" data-trans="${tr.id}">
+              <button class="preset-card-rich" draggable="true" data-trans="${tr.id}">
                 ${tr.tr ? thumbHtml('trans', tr.id, 'trans-thumb-wrap') : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
                   <img class="tr-img-b" src="../assets/sample-scene-b.jpg" alt="${tr.name}" />
@@ -2378,13 +2555,7 @@
       mountGrid('transition', 'trans', cur ? cur.transition || 'none' : '', (id, btn) => {
         const c = clipForJoin();
         if (!c) return showToast('Chuyển tiếp cần hai clip nằm sát nhau');
-        pushHistory();
-        c.transition = id;
-        const prev = id === 'none' ? null : closeGap(c);
-        focusClip(c);
-        renderPreview();
-        if (id !== 'none') playJoin(c);
-        showToast(id === 'none' ? 'Đã bỏ chuyển tiếp' : !joinShows(prev, c) ? 'Hai clip cùng một ảnh nên không thấy kiểu này, hãy đổi ảnh hoặc chọn kiểu trượt, xoay' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
+        setTransition(c, id);
       });
       return;
     }
@@ -2405,16 +2576,7 @@
       `;
       $('btnAddAdjLayer')?.addEventListener('click', () => {
         if (!ColorVoiceTts) return;
-        pushHistory('Thêm lớp màu');
-        const dur = Math.max(3, Math.min(10, getTotalDuration() || 5));
-        const adjClip = ColorVoiceTts.createAdjustmentClip(state.currentTime, dur, freeOverlayTrack(state.currentTime, dur));
-        state.clips.push(adjClip);
-        state.selectedClipId = adjClip.id;
-        renderTimeline();
-        renderMediaPanel();
-        renderInspector();
-        renderPreview();
-        showToast('Đã thêm lớp chỉnh màu');
+        if (addLook('color')) showToast('Đã thêm lớp màu');
       });
       $('btnImportLut')?.addEventListener('click', async () => {
         if (!api || !api.openLutDialog || !ColorVoiceTts) return;
@@ -2468,6 +2630,7 @@
     const c = getSelectedClip();
     keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
     const key = c ? `${c.id}|${c.type === 'text' ? state.textInspectorTab : state.inspectorTab}` : '';
+    if (c && c.type !== 'audio' && !isLook(c) && (c.type !== 'text' || state.textInspectorTab !== 'effects')) showApplied(c, $('inspectorBody'));
     if (key !== _inspKey) { _inspKey = key; ease($('inspectorBody'), { opacity: 0.2 }, { duration: 130 }); }
     // Chọn clip khác hoặc bỏ chọn thì danh sách mẫu phải sáng đúng theo clip đó
     if (['text', 'filters', 'effects', 'transitions'].includes(state.activeTab) && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
@@ -2585,12 +2748,12 @@
           <div class="cc-row">
             <span class="cc-label">Căn chỉnh</span>
             <div class="cc-seg-group">
-              <button class="cc-seg-btn ${clip.alignH === 'left' ? 'active' : ''}" data-alignh="left" title="Căn trái">≡</button>
-              <button class="cc-seg-btn ${(clip.alignH || 'center') === 'center' ? 'active' : ''}" data-alignh="center" title="Căn giữa ngang">☰</button>
-              <button class="cc-seg-btn ${clip.alignH === 'right' ? 'active' : ''}" data-alignh="right" title="Căn phải">≣</button>
-              <button class="cc-seg-btn ${clip.alignV === 'top' ? 'active' : ''}" data-alignv="top" title="Căn trên">⤒</button>
-              <button class="cc-seg-btn ${(clip.alignV || 'middle') === 'middle' ? 'active' : ''}" data-alignv="middle" title="Căn giữa dọc">↕</button>
-              <button class="cc-seg-btn ${clip.alignV === 'bottom' ? 'active' : ''}" data-alignv="bottom" title="Căn dưới">⤓</button>
+              <button class="cc-seg-btn ${clip.alignH === 'left' ? 'active' : ''}" data-alignh="left" title="Căn trái"><em class="ic ic-al"></em></button>
+              <button class="cc-seg-btn ${(clip.alignH || 'center') === 'center' ? 'active' : ''}" data-alignh="center" title="Căn giữa ngang"><em class="ic ic-ac"></em></button>
+              <button class="cc-seg-btn ${clip.alignH === 'right' ? 'active' : ''}" data-alignh="right" title="Căn phải"><em class="ic ic-ar"></em></button>
+              <button class="cc-seg-btn ${clip.alignV === 'top' ? 'active' : ''}" data-alignv="top" title="Căn trên"><em class="ic ic-bt"></em></button>
+              <button class="cc-seg-btn ${(clip.alignV || 'middle') === 'middle' ? 'active' : ''}" data-alignv="middle" title="Căn giữa dọc"><em class="ic ic-bv"></em></button>
+              <button class="cc-seg-btn ${clip.alignV === 'bottom' ? 'active' : ''}" data-alignv="bottom" title="Căn dưới"><em class="ic ic-bb"></em></button>
             </div>
           </div>
         </div>
@@ -2611,7 +2774,7 @@
           <div class="cc-sec-head">
             <span class="cc-sec-title">Biến đổi</span>
             <div class="cc-sec-actions">
-              <button class="cc-icon-btn" id="btnResetTextTrans" title="Đặt lại Biến đổi">↺</button>
+              <button class="cc-icon-btn" id="btnResetTextTrans" title="Đặt lại Biến đổi"><em class="ic ic-reset"></em></button>
               
             </div>
           </div>
@@ -2645,7 +2808,7 @@
               <span>Hòa trộn</span>
             </label>
             <div class="cc-sec-actions">
-              <button class="cc-icon-btn" id="btnResetTextBlend" title="Đặt lại độ mờ">↺</button>
+              <button class="cc-icon-btn" id="btnResetTextBlend" title="Đặt lại độ mờ"><em class="ic ic-reset"></em></button>
               
             </div>
           </div>
@@ -2722,7 +2885,7 @@
 
     // ===== VIDEO / AUDIO / SPEED / ADJUST INSPECTOR =====
     const isAudioOnly = clip.type === 'audio';
-    const availableTabs = isAudioOnly
+    const availableTabs = isLook(clip) ? (lookKind(clip) === 'color' ? [{ id: 'adjust', label: 'Lớp màu' }] : [{ id: 'look', label: `Lớp ${LOOKS[lookKind(clip)][1].toLowerCase()}` }]) : isAudioOnly
       ? [{ id: 'audio', label: 'Âm thanh' }, { id: 'speed', label: 'Tốc độ' }]
       : [
           { id: 'video', label: 'Video' },
@@ -2745,6 +2908,14 @@
     footerEl.innerHTML = `<button class="btn-secondary" id="btnDeselectClip">Về Chi tiết dự án</button>`;
     $('btnDeselectClip').addEventListener('click', () => { state.selectedClipId = null; renderTimeline(); renderInspector(); });
 
+    if (state.inspectorTab === 'look') {
+      const kind = lookKind(clip);
+      bodyEl.innerHTML = `<div class="cc-section"><div class="ap-row"><button type="button" id="btnLookSwap"><span>${LOOKS[kind][1]}</span><b>${escapeHtml(lookName(clip))}</b><i>Đổi</i></button></div></div>`;
+      $('btnLookSwap').addEventListener('click', () => { setActiveTab(LOOKS[kind][2]); const on = $('mediaBody').querySelector('.preset-card-rich.active'); if (on) on.scrollIntoView({ block: 'center' }); });
+      showStrength(clip, bodyEl);
+      return;
+    }
+
     // TAB 1: VIDEO (image_f04d79 & image_f04d04)
     if (state.inspectorTab === 'video') {
       const scale = Number(clip.scale ?? 100);
@@ -2758,8 +2929,8 @@
           <div class="cc-sec-head">
             <span class="cc-sec-title">Biến đổi</span>
             <div class="cc-sec-actions">
-              <button class="cc-icon-btn ${Array.isArray(clip.keyframes) && clip.keyframes.some((k) => Math.abs(k.t - Math.max(0, state.currentTime - clip.start)) <= 0.08) ? 'active' : ''}" id="btnToggleKeyframe" title="Thêm hoặc xóa Keyframe tại đầu phát">◆</button>
-              <button class="cc-icon-btn" id="btnResetVidTrans" title="Đặt lại Biến đổi">↺</button>
+              <button class="cc-icon-btn ${Array.isArray(clip.keyframes) && clip.keyframes.some((k) => Math.abs(k.t - Math.max(0, state.currentTime - clip.start)) <= 0.08) ? 'active' : ''}" id="btnToggleKeyframe" title="Thêm hoặc xóa Keyframe tại đầu phát"><em class="ic ic-key"></em></button>
+              <button class="cc-icon-btn" id="btnResetVidTrans" title="Đặt lại Biến đổi"><em class="ic ic-reset"></em></button>
             </div>
           </div>
           <div class="cc-row">
@@ -2784,14 +2955,14 @@
             <div class="cc-rot-dial"><div class="cc-rot-needle" style="transform:translateX(-50%) rotate(${rot}deg);"></div></div>
           </div>
           <div class="cc-align-bar">
-            <button class="cc-icon-btn" data-valign="left" title="Căn trái">⇤</button>
-            <button class="cc-icon-btn" data-valign="centerH" title="Căn giữa ngang">↔</button>
-            <button class="cc-icon-btn" data-valign="right" title="Căn phải">⇥</button>
-            <button class="cc-icon-btn" data-valign="top" title="Căn trên">⤒</button>
-            <button class="cc-icon-btn" data-valign="centerV" title="Căn giữa dọc">↕</button>
-            <button class="cc-icon-btn" data-valign="bottom" title="Căn dưới">⤓</button>
-            <button class="cc-icon-btn ${clip.flipH ? 'active' : ''}" id="btnVidFlipH" title="Lật ngang">⇄</button>
-            <button class="cc-icon-btn ${clip.flipV ? 'active' : ''}" id="btnVidFlipV" title="Lật dọc">⇅</button>
+            <button class="cc-icon-btn" data-valign="left" title="Căn trái"><em class="ic ic-bl"></em></button>
+            <button class="cc-icon-btn" data-valign="centerH" title="Căn giữa ngang"><em class="ic ic-bh"></em></button>
+            <button class="cc-icon-btn" data-valign="right" title="Căn phải"><em class="ic ic-br"></em></button>
+            <button class="cc-icon-btn" data-valign="top" title="Căn trên"><em class="ic ic-bt"></em></button>
+            <button class="cc-icon-btn" data-valign="centerV" title="Căn giữa dọc"><em class="ic ic-bv"></em></button>
+            <button class="cc-icon-btn" data-valign="bottom" title="Căn dưới"><em class="ic ic-bb"></em></button>
+            <button class="cc-icon-btn ${clip.flipH ? 'active' : ''}" id="btnVidFlipH" title="Lật ngang"><em class="ic ic-fh"></em></button>
+            <button class="cc-icon-btn ${clip.flipV ? 'active' : ''}" id="btnVidFlipV" title="Lật dọc"><em class="ic ic-fv"></em></button>
           </div>
         </div>
 
@@ -2801,7 +2972,7 @@
               <input type="checkbox" id="inspBlendEnabled" ${clip.blendEnabled !== false ? 'checked' : ''} style="accent-color:var(--cyan);" />
               <span>Hòa trộn</span>
             </label>
-            <button class="cc-icon-btn" id="btnResetVidBlend" title="Đặt lại Hòa trộn">↺</button>
+            <button class="cc-icon-btn" id="btnResetVidBlend" title="Đặt lại Hòa trộn"><em class="ic ic-reset"></em></button>
           </div>
           <div class="cc-row">
             <span class="cc-label">Chế độ</span>
@@ -2866,7 +3037,7 @@
           <div class="cc-feature-row">
             <div class="cc-feature-info"><span class="cc-feature-title">Xóa bằng AI</span><span class="cc-feature-sub">Đánh dấu tách nền hoặc xóa vật thể bằng AI</span></div>
             <div style="display:flex;align-items:center;gap:4px;">
-              <button class="cc-icon-btn" id="btnResetAiRem" title="Đặt lại">↺</button>
+              <button class="cc-icon-btn" id="btnResetAiRem" title="Đặt lại"><em class="ic ic-reset"></em></button>
               <label class="cc-switch"><input type="checkbox" id="chkVidAiRem" ${clip.origin ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
             </div>
           </div>
@@ -2964,7 +3135,7 @@
               <span>Cơ bản</span>
             </label>
             <div class="cc-sec-actions">
-              <button class="cc-icon-btn" id="btnResetAudioBasic" title="Đặt lại Âm thanh">↺</button>
+              <button class="cc-icon-btn" id="btnResetAudioBasic" title="Đặt lại Âm thanh"><em class="ic ic-reset"></em></button>
               
             </div>
           </div>
@@ -3046,7 +3217,7 @@
           ${state.audioDiagnosis[clip.id] ? `<div class="audio-ai-diag">${escapeHtml(state.audioDiagnosis[clip.id])}</div>` : ''}
           <div class="cc-feature-row" style="align-items:center;">
             <div class="cc-feature-info"><span class="cc-feature-title">Tách giọng và nhạc</span><span class="cc-feature-sub">Tách bằng AI ngay trên máy</span></div>
-            ${(clip.voiceIsolate || 'off') !== 'off' ? '<button class="cc-icon-btn" id="btnClearIsolate" title="Bỏ lọc giọng kiểu cũ">↺</button>' : ''}
+            ${(clip.voiceIsolate || 'off') !== 'off' ? '<button class="cc-icon-btn" id="btnClearIsolate" title="Bỏ lọc giọng kiểu cũ"><em class="ic ic-reset"></em></button>' : ''}
             <button class="btn-secondary" id="btnSplitVoice" style="padding:4px 10px;font-size:11px;">Tách</button>
           </div>
         </div>
@@ -3107,7 +3278,7 @@
         <div class="cc-section">
           <div class="cc-sec-head">
             <span class="cc-sec-title">Tiêu chuẩn</span>
-            <button class="cc-icon-btn" id="btnResetSpeed" title="Đặt lại tốc độ 1.00x">↺</button>
+            <button class="cc-icon-btn" id="btnResetSpeed" title="Đặt lại tốc độ 1.00x"><em class="ic ic-reset"></em></button>
           </div>
           <div class="cc-row">
             <span class="cc-label">Tốc độ</span>
@@ -3170,7 +3341,7 @@
       <div class="cc-section">
         <div class="cc-sec-head">
           <span class="cc-sec-title">Màu sắc</span>
-          <button class="cc-icon-btn" id="btnResetAllAdj" title="Đặt lại toàn bộ Điều chỉnh">↺</button>
+          <button class="cc-icon-btn" id="btnResetAllAdj" title="Đặt lại toàn bộ Điều chỉnh"><em class="ic ic-reset"></em></button>
         </div>
         ${renderAdjSlider('temp', 'Nhiệt độ màu', -50, 50, 'grad-temp')}
         ${renderAdjSlider('tint', 'Tông màu', -50, 50, 'grad-tint')}
@@ -3217,6 +3388,7 @@
         renderPreview();
       });
     });
+    if (isLook(clip)) showStrength(clip, bodyEl);
     $('btnResetAllAdj').addEventListener('click', () => {
       clip.adjust = { temp: 0, tint: 0, saturation: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, brilliance: 0, sharpen: 0, clarity: 0, grain: 0, fade: 0, vignette: 0 };
       renderInspector();
@@ -3352,8 +3524,8 @@
     });
     if ($('btnClearInOut')) $('btnClearInOut').style.display = (state.inPoint != null || state.outPoint != null) ? 'inline-flex' : 'none';
 
-    const { tTracks, vTracks, aTracks, maxT, maxV, maxA } = getActiveTracks();
-    const allTracks = [...tTracks, ...vTracks, ...aTracks];
+    const { tTracks, fTracks, vTracks, aTracks, maxT, maxV, maxA } = getActiveTracks();
+    const allTracks = [...tTracks, ...fTracks, ...vTracks, ...aTracks];
     const headersEl = document.querySelector('.track-headers');
     const tracksEl = $('tracksContainer');
 
@@ -3366,15 +3538,16 @@
         const isBase = tr === 'T1' || tr === 'V1' || tr === 'A1';
         const eyeId = tr === 'T1' ? 'id="btnTrackEyeT1"' : (tr === 'V1' ? 'id="btnTrackEyeV1"' : '');
         const muteId = tr === 'V1' ? 'id="btnTrackMuteV1"' : (tr === 'A1' ? 'id="btnTrackMuteA1"' : '');
-        const tag = isBase ? '' : `<span class="track-layer-tag">${tr}</span>`;
+        const tag = isBase ? '' : `<span class="track-layer-tag">${fam === 'F' ? `✦${getTrackIndex(tr)}` : tr}</span>`;
         const eyeBtn = fam !== 'A' ? `<button class="th-icon-btn ${ts.hidden ? 'muted' : ''}" ${eyeId} data-track-eye="${tr}" title="Ẩn hoặc hiện lớp ${tr}">${eyeSvg}</button>` : '';
-        const muteBtn = fam !== 'T' ? `<button class="th-icon-btn ${ts.muted ? 'muted' : ''}" ${muteId} data-track-mute="${tr}" title="Tắt hoặc bật tiếng lớp ${tr}">${muteSvg}</button>` : '';
+        const muteBtn = fam !== 'T' && fam !== 'F' ? `<button class="th-icon-btn ${ts.muted ? 'muted' : ''}" ${muteId} data-track-mute="${tr}" title="Tắt hoặc bật tiếng lớp ${tr}">${muteSvg}</button>` : '';
         const coverBtn = tr === 'V1' ? `<button class="tl-cover-btn" id="btnTrackCover" title="Thiết kế ảnh bìa"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Ảnh bìa</span></button>` : '';
         return `<div class="track-header-row track-row-${tr.toLowerCase()}" data-track-family="${fam}" title="Lớp ${tr}"><div class="th-icons">${tag}${eyeBtn}${muteBtn}</div>${coverBtn}</div>`;
       };
       headersEl.innerHTML =
         `<div class="track-header-spacer"></div>` +
         tTracks.map(makeHeaderRow).join('') +
+        fTracks.map(makeHeaderRow).join('') +
         `<div class="track-header-spacer"></div>` +
         vTracks.map(makeHeaderRow).join('') +
         aTracks.map(makeHeaderRow).join('') +
@@ -3406,6 +3579,7 @@
     tracksEl.innerHTML =
       `<div class="track-new-zone" data-new-track="T${maxT + 1}" data-track-family="T">+ Thêm lớp chữ T${maxT + 1}</div>` +
       tTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="T"></div>`).join('') +
+      fTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="F"></div>`).join('') +
       `<div class="track-new-zone" data-new-track="V${maxV + 1}" data-track-family="V">+ Thêm lớp video V${maxV + 1}</div>` +
       vTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="V"></div>`).join('') +
       aTracks.map((tr) => `<div class="track-lane" data-track="${tr}" data-track-family="A"></div>`).join('') +
@@ -3424,6 +3598,11 @@
         zone.classList.remove('drag-target');
         const rect = zone.getBoundingClientRect();
         const dropSec = Math.max(0, (e.clientX - rect.left) / (state.pxPerSec || 60));
+        if (_dragLook) {
+          const look = _dragLook;
+          _dragLook = null;
+          return dropLook(look, dropSec, targetTrack);
+        }
         if (_dragLibraryId) {
           const libId = _dragLibraryId;
           _dragLibraryId = null;
@@ -3470,6 +3649,7 @@
           el.innerHTML = `
             <div class="clip-handle left"></div>
             <span class="tl-text-pill">${prefix}${escapeHtml(label)}</span>
+            ${clipW >= 90 && textFxName(clip) ? `<span class="tl-fx">✦ ${escapeHtml(textFxName(clip))}</span>` : ''}
             <div class="clip-handle right"></div>
           `;
         } else if (clip.type === 'video' || clip.type === 'image') {
@@ -3514,6 +3694,9 @@
           `;
           const waveCanvas = el.querySelector('.tl-wave-canvas');
           waveJobs.push([waveCanvas, clip]);
+        } else if (isLook(clip)) {
+          el.classList.add(`look-${lookKind(clip)}`);
+          el.innerHTML = `<div class="clip-handle left"></div><span class="tl-look">✦ ${prefix}${escapeHtml(lookName(clip))}</span><div class="clip-handle right"></div>`;
         } else {
           el.innerHTML = `
             <div class="clip-handle left"></div>
@@ -3522,19 +3705,30 @@
           `;
         }
 
-        if (clip.transition && clip.transition !== 'none' && getTrackFamily(clip.track) === 'V') {
-          const mark = document.createElement('span');
-          mark.className = 'tl-join';
-          mark.textContent = '⋈';
-          mark.title = (Catalog.VIDEO_TRANSITIONS.find((x) => x.id === clip.transition) || {}).name || '';
+        if (has(clip.transition) && getTrackFamily(clip.track) === 'V') {
+          // Dải chuyển tiếp nằm ngay chỗ nối, rộng theo thời gian thật
+          const secs = joinSec(clip);
+          const w = Math.max(24, secs * state.pxPerSec);
+          const mark = document.createElement('div');
+          mark.className = `tl-join ${selectedSet.has(clip.id) ? 'on' : ''}`;
+          mark.style.left = `${clip.start * state.pxPerSec - (clip.start > 0 ? w / 2 : 0)}px`;
+          mark.style.width = `${w}px`;
+          mark.innerHTML = `<b><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><path d="M0 1l6 5-6 5zM12 1L6 6l6 5z"/></svg>${clipW >= 130 ? `<span>${escapeHtml(transName(clip.transition))}</span>` : ''}</b>`;
+          mark.title = `${transName(clip.transition)} · ${secs.toFixed(1).replace('.', ',')}s`;
           mark.addEventListener('pointerdown', (ev) => {
             ev.stopPropagation();
             setSelection([clip.id]);
             renderTimeline();
             renderInspector();
-            document.querySelector('.tool-tab[data-tab="transitions"]').click();
+            setActiveTab('transitions');
+            const on = $('mediaBody').querySelector('.preset-card-rich.active');
+            if (on) on.scrollIntoView({ block: 'center' });
           });
-          el.appendChild(mark);
+          lane.appendChild(mark);
+        }
+        if (['effect', 'filter'].some((k) => has(clip[LOOKS[k][0]])) && !isLook(clip)) {
+          const head = el.querySelector('.tl-v-head');
+          if (head) head.insertAdjacentHTML('afterbegin', `<span class="tl-fx" title="${escapeHtml(['effect', 'filter'].filter((k) => has(clip[LOOKS[k][0]])).map((k) => nameOfLook(k, clip[LOOKS[k][0]])).join(' · '))}">✦</span>`);
         }
         if (Array.isArray(clip.keyframes) && clip.keyframes.length > 0) {
           clip.keyframes.forEach((kf) => {
@@ -3914,10 +4108,11 @@
     const usable = (l) => (l || []).filter((c) => c.filePath && !c.disabled);
     const line = usable(job.videoClips);
     job.fxFiles = {};
-    for (const c of [...line, ...usable(job.overlayClips)]) {
-      const ov = FxPack.effectFx(c.effect).ov;
-      const n = Math.max(1, Math.round(FxPack.LOOP * fps));
-      if (ov) todo.set(`ov:${ov}`, { n, set: (f) => { job.fxFiles[`ov:${ov}`] = f; }, draw: (x, k) => FxPack.drawOverlay(ov, x, W, H, (k * FxPack.LOOP) / n) });
+    for (const c of [...line, ...usable(job.overlayClips), ...(job.adjustmentClips || [])]) {
+      FxPack.loopsOf(c.effect).forEach((l) => {
+        const n = Math.max(1, Math.round(l.secs * fps));
+        todo.set(l.key, { n, set: (f) => { job.fxFiles[l.key] = f; }, draw: (x, k) => l.draw(x, W, H, (k * l.secs) / n) });
+      });
     }
     FxPack.planTransitions(line, fps).forEach((n, i) => {
       const tr = n && FxPack.transitionFx(line[i].transition);
@@ -4614,6 +4809,7 @@
 
   // Ảnh dùng chung một phần tử, video mỗi clip một trình phát
   function getClipVisual(clip) {
+    if (clip._frame) return clip._frame;
     if (clip.type !== 'video') return state.mediaElements.get(clip.mediaId);
     return getPlayback().get(clip.id) || getPlayback().ensure(clip) || state.mediaElements.get(clip.mediaId);
   }
@@ -4684,8 +4880,7 @@
     const activeVideos = flatClips
       .filter((c) => getTrackFamily(c.track) === 'V' && c.type !== 'adjustment' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration)
       .sort((a, b) => getTrackIndex(a.track) - getTrackIndex(b.track));
-    const activeAdjs = ColorVoiceTts ? ColorVoiceTts.getActiveAdjustmentsAt(flatClips, t) : [];
-    const adjCssGlobal = activeAdjs.map((a) => ColorVoiceTts.buildCssFilterFromAdjust(a.adjust)).filter(Boolean).join(' ');
+    const activeLooks = looksOn(flatClips).filter((c) => t >= c.start && t < c.start + c.duration - 1e-4 && !(state.trackState[c.track] || {}).hidden);
 
     // Khi phát ở mức 1/2, 1/4 thì hình được dựng trên khung nhỏ rồi phóng lên; dừng lại là về đủ nét
     const q = state.isPlaying ? state.previewQuality : 1;
@@ -4738,7 +4933,7 @@
         }
         ctx.globalAlpha *= val('o', 1);
         const baseCss = fine(cssFilterForClip(activeVideo));
-        ctx.filter = [baseCss, adjCssGlobal].filter(Boolean).join(' ') || 'none';
+        ctx.filter = baseCss || 'none';
         ctx.translate(cx, cy);
         ctx.scale(val('sx', 1), val('sy', 1));
         ctx.rotate(((val('r', 0) + (activeVideo.rotation || 0)) * Math.PI) / 180);
@@ -4798,7 +4993,7 @@
             const gdata = gctx.getImageData(0, 0, offW, offH);
             ColorVoiceTts.applyLutToImageData(gdata, clipLut, (activeVideo.lutIntensity ?? 100) / 100);
             gctx.putImageData(gdata, 0, 0);
-            ctx.filter = adjCssGlobal || 'none';
+            ctx.filter = 'none';
             src = graded;
           }
           if (fx.px) {
@@ -4811,7 +5006,7 @@
               tctx.filter = baseCss || 'none';
               tctx.drawImage(src, 0, 0);
               tctx.filter = 'none';
-              ctx.filter = adjCssGlobal || 'none';
+              ctx.filter = 'none';
               from = tinted;
             }
             FxPack.drawPx(fx.px, wctx, from, offW, offH, localT);
@@ -4832,7 +5027,7 @@
           rotDeg: Number(activeVideo.rotation) || 0
         });
 
-        if (fx.ov) onPixels(ctx, (w, h) => FxPack.drawOverlay(fx.ov, ctx, w, h, localT));
+        if (fx.ov || fx.gr) onPixels(ctx, (w, h) => FxPack.drawLoops(activeVideo.effect, ctx, w, h, localT));
         else if (efObj && efObj.overlay) {
           drawVideoEffectOverlay(ctx, canvas, efObj.overlay, localT);
         }
@@ -4867,16 +5062,19 @@
 
     drawBack();
 
-    // LUT của lớp chỉnh màu phủ lên toàn khung; LUT của clip đã áp riêng ở trên
-    if (ColorVoiceTts) {
-      activeAdjs.filter((a) => a.lutPath && state.lutCache.has(a.lutPath)).forEach((a) => {
-        try {
-          const idata = stage.getImageData(0, 0, qW, qH);
-          ColorVoiceTts.applyLutToImageData(idata, state.lutCache.get(a.lutPath), (a.lutIntensity ?? 100) / 100);
-          stage.putImageData(idata, 0, 0);
-        } catch (_) {}
-      });
-    }
+    // Từng lớp hiệu ứng lấy khung đã ghép bên dưới làm nguồn, đúng thứ tự như lúc xuất
+    activeLooks.forEach((look) => {
+      const k = Math.max(0, Math.min(1, Number(look.strength ?? 100) / 100));
+      if (k < 0.005) return;
+      const frame = getScratchCanvas(31, qW, qH);
+      frame.getContext('2d').drawImage(stage.canvas, 0, 0);
+      const o = getScratchCanvas(32, qW, qH).getContext('2d');
+      o.fillStyle = '#000';
+      o.fillRect(0, 0, qW, qH);
+      if (q !== 1) o.scale(q, q);
+      drawLayer(o, { id: look.id, type: 'image', duration: look.duration, effect: look.effect, filterPreset: look.filterPreset, adjust: look.adjust, lutPath: look.lutPath, lutIntensity: look.lutIntensity, _frame: frame }, Math.max(0, t - look.start), true);
+      onPixels(stage, () => { stage.globalAlpha = k; stage.drawImage(o.canvas, 0, 0); });
+    });
 
     if (q !== 1) ctx.drawImage(stage.canvas, 0, 0, canvas.width, canvas.height);
 
@@ -5206,7 +5404,7 @@
       // Dồn từ phải sang trái để mỗi khoảng trống chỉ được bù một lần
       [...picked].sort((a, b) => b.start - a.start).forEach((gone) => {
         state.clips
-          .filter((c) => c.track === gone.track && c.start > gone.start)
+          .filter((c) => gone.type !== 'adjustment' && c.track === gone.track && c.start > gone.start)
           .forEach((c) => { c.start = Math.max(0, c.start - gone.duration); });
       });
     }
@@ -6672,7 +6870,7 @@
       b.classList.toggle('active', b.dataset.tab === tab);
     });
     renderMediaPanel();
-    if (swap && tab === 'adjust' && state.inspectorTab !== 'adjust') { _tabBeforeAdjust = state.inspectorTab; state.inspectorTab = 'adjust'; renderInspector(); }
+    if (swap && tab === 'adjust' && state.inspectorTab !== 'adjust' && !isLook(getSelectedClip())) { _tabBeforeAdjust = state.inspectorTab; state.inspectorTab = 'adjust'; renderInspector(); }
     else if (swap && _tabBeforeAdjust) { if (state.inspectorTab === 'adjust') { state.inspectorTab = _tabBeforeAdjust; renderInspector(); } _tabBeforeAdjust = ''; }
     if (swap) ease($('mediaBody'), { opacity: 0, transform: 'translateY(6px)' }, { duration: 150 });
   }
@@ -6806,8 +7004,8 @@
         ? `<img src="${pr.coverDataUrl}" alt="${pr.name}" />`
         : (pr.previewText ? `<div class="home-proj-text-preview">${pr.previewText}</div>` : '');
       const actionsHtml = state.homeTrashView
-        ? `<button class="home-proj-act" data-restore-proj="${pr.dirPath}" title="Khôi phục dự án">↺</button><button class="home-proj-act del" data-perm-del="${pr.dirPath}" title="Xóa vĩnh viễn">✕</button>`
-        : `<button class="home-proj-act del" data-trash-proj="${pr.dirPath}" title="Chuyển vào thùng rác">🗑</button>`;
+        ? `<button class="home-proj-act" data-restore-proj="${pr.dirPath}" title="Khôi phục dự án"><em class="ic ic-reset"></em></button><button class="home-proj-act del" data-perm-del="${pr.dirPath}" title="Xóa vĩnh viễn"><em class="ic ic-x"></em></button>`
+        : `<button class="home-proj-act del" data-trash-proj="${pr.dirPath}" title="Chuyển vào thùng rác"><em class="ic ic-trash"></em></button>`;
       return `
         <div class="home-proj-card" ${state.homeTrashView ? '' : `data-open-proj="${pr.filePath}"`}>
           <div class="home-proj-thumb">
@@ -6872,6 +7070,7 @@
     state.mediaLibrary.forEach(refreshOldProxy);
     state.mediaLibrary.forEach(createMediaElement);
     state.clips = clean.clips;
+    liftOldLooks();
     state.selectedClipId = null;
     state.currentTime = 0;
     state.currentProjectFilePath = filePath;
@@ -7325,7 +7524,7 @@
         getMediaSrc, getTotalDuration, pushHistory, recordAiUsage,
         addTextClip, addBgmTrackToTimeline, cutRangeOnTimeline,
         runAutoCaptions, runBatchTranslateCaptions, runSpectralDenoiseClip,
-        captureExportCover, renderTimeline, renderMediaPanel, renderInspector, renderPreview, showToast
+        captureExportCover, renderTimeline, renderMediaPanel, renderInspector, renderPreview, showToast, addLook
       };
       geminiBridgeCtrl = window.CapCapGeminiBridge.init({
         captureFrame,

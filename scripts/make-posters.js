@@ -1,5 +1,5 @@
 // Dựng ảnh mẫu tĩnh cho mọi hiệu ứng, chuyển tiếp, hiệu ứng chữ, motion. Chạy lại khi thêm hoặc sửa mẫu:
-//   npx electron scripts/make-posters.js        (KHO_DIR=thư mục nhánh kho-tai-nguyen để lấy phông không cần mạng)
+//   npx electron scripts/make-posters.js [--them: chỉ mẫu mới]        (KHO_DIR=thư mục nhánh kho-tai-nguyen để lấy phông không cần mạng)
 const { app, BrowserWindow } = require('electron');
 const fs = require('fs');
 const os = require('os');
@@ -16,7 +16,7 @@ require('../electron/main.js');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Chạy trong trang: chọn khung đẹp nhất của từng mẫu rồi ghép vào tấm ảnh lớn
-const page = async (COLS, ROWS) => {
+const page = async (COLS, ROWS, MORE) => {
   const ctx = window.CapCapTools.context();
   const Fx = window.CapCapFxPack;
   const Motion = window.CapCapMotion;
@@ -33,6 +33,9 @@ const page = async (COLS, ROWS) => {
     textfx: window.CapCapTextFx.LIST.map((e) => e.id),
     motion: Motion.TEMPLATES.map((t) => t.id)
   };
+  // Chế độ --them: chỉ dựng mẫu chưa có ảnh, ghi thành tấm mới nối sau các tấm cũ
+  const from = {};
+  for (const k of Object.keys(lists)) { from[k] = 0; if (MORE) { from[k] = window.CapCapPosters.LISTS[k].length; lists[k] = lists[k].filter((id) => !window.CapCapPosters.at(k, id)); if (!lists[k].length) delete lists[k]; } }
   const out = { sheets: [], lists: {}, bad: [] };
   for (const [kind, ids] of Object.entries(lists)) {
     const [w, h] = SIZE[kind];
@@ -76,19 +79,21 @@ const page = async (COLS, ROWS) => {
         sg.drawImage(cv, (i % COLS) * w, Math.floor(i / COLS) * h);
       }
       out.lists[kind].push(part);
-      out.sheets.push([`${kind}-${at / (COLS * ROWS)}.webp`, sheet.toDataURL('image/webp', kind === 'motion' ? 0.72 : 0.66)]);
+      out.sheets.push([`${kind}-${from[kind] + at / (COLS * ROWS)}.webp`, sheet.toDataURL('image/webp', kind === 'motion' ? 0.72 : 0.66)]);
     }
   }
   return out;
 };
 
+const MORE = process.argv.includes('--them');
 app.whenReady().then(async () => {
   try {
     await sleep(4000);
     const w = BrowserWindow.getAllWindows()[0];
     const [COLS, ROWS] = [10, 6];
-    const r = await w.webContents.executeJavaScript(`(${page})(${COLS}, ${ROWS})`, true);
-    fs.rmSync(OUT, { recursive: true, force: true });
+    const r = await w.webContents.executeJavaScript(`(${page})(${COLS}, ${ROWS}, ${MORE})`, true);
+    if (MORE) for (const [k, v] of Object.entries(require('../renderer/js/posters').LISTS)) r.lists[k] = [...v.map((x) => x.split(' ')), ...(r.lists[k] || [])];
+    else fs.rmSync(OUT, { recursive: true, force: true });
     fs.mkdirSync(OUT, { recursive: true });
     let total = 0;
     for (const [name, url] of r.sheets) { const b = Buffer.from(url.split(',')[1], 'base64'); total += b.length; fs.writeFileSync(path.join(OUT, name), b); }

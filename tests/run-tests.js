@@ -36,6 +36,8 @@ const jsFiles = [
   'renderer/js/fx-shapes.js',
   'renderer/js/fx-filters.js',
   'renderer/js/fx-effects.js',
+  'renderer/js/fx-film.js',
+  'renderer/js/motion-count.js',
   'renderer/js/fx-transitions.js',
   'renderer/js/motion-pack.js',
   'renderer/js/motion-graphics.js',
@@ -286,7 +288,7 @@ for (const f of catalog.VIETNAMESE_FONTS) {
   assert(f.sample && f.sample.length > 0);
 }
 assert.strictEqual(new Set(catalog.VIETNAMESE_FONTS.map((f) => f.sample)).size, 30, '30 mau van ban phai khac nhau');
-assert.strictEqual(catalog.VIDEO_EFFECTS.length, 301);
+assert.strictEqual(catalog.VIDEO_EFFECTS.length, 309);
 assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 301);
 assert.strictEqual(catalog.COLOR_FILTERS.length, 301);
 assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 312);
@@ -320,7 +322,7 @@ const vFilter = ffmpegEngine.buildVideoFilterForClip({
   reverse: true,
   adjust: { temp: 20, tint: -10, saturation: 15, exposure: 12, contrast: 10, highlights: 5, shadows: 8, whites: 4, blacks: -4, brilliance: 6, sharpen: 25, clarity: 15, grain: 10, fade: 5, vignette: 20 }
 }, 1080, 1920, 30);
-assert(vFilter.includes('transpose=1') && vFilter.includes('colorbalance=') && vFilter.includes('unsharp=') && vFilter.includes('noise=') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
+assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=') && vFilter.includes('unsharp=') && vFilter.includes('noise=') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
 
 const cmdXfade = ffmpegEngine.buildExportCommand({
   width: 1080, height: 1920, fps: 30, codec: 'libx264', crf: 20, outputPath: 'out.mp4',
@@ -870,7 +872,20 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     audioClips: []
   });
   const s4Filter = s4Cmd[s4Cmd.indexOf('-filter_complex') + 1];
-  assert(s4Filter.includes('[vadj0]') && s4Filter.includes('lut3d=') && s4Filter.includes('highpass=f=350'), 'FFmpeg export phai ket hop Adjustment Layer, LUT va Voice FX');
+  assert(s4Filter.includes('[j0x]') && s4Filter.includes('lut3d=') && s4Filter.includes('highpass=f=350'), 'FFmpeg export phai ket hop Adjustment Layer, LUT va Voice FX');
+
+  const lopCmd = ffmpegEngine.buildExportCommand({ width: 1080, height: 1920, fps: 30, codec: 'libx264', crf: 20, outputPath: 'lop.mp4', audioClips: [],
+    videoClips: [{ filePath: 'v1.mp4', type: 'video', trimStart: 0, start: 0, duration: 5, speed: 1 }],
+    adjustmentClips: [{ type: 'adjustment', start: 1, duration: 2, filterPreset: 'fj_10', strength: 50 }, { type: 'adjustment', start: 0, duration: 5, adjust: { brightness: 20 } }, { type: 'adjustment', start: 0, duration: 5, effect: 'blur', disabled: true }] });
+  const lopLoc = lopCmd[lopCmd.indexOf('-filter_complex') + 1];
+  assert(lopLoc.includes('trim=start_frame=30:end_frame=90') && lopLoc.includes('concat=n=3') && lopLoc.includes('all_opacity=0.5'), 'Lop hieu ung phai cat dung doan va tron dung cuong do');
+  assert(lopLoc.includes('[j1x]') && !lopLoc.includes('[j2x]') && lopLoc.includes('val*1.2'), 'Cac lop phai chong tiep len nhau, lop tat bi bo qua, do sang phai nhan nhu xem truoc');
+
+  // Hat phim: tron overlay dung thu tu truoc lop bui, co ca khi hieu ung nam tren lop rieng
+  const hatCmd = ffmpegEngine.buildExportCommand({ width: 1080, height: 1920, fps: 30, codec: 'libx264', crf: 20, outputPath: 'hat.mp4', audioClips: [], fxFiles: { 'gr:gr_color400': 'g.mov', 'ov:film_dust': 'd.mov' },
+    videoClips: [{ filePath: 'v1.mp4', type: 'video', trimStart: 0, start: 0, duration: 5, speed: 1, effect: 'gr_color400' }], adjustmentClips: [{ type: 'adjustment', start: 1, duration: 2, effect: 'gr_color400' }] });
+  const hatLoc = hatCmd[hatCmd.indexOf('-filter_complex') + 1];
+  assert(hatLoc.split('blend=all_mode=overlay').length === 3 && hatLoc.split('blend=all_mode=screen').length === 3 && hatCmd.filter((a) => a === 'g.mov').length === 2, 'Hat phim phai co o ca clip va lop hieu ung');
 
   // 13E. Free TTS catalog & chunk splitter
   assert(ColorVoiceTts.FREE_TTS_VOICES.length >= 6, 'Phai co danh sach giong Free TTS tieng Viet va tieng Anh');
@@ -884,13 +899,21 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   const More = require('../renderer/js/motion-scenes-more').TEMPLATES;
   const Duo = require('../renderer/js/motion-duo').TEMPLATES;
   assert.strictEqual(Scenes.length + More.length + Duo.length, 274, 'Phai du 274 mau Motion moi');
-  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.id)).size, 374);
-  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.name.toLowerCase())).size, 374, 'Ten mau Motion khong duoc trung');
+  const Dem = require('../renderer/js/motion-count');
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.id)).size, 380);
+  assert.strictEqual(new Set(MotionLib.TEMPLATES.map((t) => t.name.toLowerCase())).size, 380, 'Ten mau Motion khong duoc trung');
   assert.strictEqual(new Set(Duo.map((t) => JSON.stringify([t.spec.lay, t.spec.fill, t.spec.in]))).size, Duo.length, 'Moi mau chu phoi phai co cach ghep rieng');
   const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
   for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
-  for (const list of [catalog.VIDEO_EFFECTS, catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 301, 'Moi loai du 300 mau, chua ke muc Khong');
+  for (const list of [catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 301, 'Moi loai du 300 mau, chua ke muc Khong');
   for (const [k, list] of [['filter', catalog.COLOR_FILTERS], ['effect', catalog.VIDEO_EFFECTS], ['transition', catalog.VIDEO_TRANSITIONS], ['textfx', catalog.TEXT_EFFECTS]]) assert(list.slice(1).every((x) => catalog.GROUPS[k].includes(x.group)), `${k}: mau nao cung phai thuoc mot nhom`);
+  // So nhay: luon di mot chieu, khong bao gio la so tron chuc, dung lai dung so dich
+  for (const [chu, giam] of [['0 → 1.258.370đ', 0], ['2.490.000 → 0đ', 1], ['0 → 100%', 0], ['0 → 99,5%', 0], ['1,000,000 → 250', 1], ['0 → 7', 0], ['5000', 0], ['-20 → 340', 0]]) {
+    const p = Dem.parse(chu, giam); const m = 10 ** p.d; const n = 96; let cu = p.from;
+    assert.strictEqual(Dem.valueAt(p, -1, n), p.from); assert.strictEqual(Dem.valueAt(p, n, n), p.to);
+    for (let k = 0; k < n; k++) { const v = Dem.valueAt(p, k, n); assert((v - cu) * Math.sign(p.to - p.from) >= 0 && (p.to - v) * Math.sign(p.to - p.from) >= 0, `${chu}: lui buoc ${cu} -> ${v}`); assert(Math.round(v * m) % 10 !== 0 || v === p.from, `${chu}: so tron ${v}`); cu = v; }
+  }
+  assert.deepStrictEqual(['0 → 1.258.370đ', '0 → 1,000,000', '0 → 99,5%', '1.250'].map((s) => { const p = Dem.parse(s, false); return Dem.format(p.to, p.d, p.sep); }), ['1.258.370', '1,000,000', '99,5', '1.250']);
   // Hieu ung chu: hai mau bat ky phai chuyen dong khac nhau
   const vet = TextFx.LIST.map(({ def }) => { const v = []; for (let t = 0; t < 3; t += 1 / 30) for (let i = 0; i < 9; i++) { const w = Math.floor(i / 3); const [j, n, x] = def.u === 'c' ? [i, 9, (i - 4) * 0.6] : (def.u === 'w' ? [w, 3, (w - 1) * 1.9] : [0, 1, 0]); const s = TextFx.stateOf(def, j, n, x, t, 3, { start: w * 0.7, end: w * 0.7 + 0.7 }); v.push(s.x * s.a, s.y * s.a, s.s * s.sx * s.a, s.s * s.sy * s.a, s.a, s.k, s.r / 40); } assert(v.every(Number.isFinite)); return v; });
   vet.forEach((a, i) => vet.slice(0, i).forEach((b, j) => { let d = 0; for (let k = 0; k < a.length; k++) d = Math.max(d, Math.abs(a[k] - b[k])); assert(d > 0.05, `Hieu ung chu ${TextFx.LIST[i].name} giong ${TextFx.LIST[j].name}: ${d.toFixed(3)}`); }));

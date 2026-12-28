@@ -4677,10 +4677,6 @@ img.motion-demo { object-fit: contain; display: block; }
 .live-thumb canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
 .live-thumb.on { background-image: none !important; }
 .motion-demo.on { background-image: linear-gradient(160deg, #56738c, #34495c) !important; background-size: 100% 100% !important; }
-.tl-join {
-  position: absolute; left: 3px; bottom: 5px; z-index: 6; width: 20px; height: 18px; border-radius: 4px; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; font-size: 13px; line-height: 1; color: #04262a; background: #ffffff;
-}
 
 /* ===== CHUYỂN ĐỘNG NHẸ ===== */
 .lib-group.lazy { content-visibility: auto; }
@@ -4725,3 +4721,110 @@ img.motion-demo { object-fit: contain; display: block; }
 .tl-clip.lost { background: #5a1f24 !important; border-color: #ef4444 !important; }
 .tl-clip.lost :is(.tl-v-name, .tl-a-name)::before { content: '⚠ '; }
 .tl-wave-canvas { height: auto; flex: 1; min-height: 0; }
+
+/* ===== LỚP HIỆU ỨNG, BỘ LỌC, MÀU ===== */
+.track-lane[data-track-family="F"], .track-header-row[data-track-family="F"] { height: 28px; }
+.track-lane[data-track-family="F"] > .tl-clip.adjustment { border-width: 1.5px; border-style: solid; justify-content: flex-start; padding: 0 10px; }
+.tl-clip.look-effect { background: #57318f; border-color: #8a5cd6; }
+.tl-clip.look-filter { background: #136b5a; border-color: #27a58c; }
+.tl-clip.look-color { background: #8a5a12; border-color: #cf902c; }
+.tl-clip.adjustment.selected { border-color: #ffffff; }
+.tl-look { color: #ffffff; font-size: 11px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.tl-fx { flex: 0 1 auto; min-width: 0; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; padding: 0 4px; border-radius: 3px; background: #8a5cd6; color: #ffffff; font-size: 10px; line-height: 15px; }
+.look-add {
+  position: absolute; top: 4px; left: 4px; z-index: 5; width: 20px; height: 20px; border-radius: 50%; opacity: 0; transition: opacity 0.12s;
+  display: flex; align-items: center; justify-content: center; background: var(--cyan); color: #091314; font: 600 15px/1 sans-serif;
+}
+.preset-card-rich:hover .look-add { opacity: 1; }
+/* Chuyển tiếp trên timeline */
+.tl-join {
+  position: absolute; top: 1px; bottom: 1px; z-index: 12; pointer-events: none; display: flex; align-items: center; justify-content: center; border-radius: 5px;
+  border: 1.5px solid #ffffff; background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.34) 0 4px, rgba(255, 255, 255, 0.14) 4px 8px);
+}
+.tl-join b { pointer-events: auto; cursor: pointer; flex-shrink: 0; display: flex; align-items: center; gap: 5px; max-width: 118px; height: 20px; padding: 0 5px; border-radius: 5px; background: #ffffff; color: #10212b; font-size: 10.5px; font-weight: 600; overflow: hidden; }
+.tl-join b span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tl-join svg { flex-shrink: 0; }
+.tl-join:hover, .tl-join.on { border-color: var(--cyan); }
+.tl-join:hover b, .tl-join.on b { background: var(--cyan); }
+.tracks-container.is-dragging-clip .tl-join { opacity: 0.25; }
+.tracks-container.is-dragging-clip .tl-join b { pointer-events: none; }
+/* Đang áp dụng */
+.ap-row { display: flex; align-items: center; gap: 4px; }
+.ap-row button { border: 0; background: rgba(127, 127, 140, 0.12); color: var(--text-primary); border-radius: 5px; cursor: pointer; font-size: 11.5px; height: 28px; }
+.ap-row button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 9px; text-align: left; }
+.ap-row button:hover { background: rgba(127, 127, 140, 0.24); }
+.ap-row span { color: var(--text-secondary); flex-shrink: 0; }
+.ap-row b { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ap-row i { font-style: normal; color: var(--text-secondary); }
+.ap-x { width: 28px; font-size: 14px !important; }
+.ap-none { font-size: 11.5px; color: var(--text-secondary); }
+
+/* ===== BIỂU TƯỢNG NÚT: một bộ nét chung, màu theo chữ của nút ===== */
+.ic { display: inline-block; flex-shrink: 0; width: 14px; height: 14px; vertical-align: middle; pointer-events: none; background: currentColor; -webkit-mask: var(--ic) center / contain no-repeat; mask: var(--ic) center / contain no-repeat; }
+.ic-plus { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 5v14M5 12h14%22/%3E%3C/svg%3E"); }
+.ic-minus { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12h14%22/%3E%3C/svg%3E"); }
+.ic-x { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 6l12 12M18 6L6 18%22/%3E%3C/svg%3E"); }
+.ic-check { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 12.5l4.5 4.5L19 7.5%22/%3E%3C/svg%3E"); }
+.ic-max { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Crect x=%225%22 y=%225%22 width=%2214%22 height=%2214%22 rx=%222.5%22/%3E%3C/svg%3E"); }
+.ic-reset { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 5v5h5%22/%3E%3Cpath d=%22M4.6 10A8 8 0 1 1 4 13.5%22/%3E%3C/svg%3E"); }
+.ic-star { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z%22/%3E%3C/svg%3E"); }
+.ic-trash { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 7h16M9.500 7V4.500h5V7M6.500 7l.8 12.500h9.400L17.500 7M10.200 11v5M13.800 11v5%22/%3E%3C/svg%3E"); }
+.ic-back { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M15 5l-7 7 7 7%22/%3E%3C/svg%3E"); }
+.ic-al { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M4 12h10M4 18h13%22/%3E%3C/svg%3E"); }
+.ic-ac { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M7 12h10M5.500 18h13%22/%3E%3C/svg%3E"); }
+.ic-ar { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 6h16M10 12h10M7 18h13%22/%3E%3C/svg%3E"); }
+.ic-bl { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 4v16%22/%3E%3Crect x=%228%22 y=%228%22 width=%2211%22 height=%228%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-bh { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3v4M12 17v4%22/%3E%3Crect x=%225%22 y=%227%22 width=%2214%22 height=%2210%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-br { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M20 4v16%22/%3E%3Crect x=%225%22 y=%228%22 width=%2211%22 height=%228%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-bt { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 4h16%22/%3E%3Crect x=%228%22 y=%228%22 width=%228%22 height=%2211%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-bv { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 12h4M17 12h4%22/%3E%3Crect x=%227%22 y=%225%22 width=%2210%22 height=%2214%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-bb { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 20h16%22/%3E%3Crect x=%228%22 y=%225%22 width=%228%22 height=%2211%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.ic-fh { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3v18%22 stroke-dasharray=%222.500 3%22/%3E%3Cpath d=%22M8.500 7v10H3.500zM15.500 7v10h5z%22/%3E%3C/svg%3E"); }
+.ic-fv { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 12h18%22 stroke-dasharray=%222.500 3%22/%3E%3Cpath d=%22M7 8.500h10v-5zM7 15.500h10v5z%22/%3E%3C/svg%3E"); }
+.ic-starf { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%221.600%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z%22/%3E%3C/svg%3E"); }
+.ic-key { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%221.600%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4l8 8-8 8-8-8z%22/%3E%3C/svg%3E"); }
+.ic-play { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%221.600%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M8 5.500v13l10.500-6.500z%22/%3E%3C/svg%3E"); }
+.ic-stop { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%221.600%22 stroke-linejoin=%22round%22%3E%3Crect x=%227%22 y=%227%22 width=%2210%22 height=%2210%22 rx=%221.500%22/%3E%3C/svg%3E"); }
+.fav-star.on .ic-star { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22%23000%22 stroke=%22%23000%22 stroke-width=%221.600%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.9l-5.2 2.8 1-5.9L3.500 9.700l5.900-.8z%22/%3E%3C/svg%3E"); }
+/* Nút nổi trên ảnh và trong danh sách */
+:is(.media-add-btn, .bgm-add-btn, .look-add, .fav-star, .mine-del, .home-proj-act) {
+  width: 24px; height: 24px; padding: 0; border: 1px solid rgba(255, 255, 255, 0.16); border-radius: 7px; background: rgba(18, 20, 25, 0.74); color: #ffffff;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 0.14s, border-color 0.14s, color 0.14s, opacity 0.14s;
+}
+:is(.media-add-btn, .look-add) { top: 6px; }
+.media-add-btn { right: 6px; }
+.look-add { left: 6px; }
+.preset-card-rich .fav-star, .font-card .fav-star, .sticker-cell .fav-star { top: 6px; right: 6px; }
+:is(.media-add-btn, .bgm-add-btn, .look-add):is(:hover, :focus-visible) { background: var(--cyan); border-color: var(--cyan); color: #06191b; }
+.fav-star:hover { background: rgba(18, 20, 25, 0.92); color: #facc15; }
+.fav-star.on { color: #facc15; }
+:is(.fav-star, .mine-del) .ic { width: 13px; height: 13px; }
+.mine-del { width: 20px; height: 20px; border-radius: 6px; display: none; }
+.mine-del .ic { width: 11px; height: 11px; }
+:is(.mine-del, .home-proj-act.del):hover { background: #dc2f45; border-color: #dc2f45; color: #ffffff; }
+.bgm-row :is(.bgm-add-btn, .fav-star) { background: rgba(127, 127, 140, 0.16); border-color: transparent; color: var(--text-primary); }
+.bgm-row .fav-star.on { color: #facc15; }
+[data-theme="light"] .bgm-row .fav-star.on { color: #a16207; }
+.bgm-row .bgm-add-btn:hover { background: var(--cyan); color: #06191b; }
+.ic-busy { cursor: progress; }
+.ic-busy .ic { background: none; -webkit-mask: none; mask: none; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; width: 12px; height: 12px; animation: icSpin 0.7s linear infinite; }
+@keyframes icSpin { to { transform: rotate(360deg); } }
+:is(.tl-btn, .cc-icon-btn, .win-btn, .sub-del-btn, .tool-x, .ap-x, .tool-head > button) { border-radius: 6px; }
+:is(.sub-del-btn, .tool-x, .ap-row .ap-x) { width: 24px; height: 24px; flex-shrink: 0; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ap-row .ap-x { height: 28px; }
+:is(.sub-del-btn, .tool-x, .ap-x) .ic { width: 12px; height: 12px; }
+:is(.sub-del-btn, .tool-x):hover, .ap-row .ap-x:hover { background: rgba(220, 47, 69, 0.18); color: #f0616f; }
+.win-btn .ic { width: 13px; height: 13px; }
+.plus-circle, .home-create-plus { border-radius: 7px; }
+.plus-circle .ic { width: 13px; height: 13px; }
+.sp-check .ic { display: block; }
+:is(button, .fav-star, .look-add):focus-visible { outline: 2px solid var(--cyan); outline-offset: 1px; }
+.ic-swap { --ic: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%222%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4%22/%3E%3C/svg%3E"); }
+.count-row { display: flex; align-items: flex-end; gap: 6px; }
+.count-row label { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 11px; color: var(--text-secondary); }
+.count-row label.unit { flex: 0 0 76px; }
+.count-row input { width: 100%; min-width: 0; font-variant-numeric: tabular-nums; }
+.count-row .cc-icon-btn { flex-shrink: 0; margin-bottom: 4px; }
+.motion-accent { white-space: nowrap; flex-shrink: 0; }
+.tl-clip.text .tl-text-pill { flex: 0 1 auto; min-width: 0; }
+.tl-clip.text .tl-fx { flex: 0 0 auto; max-width: 48%; }
