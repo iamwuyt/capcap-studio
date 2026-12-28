@@ -31,6 +31,8 @@ const jsFiles = [
   'renderer/js/fx-pack.js',
   'renderer/js/text-fx.js',
   'renderer/js/text-fx-more.js',
+  'renderer/js/posters.js',
+  'scripts/make-posters.js',
   'renderer/js/fx-shapes.js',
   'renderer/js/fx-filters.js',
   'renderer/js/fx-effects.js',
@@ -292,7 +294,7 @@ for (const ca of catalog.CAPTION_ANIMATIONS) {
   assert(ca.mode && ca.style, `Hieu ung chu thich ${ca.id} thieu mode hoac style`);
 }
 assert(css.includes('.font-preview-strip') && css.includes('flex-shrink: 0'), 'Kho 30 phong chu khong duoc bi co hep mat chieu cao');
-assert(appJs.includes("['effects', 'Hiệu ứng chữ']") && appJs.includes('bindTextEffects(body)') && appJs.includes('bindTextEffects(bodyEl)'), 'Hieu ung chu phai co tab rieng trong Van ban va trong bang Chi tiet');
+assert(appJs.includes("['effects', 'Hiệu ứng chữ']") && appJs.includes('bindTextEffects(body)') && appJs.includes('bindTextEffects(bodyEl, '), 'Hieu ung chu phai co tab rieng trong Van ban va trong bang Chi tiet');
 console.log('  OK 30 phong chu + 30x4 kho hieu ung/bo loc/chuyen tiep/chu thich');
 
 console.log('--- 6. Kiem tra che do Chi chon AI mien phi, han muc ngay va FFmpeg ---');
@@ -885,6 +887,9 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   // Hieu ung chu: hai mau bat ky phai chuyen dong khac nhau
   const vet = TextFx.LIST.map(({ def }) => { const v = []; for (let t = 0; t < 3; t += 1 / 30) for (let i = 0; i < 9; i++) { const w = Math.floor(i / 3); const [j, n, x] = def.u === 'c' ? [i, 9, (i - 4) * 0.6] : (def.u === 'w' ? [w, 3, (w - 1) * 1.9] : [0, 1, 0]); const s = TextFx.stateOf(def, j, n, x, t, 3, { start: w * 0.7, end: w * 0.7 + 0.7 }); v.push(s.x * s.a, s.y * s.a, s.s * s.sx * s.a, s.s * s.sy * s.a, s.a, s.k, s.r / 40); } assert(v.every(Number.isFinite)); return v; });
   vet.forEach((a, i) => vet.slice(0, i).forEach((b, j) => { let d = 0; for (let k = 0; k < a.length; k++) d = Math.max(d, Math.abs(a[k] - b[k])); assert(d > 0.05, `Hieu ung chu ${TextFx.LIST[i].name} giong ${TextFx.LIST[j].name}: ${d.toFixed(3)}`); }));
+  // Mau nao cung phai co anh tinh; them mau moi thi chay lai scripts/make-posters.js
+  const Posters = require('../renderer/js/posters');
+  for (const [k, ids] of Object.entries({ effect: FxPack.VIDEO_EFFECTS, trans: FxPack.VIDEO_TRANSITIONS, textfx: TextFx.LIST, motion: MotionLib.TEMPLATES })) ids.forEach(({ id }) => { const p = Posters.at(k, id); assert(p && fs.existsSync(path.join(__dirname, '..', 'assets', 'mau', p.file)), `Thieu anh mau ${k}:${id}, chay scripts/make-posters.js`); });
   // Bieu thuc chuyen dong phai tinh duoc o moi thoi diem
   for (const e of FxPack.VIDEO_EFFECTS) for (const f of Object.values(e.fx.mv || {})) for (const t of [0, 0.37, 1.9, 7.3]) assert(Number.isFinite(FxPack.ev(f, t)), `${e.name}: ${f}`);
   for (const x of FxPack.VIDEO_TRANSITIONS) for (const f of [...Object.values(x.tr.a || {}), ...Object.values(x.tr.b || {})]) for (const p of [0, 0.3, 0.5, 0.77, 1]) assert(Number.isFinite(FxPack.ev(f, p)), `${x.name}: ${f}`);

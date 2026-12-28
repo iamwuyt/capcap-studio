@@ -3,6 +3,7 @@
   const Router = window.CapCapAIRouter;
   const Ratios = window.CapCapRatios;
   const FxPack = window.CapCapFxPack;
+  const Posters = window.CapCapPosters;
   const Motion = window.CapCapMotion;
   const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
@@ -544,7 +545,7 @@
       else FxPack.drawTransition(FxPack.transitionFx(id), ctx, a, b, w, h, p, (s) => getScratchCanvas(22 + s, w, h));
     },
     textfx(ctx, w, h, t, id) {
-      const tc = { type: 'text', text: 'Văn bản', captionAnim: id, start: 0, duration: 2.4, fontFamily: 'Be Vietnam Pro', fontSize: h * 0.36, strokeWidth: 0, color: getComputedStyle(ctx.canvas).color, yPos: 50, wrapWidth: 100 };
+      const tc = { type: 'text', text: 'Văn bản', captionAnim: id, start: 0, duration: 2.4, fontFamily: 'Be Vietnam Pro', fontSize: h * 0.36, strokeWidth: 0, color: '#ffffff', yPos: 50, wrapWidth: 100 };
       ctx.clearRect(0, 0, w, h);
       renderAnimatedCaption(ctx, ctx.canvas, tc, t % 2.4);
     },
@@ -560,40 +561,95 @@
       ctx.restore();
     }
   };
-  const demoSeen = new Set();
-  let demoRunning = false;
-  let demoLast = 0;
-  const demoWatch = new IntersectionObserver((list) => {
-    list.forEach((e) => { if (e.isIntersecting) demoSeen.add(e.target); else demoSeen.delete(e.target); });
-    if (demoSeen.size && !demoRunning) { demoRunning = true; requestAnimationFrame(runDemos); }
-  });
-  function runDemos(now) {
-    demoSeen.forEach((cv) => { if (!cv.isConnected) { demoWatch.unobserve(cv); demoSeen.delete(cv); } });
-    if (!demoSeen.size) { demoRunning = false; return; }
-    requestAnimationFrame(runDemos);
-    // Đang phát video thì nhường máy cho khung xem trước
-    if (state.isPlaying || now - demoLast < 40) return;
-    demoLast = now;
-    demoSeen.forEach((cv) => {
-      const [kind, id] = cv.dataset.live.split(':');
-      if (cv._still) return;
-      const t0 = cv._t0 || (cv._t0 = now);
-      try { DEMO_PAINT[kind](cv.getContext('2d'), cv.width, cv.height, (now - t0) / 1000, id, cv); cv._still = kind === 'effect' && FxPack.isStill(id) && demoImage('p').naturalWidth > 0; } catch (_) { demoSeen.delete(cv); }
-    });
+  // Ảnh mẫu dựng sẵn hiện ngay; rê chuột vào ô nào thì chỉ ô đó chạy
+  const thumbHtml = (kind, id, cls) => {
+    const p = Posters.at(kind, id);
+    return `<div class="${cls} live-thumb" data-live="${kind}:${id}" ${p ? `style="background-image:url('../assets/mau/${p.file}')${kind === 'motion' ? ',linear-gradient(160deg,#56738c,#34495c)' : ''};background-size:${p.size}${kind === 'motion' ? ',100% 100%' : ''};background-position:${p.pos}${kind === 'motion' ? ',0 0' : ''};"` : ''}></div>`;
+  };
+  let demoCard = null;
+  function stopDemo() {
+    if (!demoCard) return;
+    clearTimeout(demoCard.wait);
+    if (demoCard.cv) demoCard.cv.remove();
+    demoCard.box.classList.remove('on');
+    demoCard = null;
   }
-  const watchDemos = (box) => box.querySelectorAll('canvas[data-live]').forEach((cv) => demoWatch.observe(cv));
+  function startDemo(card) {
+    const box = card.querySelector('.live-thumb');
+    if (!box) return;
+    const [kind, id] = box.dataset.live.split(':');
+    const me = demoCard = { card, box, cv: null, wait: 0 };
+    me.wait = setTimeout(() => {
+      const cv = document.createElement('canvas');
+      [cv.width, cv.height] = Posters.SIZE[kind];
+      const t0 = performance.now();
+      let last = -100;
+      const run = (now) => {
+        if (demoCard !== me) return;
+        if (!box.isConnected) return stopDemo();
+        // Đang phát video thì nhường máy cho khung xem trước, ô mẫu quay về ảnh tĩnh
+        if (state.isPlaying) return stopDemo();
+        requestAnimationFrame(run);
+        if (now - last < 32) return;
+        last = now;
+        try { DEMO_PAINT[kind](cv.getContext('2d'), cv.width, cv.height, Math.max(0, now - t0) / 1000, id, cv); } catch (_) { return stopDemo(); }
+        if (!me.cv) { me.cv = cv; box.append(cv); box.classList.add('on'); }
+      };
+      requestAnimationFrame(run);
+    }, 70);
+  }
+  document.addEventListener('pointerover', (e) => {
+    const card = e.target.closest ? e.target.closest('.preset-card-rich') : null;
+    if (demoCard && demoCard.card === card) return;
+    stopDemo();
+    if (card && !state.isPlaying) startDemo(card);
+  });
 
-  function textEffectsHtml(clip, key = 'textfx') {
-    const active = clip && clip.type === 'text' ? textEffectOf(clip) : '';
+  // Danh sách mẫu dài được giữ nguyên khi vẽ lại bảng; chỉ dựng lại khi nội dung danh sách đổi
+  const grids = {};
+  function gridHtml(key, cls, sig, build) {
+    const s = JSON.stringify(sig);
+    if (!grids[key] || grids[key].sig !== s) {
+      const el = document.createElement('div');
+      el.className = cls;
+      el.innerHTML = build();
+      grids[key] = { sig: s, el };
+    }
+    return `<div data-grid="${key}"></div>`;
+  }
+  // Đưa html vào bảng. Danh sách đang nằm sẵn đó thì để yên tại chỗ, chỉ thay phần quanh nó
+  function setPanel(box, html, key) {
+    const { el } = grids[key];
+    const tpl = document.createElement('template');
+    tpl.innerHTML = html;
+    const spot = tpl.content.querySelector(`[data-grid="${key}"]`);
+    if (box.contains(el)) {
+      while (el.previousSibling) el.previousSibling.remove();
+      while (el.nextSibling) el.nextSibling.remove();
+      const kids = [...spot.parentNode.childNodes];
+      el.before(...kids.slice(0, kids.indexOf(spot)));
+      el.after(...kids.slice(kids.indexOf(spot) + 1));
+      return;
+    }
+    spot.replaceWith(el);
+    box.replaceChildren(tpl.content);
+  }
+  function mountGrid(key, attr, active, onPick) {
+    const { el } = grids[key];
+    const on = active ? el.querySelector(`[data-${attr}="${active}"]`) : null;
+    if (el._on !== on) { if (el._on) el._on.classList.remove('active'); if (on) on.classList.add('active'); el._on = on; }
+    el.onclick = (e) => { const b = e.target.closest(`[data-${attr}]`); if (b) onPick(b.getAttribute(`data-${attr}`), b); };
+    return el;
+  }
+
+  function textEffectsHtml(key = 'textfx') {
     return `
       ${listBar(key, Catalog.GROUPS.textfx)}
-      <div class="caption-anim-grid">
-        ${favFirst('textfx', Catalog.TEXT_EFFECTS).filter(seen(key)).map((fx) => `
-          <button type="button" class="preset-card-rich ${active === fx.id ? 'active' : ''}" data-capanim="${fx.id}">
-            ${CaptionAss.unitFxOf({ captionAnim: fx.id }) ? `<canvas class="preset-swatch fx-swatch" data-live="textfx:${fx.id}" width="180" height="72"></canvas>` : `<div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>`}
+      ${gridHtml(key, 'caption-anim-grid', [listView[key], favList('textfx')], () => favFirst('textfx', Catalog.TEXT_EFFECTS).filter(seen(key)).map((fx) => `
+          <button type="button" class="preset-card-rich" data-capanim="${fx.id}">
+            ${CaptionAss.unitFxOf({ captionAnim: fx.id }) ? thumbHtml('textfx', fx.id, 'preset-swatch fx-swatch') : `<div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>`}
             <span>${fx.name}</span>${fx.id === 'none' ? '' : favStar('textfx', fx.id)}
-          </button>`).join('')}
-      </div>`;
+          </button>`).join(''))}`;
   }
 
   // ===== MOTION GRAPHICS =====
@@ -645,8 +701,8 @@
         <span>${escapeHtml(x.name)}</span><i class="mine-del" data-mine-del="${x.id}" title="Bỏ khỏi danh sách">×</i>
       </div>`;
     const card = (id, name) => `
-      <button type="button" class="preset-card-rich motion-card ${(mg ? mg.tpl : 'none') === id && clip && clip.type === 'text' ? 'active' : ''}" data-motion="${id}">
-        ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : `<canvas class="motion-demo" data-live="motion:${id}" width="240" height="176"></canvas>`}
+      <button type="button" class="preset-card-rich motion-card" data-motion="${id}">
+        ${id === 'none' ? '<div class="preset-swatch motion-none">⊘</div>' : thumbHtml('motion', id, 'motion-demo')}
         <span>${name}</span>${id === 'none' ? '' : favStar('motion', id)}
       </button>`;
     return `
@@ -664,7 +720,7 @@
         <textarea id="inpMotionLines" class="textarea-input" rows="2" placeholder="Chữ lớn">${escapeHtml(lay.lines.join('\n'))}</textarea>
         <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}
       ${listBar('motion', [MINE, ...Motion.GROUPS], `<button type="button" class="btn-secondary" id="btnMotionMine" title="Thêm tệp .mov, .webm của bạn">${localBusy ? `Dừng ${localBusy.done}/${localBusy.total}` : '+ Tệp'}</button>`)}
-      <div class="motion-grid">${card('none', 'Không')}${mineList.map(mineCard).join('')}${farList.map(farCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}</div>`;
+      ${gridHtml('motion', 'motion-grid', [listView.motion, favList('motion'), mineList.map((x) => x.id), farList.map((x) => x.id), [...remoteBusy.keys()]], () => `${card('none', 'Không')}${mineList.map(mineCard).join('')}${farList.map(farCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}`)}`;
   }
 
   // Áp mẫu ngay bằng cách sắp chữ có sẵn, rồi nhờ AI chỉnh lại nếu máy đã gắn key
@@ -756,10 +812,14 @@
   }
 
   function bindMotion(box) {
-    box.querySelectorAll('[data-far]').forEach((el) => el.addEventListener('click', () => takeRemoteMotion(el.dataset.far)));
+    const cur = getSelectedClip();
+    const list = mountGrid('motion', 'motion', cur && cur.type === 'text' ? (Motion.isMotion(cur) ? cur.mg.tpl : 'none') : '', applyMotion);
+    const fresh = !list._bound;
+    list._bound = true;
+    if (fresh) list.querySelectorAll('[data-far]').forEach((el) => el.addEventListener('click', () => takeRemoteMotion(el.dataset.far)));
     bindListBar(box, 'motion');
     $('btnMotionMine').addEventListener('click', importLocalMotions);
-    box.querySelectorAll('[data-mine]').forEach((el) => {
+    if (fresh) list.querySelectorAll('[data-mine]').forEach((el) => {
       const v = el.querySelector('video');
       el.addEventListener('pointerenter', () => { if (!v.src) v.src = v.dataset.src; v.play().catch(() => {}); });
       el.addEventListener('pointerleave', () => v.pause());
@@ -783,7 +843,6 @@
       scheduleAutosave();
       renderPreview();
     });
-    box.querySelectorAll('[data-motion]').forEach((b) => b.addEventListener('click', () => applyMotion(b.dataset.motion)));
     $('btnMotionAi')?.addEventListener('click', () => arrangeMotionWithAi());
     $('inpMotionAccent')?.addEventListener('input', (e) => {
       getTextTargets(getSelectedClip()).filter(Motion.isMotion).forEach((c) => { c.mg = { ...c.mg, accent: e.target.value }; });
@@ -800,7 +859,6 @@
     };
     $('inpMotionLines')?.addEventListener('input', editLayout);
     $('inpMotionSub')?.addEventListener('input', editLayout);
-    watchDemos(box);
   }
 
   // Phông của người dùng có thể nặng nên chỉ nạp khi ô hiện ra
@@ -819,17 +877,16 @@
     });
   }
 
-  function bindTextEffects(box) {
-    watchDemos(box);
-    box.querySelectorAll('[data-capanim]').forEach((btn) => btn.addEventListener('click', () => {
-      const id = btn.dataset.capanim;
+  function bindTextEffects(box, key = 'textfx') {
+    const cur = getSelectedClip();
+    mountGrid(key, 'capanim', cur && cur.type === 'text' ? textEffectOf(cur) : '', (id, btn) => {
       const picked = getSelectedClip();
       if (!picked || picked.type !== 'text') addTextClip(DEFAULT_TEXT);
       const n = applyTextStyle(getSelectedClip(), { captionAnim: id, karaoke: id === 'karaoke', mg: null }, 'Hiệu ứng chữ');
       renderMediaPanel();
       renderInspector();
       showToast(`${btn.querySelector('span').textContent}${n > 1 ? ` · ${n} chữ` : ''}`);
-    }));
+    });
   }
 
   // ===== YÊU THÍCH: bấm sao thì ghim lên đầu danh sách, nhớ qua mọi dự án =====
@@ -1490,12 +1547,13 @@
     const seen = new Map();
     const nameOf = (el) => { const base = el.id || el.className || el.tagName; const n = (seen.get(base) || 0) + 1; seen.set(base, n); return `${base}#${n}`; };
     const spots = new Map();
-    if (same) for (const el of [root, ...root.querySelectorAll('*')]) { const id = nameOf(el); if (el.scrollTop || el.scrollLeft) spots.set(id, [el.scrollTop, el.scrollLeft]); }
+    const all = () => [root, ...root.querySelectorAll('*:not(.preset-card-rich, .preset-card-rich *, svg *, option)')];
+    if (same) for (const el of all()) { const id = nameOf(el); if (el.scrollTop || el.scrollLeft) spots.set(id, [el.scrollTop, el.scrollLeft]); }
     draw();
     root.dataset.viewKey = key;
     if (!spots.size) return;
     seen.clear();
-    for (const el of [root, ...root.querySelectorAll('*')]) { const p = spots.get(nameOf(el)); if (p) { el.scrollTop = p[0]; el.scrollLeft = p[1]; } }
+    for (const el of all()) { const p = spots.get(nameOf(el)); if (p) { el.scrollTop = p[0]; el.scrollLeft = p[1]; } }
   }
 
   function renderMediaPanel() {
@@ -1817,7 +1875,7 @@
                 <span class="font-card-sub">${escapeHtml(f.cat)}</span>${favStar('font', f.id)}${f.face ? `<i class="mine-del" data-font-del="${escapeHtml(f.face)}" title="Xóa khỏi app">×</i>` : ''}${f.remote ? '<i class="far-get">⤓</i>' : ''}
               </div>`).join('') || '<div class="lib-empty">Không có kết quả</div>'}
           </div>`,
-        effects: () => textEffectsHtml(cur),
+        effects: () => textEffectsHtml(),
         motion: () => motionHtml(cur),
         ai: () => `
           <div class="quick-divider">Viết tiêu đề và kịch bản bằng AI · ${featureQuotaSummary('script')}</div>
@@ -1841,7 +1899,7 @@
                 `).join('')}
               </div>`}`
       };
-      body.innerHTML = `
+      const html = `
         <div class="subtool-pane">
           <div class="text-sub-row">
             ${subTabs([['fonts', 'Phông chữ'], ['effects', 'Hiệu ứng chữ'], ['motion', 'Motion Graphics'], ['ai', 'Viết bằng AI'], ['list', 'Danh sách']], sub, 'textsub')}
@@ -1850,6 +1908,8 @@
           ${sections[sub]()}
         </div>
       `;
+      const keep = { effects: 'textfx', motion: 'motion' }[sub];
+      if (keep) setPanel(body, html, keep); else body.innerHTML = html;
       body.querySelectorAll('[data-textsub]').forEach((b) => b.addEventListener('click', () => { state.textSub = b.dataset.textsub; renderMediaPanel(); }));
       $('chkSyncTextPanel').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); });
       if (sub === 'effects') { bindListBar(body, 'textfx'); return bindTextEffects(body); }
@@ -2020,73 +2080,64 @@
 
     if (tab === 'filters') {
       const cur = getSelectedClip();
-      body.innerHTML = `
+      setPanel(body, `
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Bộ lọc màu</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
           ${listBar('filter', Catalog.GROUPS.filter)}
-          <div class="preset-grid-compact">
-            ${favFirst('filter', Catalog.COLOR_FILTERS).filter(seen('filter')).map((p) => `
-              <button class="preset-card-rich ${cur && cur.filterPreset === p.id ? 'active' : ''}" data-filter="${p.id}">
+          ${gridHtml('filter', 'preset-grid-compact', [listView.filter, favList('filter')], () => favFirst('filter', Catalog.COLOR_FILTERS).filter(seen('filter')).map((p) => `
+              <button class="preset-card-rich" data-filter="${p.id}">
                 <div class="preset-thumb-img-wrap">
                   <img src="../assets/sample-portrait.jpg" loading="lazy" alt="${p.name}" style="filter:${p.css || 'none'};" />
                 </div>
                 <span>${p.name}</span>${p.id === 'none' ? '' : favStar('filter', p.id)}
               </button>
-            `).join('')}
-          </div>
+            `).join(''))}
         </div>
-      `;
+      `, 'filter');
       bindListBar(body, 'filter');
-      body.querySelectorAll('[data-filter]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const c = getSelectedClip();
-          if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
-          pushHistory();
-          c.filterPreset = btn.dataset.filter;
-          renderMediaPanel();
-          renderPreview();
-          showToast(`Đã áp dụng bộ lọc ${btn.querySelector('span').textContent}`);
-        });
+      mountGrid('filter', 'filter', cur ? cur.filterPreset || 'none' : '', (id, btn) => {
+        const c = getSelectedClip();
+        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        pushHistory();
+        c.filterPreset = id;
+        renderMediaPanel();
+        renderPreview();
+        showToast(`Đã áp dụng bộ lọc ${btn.querySelector('span').textContent}`);
       });
       return;
     }
 
     if (tab === 'effects') {
       const cur = getSelectedClip();
-      body.innerHTML = `
+      setPanel(body, `
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Hiệu ứng video</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
           ${listBar('effect', Catalog.GROUPS.effect)}
-          <div class="preset-grid-compact">
-            ${favFirst('effect', Catalog.VIDEO_EFFECTS).filter(seen('effect')).map((ef) => `
-              <button class="preset-card-rich ${cur && cur.effect === ef.id ? 'active' : ''}" data-effect="${ef.id}">
-                ${ef.fx ? `<canvas class="preset-thumb-img-wrap" data-live="effect:${ef.id}" width="180" height="125"></canvas>` : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
+          ${gridHtml('effect', 'preset-grid-compact', [listView.effect, favList('effect')], () => favFirst('effect', Catalog.VIDEO_EFFECTS).filter(seen('effect')).map((ef) => `
+              <button class="preset-card-rich" data-effect="${ef.id}">
+                ${ef.fx ? thumbHtml('effect', ef.id, 'preset-thumb-img-wrap') : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
                   <img src="../assets/sample-portrait.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
                 </div>`}
                 <span>${ef.name}</span>${ef.id === 'none' ? '' : favStar('effect', ef.id)}
               </button>
-            `).join('')}
-          </div>
+            `).join(''))}
         </div>
-      `;
-      watchDemos(body);
+      `, 'effect');
       bindListBar(body, 'effect');
-      body.querySelectorAll('[data-effect]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const c = getSelectedClip();
-          if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
-          pushHistory();
-          c.effect = btn.dataset.effect;
-          renderMediaPanel();
-          renderPreview();
-          showToast(`Đã chọn hiệu ứng ${btn.querySelector('span').textContent}`);
-        });
+      mountGrid('effect', 'effect', cur ? cur.effect || 'none' : '', (id, btn) => {
+        const c = getSelectedClip();
+        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        pushHistory();
+        c.effect = id;
+        renderMediaPanel();
+        renderPreview();
+        showToast(`Đã chọn hiệu ứng ${btn.querySelector('span').textContent}`);
       });
       return;
     }
@@ -2103,40 +2154,35 @@
 
     if (tab === 'transitions') {
       const cur = getSelectedClip();
-      body.innerHTML = `
+      setPanel(body, `
         <div class="subtool-pane">
           <div style="display:flex;justify-content:space-between;align-items:center;">
             <strong>Chuyển tiếp</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Gắn vào đầu clip đang chọn</span>
           </div>
           ${listBar('transition', Catalog.GROUPS.transition)}
-          <div class="preset-grid-compact">
-            ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).filter(seen('transition')).map((tr) => `
-              <button class="preset-card-rich ${cur && cur.transition === tr.id ? 'active' : ''}" data-trans="${tr.id}">
-                ${tr.tr ? `<canvas class="trans-thumb-wrap" data-live="trans:${tr.id}" width="180" height="125"></canvas>` : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
+          ${gridHtml('transition', 'preset-grid-compact', [listView.transition, favList('transition')], () => favFirst('transition', Catalog.VIDEO_TRANSITIONS).filter(seen('transition')).map((tr) => `
+              <button class="preset-card-rich" data-trans="${tr.id}">
+                ${tr.tr ? thumbHtml('trans', tr.id, 'trans-thumb-wrap') : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
                   <img class="tr-img-b" src="../assets/sample-scene-b.jpg" alt="${tr.name}" />
                   <div class="trans-seam"></div>
                 </div>`}
                 <span>${tr.name}</span>${tr.id === 'none' ? '' : favStar('transition', tr.id)}
               </button>
-            `).join('')}
-          </div>
+            `).join(''))}
         </div>
-      `;
-      watchDemos(body);
+      `, 'transition');
       bindListBar(body, 'transition');
-      body.querySelectorAll('[data-trans]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const c = getSelectedClip();
-          if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
-          pushHistory();
-          c.transition = btn.dataset.trans;
-          renderMediaPanel();
-          renderTimeline();
-          renderPreview();
-          showToast(FxPack.transitionFx(c.transition) && c.track === 'V1' && !findJoin(getFlatClips(), c) ? 'Chuyển tiếp cần một clip nằm sát phía trước' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
-        });
+      mountGrid('transition', 'trans', cur ? cur.transition || 'none' : '', (id, btn) => {
+        const c = getSelectedClip();
+        if (!c || c.type === 'text') return showToast('Hãy chọn một clip video hoặc ảnh trên timeline');
+        pushHistory();
+        c.transition = id;
+        renderMediaPanel();
+        renderTimeline();
+        renderPreview();
+        showToast(FxPack.transitionFx(c.transition) && c.track === 'V1' && !findJoin(getFlatClips(), c) ? 'Chuyển tiếp cần một clip nằm sát phía trước' : `Đã gắn chuyển tiếp ${btn.querySelector('span').textContent}`);
       });
       return;
     }
@@ -2285,12 +2331,12 @@
       const syncRow = `<label class="sync-text-toggle"><input type="checkbox" id="chkSyncText" ${picked > 1 || state.settings.syncText !== false ? 'checked' : ''} ${picked > 1 ? 'disabled' : ''} />${picked > 1 ? `Áp dụng cho ${picked} chữ đang chọn` : `Đồng bộ cả lớp ${escapeHtml(clip.track)}${targetCount > 1 ? ` · ${targetCount} chữ` : ''}`}</label>`;
       const bindSync = () => $('chkSyncText').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); renderMediaPanel(); });
       if (textTab === 'effects') {
-        bodyEl.innerHTML = `<div class="cc-section">${syncRow}${textEffectsHtml(clip, 'textfxIns')}</div>`;
+        setPanel(bodyEl, `<div class="cc-section">${syncRow}${textEffectsHtml('textfxIns')}</div>`, 'textfxIns');
         footerEl.innerHTML = '<button class="btn-secondary" id="btnDeselectClip">Về Chi tiết dự án</button>';
         $('btnDeselectClip').addEventListener('click', () => { state.selectedClipId = null; renderTimeline(); renderInspector(); });
         bindSync();
         bindListBar(bodyEl, 'textfxIns', renderInspector);
-        bindTextEffects(bodyEl);
+        bindTextEffects(bodyEl, 'textfxIns');
         return;
       }
       const fontId = clip.fontFamily || 'Anton';
@@ -3500,7 +3546,8 @@
     const b = Math.max(20, 100 + (adj.brightness || 0) + exp * 0.8 + hi * 0.25 + sh * 0.25 + wh * 0.2 + bl * 0.2 + br * 0.25 + fd * 0.2);
     const c = Math.max(20, 100 + (adj.contrast || 0) + cl * 0.35 - fd * 0.35 + (clip.enhance ? 6 : 0));
     const s = Math.max(0, 100 + (adj.saturation || 0) + br * 0.25 + (clip.enhance ? 5 : 0));
-    const parts = [`brightness(${b.toFixed(0)}%)`, `contrast(${c.toFixed(0)}%)`, `saturate(${s.toFixed(0)}%)`];
+    // Mức mặc định thì bỏ hẳn, vì bộ lọc 100% vẫn tốn máy ở mọi khung hình
+    const parts = [['brightness', b], ['contrast', c], ['saturate', s]].filter(([, v]) => v.toFixed(0) !== '100').map(([k, v]) => `${k}(${v.toFixed(0)}%)`);
 
     if (temp > 0) parts.push(`sepia(${Math.min(60, temp).toFixed(0)}%)`);
     if (temp < 0) parts.push(`hue-rotate(${(temp * 0.5).toFixed(0)}deg)`);
@@ -4244,8 +4291,8 @@
   const _scratch = [];
   function getScratchCanvas(slot, w, h) {
     const c = _scratch[slot] || (_scratch[slot] = document.createElement('canvas'));
-    c.width = w;
-    c.height = h;
+    // Cùng cỡ thì chỉ xóa, không xin lại bộ nhớ ở mỗi khung hình
+    if (c.width === w && c.height === h) c.getContext('2d').reset(); else { c.width = w; c.height = h; }
     return c;
   }
 
@@ -4467,7 +4514,7 @@
             if (!clipLut && baseCss) {
               const tinted = getScratchCanvas(3, offW, offH);
               const tctx = tinted.getContext('2d');
-              tctx.filter = baseCss;
+              tctx.filter = baseCss || 'none';
               tctx.drawImage(src, 0, 0);
               tctx.filter = 'none';
               ctx.filter = adjCssGlobal || 'none';
@@ -6744,6 +6791,7 @@
     if (!api || !api.tools) return;
     Tools.init({
       state, api, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
+      paintDemo: (kind, ...a) => DEMO_PAINT[kind](...a), fontsOfMotion: Motion.fontsOf, loadFonts: Fonts.loadAll,
       toast: showToast,
       refresh: refreshAll,
       rerender: renderMediaPanel,

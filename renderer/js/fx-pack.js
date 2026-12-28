@@ -264,8 +264,6 @@
   // Các hiệu ứng cũ có hạt rơi trước đây chỉ có ở xem trước, nay xuất cùng một lớp phủ
   for (const [id, ov] of [['rain_drop', 'rain'], ['snow_fall', 'snow'], ['bokeh_gold', 'gold'], ['sparkle_star', 'sparkle'], ['sun_flare', 'sun']]) fxOf.set(id, { ov });
   const effectFx = (id) => fxOf.get(id) || {};
-  // Mẫu không đổi theo thời gian thì ô mẫu chỉ cần vẽ một lần
-  const isStill = (id) => { const { mv, ov, px } = effectFx(id); return !mv && !ov && (!px || (px.t ? !/strip|lay/.test(px.t) : !/ghost|rgb/.test(px))); };
 
   // Gói mở rộng đăng ký thêm mẫu, kiểu biến đổi hình và bộ lọc SVG phụ qua add()
   const PX = {};
@@ -735,5 +733,5 @@
   }
 
   const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
-  return { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, transitionFx, transitionFrames, planTransitions, svgDefs, isStill, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  return { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
 });

@@ -4673,3 +4673,8 @@ img.motion-demo { object-fit: contain; display: block; }
 .kho-guide ol { margin: 6px 0; padding-left: 20px; }
 .kho-guide p { margin: 0; }
 .kho-guide b { color: var(--text-primary); font-weight: 600; }
+.live-thumb { background-repeat: no-repeat; }
+.preset-grid-compact, .caption-anim-grid, .motion-grid { contain: layout style; }
+.live-thumb canvas { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.live-thumb.on { background-image: none !important; }
+.motion-demo.on { background-image: linear-gradient(160deg, #56738c, #34495c) !important; background-size: 100% 100% !important; }

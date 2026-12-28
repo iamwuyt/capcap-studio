@@ -528,6 +528,20 @@ const tests = [
     }
     await menu('go-home'); await sleep(500);
   }],
+  ['Ô mẫu: có ảnh sẵn, chọn mẫu không dựng lại danh sách, rê chuột chỉ chạy một ô', async () => {
+    await openProject(makeProject('OM', [{ ...video, duration: 3 }], media));
+    await openTab('text');
+    await js(`document.querySelector('[data-textsub="motion"]').click();window._luoi=document.querySelector('.motion-grid');window._luoi.children[9].click();0`);
+    await until(() => js(`document.querySelectorAll('.tl-clip.text').length===1`), 'thêm motion');
+    await sleep(300);
+    assert(await js(`window._luoi.isConnected && document.querySelector('.motion-grid')===window._luoi && window._luoi.querySelectorAll('.active').length===1 && window._luoi.children[9].classList.contains('active')`), 'Danh sách phải được giữ nguyên');
+    assert.strictEqual(await js(`[...document.querySelectorAll('.live-thumb')].filter((e) => !e.style.backgroundImage).length`), 0);
+    await js(`for (const i of [4, 7]) window._luoi.children[i].dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));0`);
+    await until(() => js(`document.querySelectorAll('.live-thumb canvas').length===1 && window._luoi.children[7].contains(document.querySelector('.live-thumb canvas'))`), 'chạy thử ô đang rê');
+    await js(`document.body.dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));0`);
+    assert.strictEqual(await js(`document.querySelectorAll('.live-thumb canvas').length`), 0);
+    await menu('go-home'); await sleep(500);
+  }],
   ['Tách chú thích dài thành câu 4–6 chữ, giữ lời, giữ kiểu, nối liền thời gian', async () => {
     const cap = (id, words, start, duration) => ({ ...text(id, words, start), duration, caption: true, color: '#ffcc00', yPos: 60 });
     const long = 'Lời yêu thương chưa từng muốn nói rằng';
