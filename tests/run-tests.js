@@ -30,6 +30,11 @@ const jsFiles = [
   'renderer/js/ratios.js',
   'renderer/js/fx-pack.js',
   'renderer/js/text-fx.js',
+  'renderer/js/text-fx-more.js',
+  'renderer/js/fx-shapes.js',
+  'renderer/js/fx-filters.js',
+  'renderer/js/fx-effects.js',
+  'renderer/js/fx-transitions.js',
   'renderer/js/motion-pack.js',
   'renderer/js/motion-graphics.js',
   'renderer/js/motion-scenes.js',
@@ -279,10 +284,10 @@ for (const f of catalog.VIETNAMESE_FONTS) {
   assert(f.sample && f.sample.length > 0);
 }
 assert.strictEqual(new Set(catalog.VIETNAMESE_FONTS.map((f) => f.sample)).size, 30, '30 mau van ban phai khac nhau');
-assert.strictEqual(catalog.VIDEO_EFFECTS.length, 101);
-assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 101);
-assert.strictEqual(catalog.COLOR_FILTERS.length, 101);
-assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 112);
+assert.strictEqual(catalog.VIDEO_EFFECTS.length, 301);
+assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 301);
+assert.strictEqual(catalog.COLOR_FILTERS.length, 301);
+assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 312);
 for (const ca of catalog.CAPTION_ANIMATIONS) {
   assert(ca.mode && ca.style, `Hieu ung chu thich ${ca.id} thieu mode hoac style`);
 }
@@ -875,13 +880,20 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert.strictEqual(new Set(Duo.map((t) => JSON.stringify([t.spec.lay, t.spec.fill, t.spec.in]))).size, Duo.length, 'Moi mau chu phoi phai co cach ghep rieng');
   const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
   for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
-  for (const list of [catalog.VIDEO_EFFECTS, catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 101, 'Moi loai du 100 mau, chua ke muc Khong');
+  for (const list of [catalog.VIDEO_EFFECTS, catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 301, 'Moi loai du 300 mau, chua ke muc Khong');
+  for (const [k, list] of [['filter', catalog.COLOR_FILTERS], ['effect', catalog.VIDEO_EFFECTS], ['transition', catalog.VIDEO_TRANSITIONS], ['textfx', catalog.TEXT_EFFECTS]]) assert(list.slice(1).every((x) => catalog.GROUPS[k].includes(x.group)), `${k}: mau nao cung phai thuoc mot nhom`);
+  // Hieu ung chu: hai mau bat ky phai chuyen dong khac nhau
+  const vet = TextFx.LIST.map(({ def }) => { const v = []; for (let t = 0; t < 3; t += 1 / 30) for (let i = 0; i < 9; i++) { const w = Math.floor(i / 3); const [j, n, x] = def.u === 'c' ? [i, 9, (i - 4) * 0.6] : (def.u === 'w' ? [w, 3, (w - 1) * 1.9] : [0, 1, 0]); const s = TextFx.stateOf(def, j, n, x, t, 3, { start: w * 0.7, end: w * 0.7 + 0.7 }); v.push(s.x * s.a, s.y * s.a, s.s * s.sx * s.a, s.s * s.sy * s.a, s.a, s.k, s.r / 40); } assert(v.every(Number.isFinite)); return v; });
+  vet.forEach((a, i) => vet.slice(0, i).forEach((b, j) => { let d = 0; for (let k = 0; k < a.length; k++) d = Math.max(d, Math.abs(a[k] - b[k])); assert(d > 0.05, `Hieu ung chu ${TextFx.LIST[i].name} giong ${TextFx.LIST[j].name}: ${d.toFixed(3)}`); }));
+  // Bieu thuc chuyen dong phai tinh duoc o moi thoi diem
+  for (const e of FxPack.VIDEO_EFFECTS) for (const f of Object.values(e.fx.mv || {})) for (const t of [0, 0.37, 1.9, 7.3]) assert(Number.isFinite(FxPack.ev(f, t)), `${e.name}: ${f}`);
+  for (const x of FxPack.VIDEO_TRANSITIONS) for (const f of [...Object.values(x.tr.a || {}), ...Object.values(x.tr.b || {})]) for (const p of [0, 0.3, 0.5, 0.77, 1]) assert(Number.isFinite(FxPack.ev(f, p)), `${x.name}: ${f}`);
   assert.strictEqual(MotionList.length, 100);
   const KhoPhong = require('../renderer/js/font-catalog').FONTS;
   const coPhong = new Set([...Object.keys(Ass.FONTS), ...KhoPhong.map((f) => f.name)]);
   MotionLib.TEMPLATES.forEach((t) => [t.font, t.font2, ...(t.fonts || [])].filter(Boolean).forEach((f) => assert(coPhong.has(f), `${t.name} dung phong khong co: ${f}`)));
   Duo.forEach((t) => [t.font, t.font2].forEach((f) => { const k = KhoPhong.find((x) => x.name === f); assert(!k || k.them, `${f} phai di kem app de mau chay khi mat mang`); }));
-  assert(uniq(FxPack.VIDEO_EFFECTS, (e) => JSON.stringify(e.fx)) && uniq(MotionList.slice(1), (m) => JSON.stringify([m.spec.back, m.spec.front])), 'Moi mau phai co cach ve rieng');
+  assert(uniq(FxPack.VIDEO_EFFECTS, (e) => JSON.stringify(e.fx, (k, v) => (typeof v === 'function' ? String(v) : v))) && uniq(MotionList.slice(1), (m) => JSON.stringify([m.spec.back, m.spec.front])), 'Moi mau phai co cach ve rieng');
   // Hai bo loc bat ky phai cho mau khac nhau ro tren cung mot bang mau
   const bang = [0.05, 0.3, 0.55, 0.85].flatMap((r) => [0.1, 0.45, 0.9].flatMap((g) => [0.05, 0.5, 0.9].map((b) => [r, g, b])));
   const ra = FxPack.COLOR_FILTERS.map((f) => bang.flatMap((c) => FxPack.colorAt(f.g, c)));

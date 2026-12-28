@@ -271,10 +271,11 @@
       ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize);
       ctx.rotate((s.r * Math.PI) / 180);
       ctx.scale(s.s * s.sx, s.s * s.sy);
+      if (s.k) ctx.transform(1, 0, s.k, 1, 0, 0);
       if (hot) ctx.fillStyle = hot.has(u.word) ? hotColor(tc) : st.color;
       paint(u.t);
       ctx.restore();
-      if (hot && def.u === 'l') { ctx.save(); ctx.globalAlpha = base * s.a; ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize); ctx.rotate((s.r * Math.PI) / 180); ctx.scale(s.s * s.sx, s.s * s.sy); paintHot(ctx, tc, u.t, first[i], -ctx.measureText(u.t).width / 2, 0); ctx.restore(); }
+      if (hot && def.u === 'l') { ctx.save(); ctx.globalAlpha = base * s.a; ctx.translate(u.x + s.x * st.fontSize, u.y + s.y * st.fontSize); ctx.rotate((s.r * Math.PI) / 180); ctx.scale(s.s * s.sx, s.s * s.sy); if (s.k) ctx.transform(1, 0, s.k, 1, 0, 0); paintHot(ctx, tc, u.t, first[i], -ctx.measureText(u.t).width / 2, 0); ctx.restore(); }
     });
   }
 
@@ -482,17 +483,20 @@
         const off = dy * bs * s.s * s.sy;
         const pos = { x: rnd(st.x + lx * Math.cos(rot) - ly * Math.sin(rot) - off * Math.sin(ang)), y: rnd(st.y + lx * Math.sin(rot) + ly * Math.cos(rot) + off * Math.cos(ang)) };
         const state = { ...still, scale: s.s, rot: s.r, alpha: s.a };
+        // libass nghiêng xéo quanh đỉnh dòng, Canvas nghiêng quanh tâm chữ: dời lại cho trùng
+        if (s.k) { const d = s.k * s.s * s.sx * bs * (dy - (st.fontSize * font.ratio) / 2); pos.x = rnd(pos.x + d * Math.cos(ang)); pos.y = rnd(pos.y + d * Math.sin(ang)); }
         const stretch = Math.abs(s.sx - 1) + Math.abs(s.sy - 1) > 0.002 ? `\\fscx${rnd(100 * s.sx, 1)}\\fscy${rnd(100 * s.sy, 1)}` : '';
+        const skew = s.k ? `\\fax${rnd(s.k, 3)}` : '';
         const from = (run.from - 0.5) / fps;
         const to = (run.to + 0.5) / fps;
         const plainBody = assEscape(u.t);
         const body = !hot ? plainBody : (fx.u === 'l' ? hotBody(u.t, unitFirst[units.indexOf(u)]) : (hot.has(u.word) ? hotTag + plainBody : plainBody));
-        if (hard || soft) emit(1, from, to, `${textTags(state, { x: pos.x + (hard ? 3 : 0), y: pos.y + (hard ? 4 : 0) }, 5, { color: '#000000', stroke: '#000000' })}${stretch}${soft ? '\\blur6' : ''}`, plainBody);
-        emit(3, from, to, textTags(state, pos, 5) + stretch, body);
+        if (hard || soft) emit(1, from, to, `${textTags(state, { x: pos.x + (hard ? 3 : 0), y: pos.y + (hard ? 4 : 0) }, 5, { color: '#000000', stroke: '#000000' })}${stretch}${skew}${soft ? '\\blur6' : ''}`, plainBody);
+        emit(3, from, to, textTags(state, pos, 5) + stretch + skew, body);
       };
       for (let k = k0; k <= k1; k++) {
         unitStates(tc, fx, units, k / fps - start).forEach((s, i) => {
-          const key = [rnd(s.x, 3), rnd(s.y, 3), rnd(s.s, 3), rnd(s.sx, 3), rnd(s.sy, 3), rnd(s.r, 1), rnd(s.a)].join('|');
+          const key = [rnd(s.x, 3), rnd(s.y, 3), rnd(s.s, 3), rnd(s.sx, 3), rnd(s.sy, 3), rnd(s.r, 1), rnd(s.k, 3), rnd(s.a)].join('|');
           const run = live[i];
           if (run && run.key === key) { run.to = k; return; }
           if (run) close(units[i], run);

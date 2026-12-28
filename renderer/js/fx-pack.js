@@ -107,6 +107,7 @@
     });
   }
 
+  const filterOf = (f) => ({ ...f, css: `url(#cf-${f.id})`, ffmpeg: colorFf(f.g) });
   const F = (id, name, s) => ({ id, name, g: s.tones ? toneMap(s.tones) : grade(s) });
   const COLOR_FILTERS = [
     F('p_porcelain', 'Da sứ', { sat: 0.82, bri: 0.07, gam: 1.14, hi: [0.02, 0, 0.05] }),
@@ -180,7 +181,7 @@
     F('t_berry', 'Hai tông dâu rừng', { tones: ['#12071f', '#5a1249', '#c22a6b', '#f79ab0', '#fff0ee'] }),
     F('x_ultraviolet', 'Tia cực tím', { sat: 0.9, con: 1.18, mid: [0.06, -0.18, 0.2], sh: [0.05, 0, 0.16] }),
     F('x_mintchoc', 'Bạc hà socola', { sat: 0.6, con: 1.1, sh: [0.13, 0.04, 0], hi: [-0.16, 0.02, -0.03] })
-  ].map((f) => ({ ...f, css: `url(#cf-${f.id})`, ffmpeg: colorFf(f.g) }));
+  ].map(filterOf);
 
   // ===== HIỆU ỨNG =====
   // mv: chuyển động (x, y theo tỷ lệ khung; s, sx, sy tỷ lệ; r độ; o độ hiện). g: màu. px: biến đổi hình. ov: lớp phủ lặp 4 giây
@@ -257,20 +258,36 @@
     ['o_droplets', 'Giọt nước trên kính', { ov: 'droplets' }],
     ['o_paparazzi', 'Đèn chớp máy ảnh', { ov: 'paparazzi' }]
   ];
-  const VIDEO_EFFECTS = EFFECT_DEFS.map(([id, name, fx]) => ({ id, name, css: fx.g ? `url(#cf-${id})` : '', ffmpeg: fx.g ? colorFf(fx.g) : '', anim: '', fx }));
+  const effectOf = ([id, name, fx, group]) => ({ id, group, name, css: fx.g ? `url(#cf-${id})` : '', ffmpeg: fx.g ? colorFf(fx.g) : '', anim: '', fx });
+  const VIDEO_EFFECTS = EFFECT_DEFS.map(effectOf);
   const fxOf = new Map(VIDEO_EFFECTS.map((e) => [e.id, e.fx]));
   // Các hiệu ứng cũ có hạt rơi trước đây chỉ có ở xem trước, nay xuất cùng một lớp phủ
   for (const [id, ov] of [['rain_drop', 'rain'], ['snow_fall', 'snow'], ['bokeh_gold', 'gold'], ['sparkle_star', 'sparkle'], ['sun_flare', 'sun']]) fxOf.set(id, { ov });
   const effectFx = (id) => fxOf.get(id) || {};
+  // Mẫu không đổi theo thời gian thì ô mẫu chỉ cần vẽ một lần
+  const isStill = (id) => { const { mv, ov, px } = effectFx(id); return !mv && !ov && (!px || (px.t ? !/strip|lay/.test(px.t) : !/ghost|rgb/.test(px))); };
+
+  // Gói mở rộng đăng ký thêm mẫu, kiểu biến đổi hình và bộ lọc SVG phụ qua add()
+  const PX = {};
+  const EXTRA_DEFS = [];
+  function add({ filters = [], effects = [], transitions = [], overlays = {}, px = {}, defs = [] }) {
+    COLOR_FILTERS.push(...filters.map(filterOf));
+    effects.map(effectOf).forEach((e) => { VIDEO_EFFECTS.push(e); fxOf.set(e.id, e.fx); });
+    transitions.forEach((x) => { VIDEO_TRANSITIONS.push(x); trOf.set(x.id, x.tr); });
+    Object.assign(OVERLAYS, overlays);
+    Object.assign(PX, px);
+    EXTRA_DEFS.push(...defs);
+  }
 
   function svgDefs() {
-    return [...COLOR_FILTERS.map((f) => colorSvg(`cf-${f.id}`, f.g)), ...VIDEO_EFFECTS.filter((e) => e.fx.g).map((e) => colorSvg(`cf-${e.id}`, e.fx.g)),
+    return [...EXTRA_DEFS, ...COLOR_FILTERS.map((f) => colorSvg(`cf-${f.id}`, f.g)), ...VIDEO_EFFECTS.filter((e) => e.fx.g).map((e) => colorSvg(`cf-${e.id}`, e.fx.g)),
       ...['1 0 0 0 0 0 0 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 1 0 0 0 0 0 0 0 0', '0 0 0 0 0 0 0 0 0 0 0 0 1 0 0'].map((v, i) => `<filter id="ch-${i}" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="${v} 0 0 0 1 0"/></filter>`)].join('');
   }
 
   // --- Biến đổi hình: cặp hàm canvas và FFmpeg ---
   const RGB_ON = 'lt(mod(t,0.8),0.2)';
   function drawPx(kind, c, src, w, h, t) {
+    if (kind.t) return PX[kind.t].draw(kind, c, src, w, h, t);
     const im = (...a) => c.drawImage(src, ...a);
     const flip = (sx, sy, fn) => { c.save(); c.translate(sx < 0 ? w : 0, sy < 0 ? h : 0); c.scale(sx, sy); fn(); c.restore(); };
     if (kind === 'mirror_x') { im(0, 0, w / 2, h, 0, 0, w / 2, h); flip(-1, 1, () => im(0, 0, w / 2, h, 0, 0, w / 2, h)); } else if (kind === 'mirror_y') { im(0, 0, w, h / 2, 0, 0, w, h / 2); flip(1, -1, () => im(0, 0, w, h / 2, 0, 0, w, h / 2)); } else if (kind === 'kaleido') {
@@ -321,6 +338,7 @@
   function pxFf(kind, parts, inp, out, k, w, h) {
     const E = 'format=gbrp';
     const end = `,scale=${w}:${h},setsar=1,format=yuv420p[${out}]`;
+    if (kind.t) return void PX[kind.t].ff(kind, parts, inp, end, k, w, h);
     if (kind === 'mirror_x') parts.push(`[${inp}]${E},crop=${w / 2}:${h}:0:0,split=2[${k}1][${k}2]`, `[${k}2]hflip[${k}3]`, `[${k}1][${k}3]hstack${end}`);
     else if (kind === 'mirror_y') parts.push(`[${inp}]${E},crop=${w}:${h / 2}:0:0,split=2[${k}1][${k}2]`, `[${k}2]vflip[${k}3]`, `[${k}1][${k}3]vstack${end}`);
     else if (kind === 'kaleido') parts.push(`[${inp}]${E},crop=${w / 2}:${h / 2}:${Math.round(w / 4)}:${Math.round(h / 4)},split=2[${k}1][${k}2]`, `[${k}2]hflip[${k}3]`, `[${k}1][${k}3]hstack,split=2[${k}4][${k}5]`, `[${k}5]vflip[${k}6]`, `[${k}4][${k}6]vstack${end}`);
@@ -492,8 +510,19 @@
     sparkle(c, W, H, t, u) { for (let i = 0; i < 30; i++) { const k = Math.pow(Math.max(0, Math.sin(TAU * loop(t, 1 + (i % 3), rnd(i, 3)))), 2); if (k < 0.02) continue; c.save(); c.translate(rnd(i, 1) * W, rnd(i, 2) * H); c.globalAlpha = k; c.fillStyle = '#fffbe6'; star(c, 4, (6 + rnd(i, 4) * 12) * u * k, 1.4 * u); c.fill(); c.restore(); } },
     sun(c, W, H, t) { const k = 0.9 + 0.1 * Math.sin(TAU * loop(t, 1)); glow(c, W * 0.85, H * 0.1, Math.max(W, H) * 0.5 * k, ['rgba(255,250,220,0.85)', 'rgba(255,205,110,0.32)', 'rgba(255,170,60,0)']); [[0.6, 0.3, 0.05], [0.45, 0.45, 0.03], [0.25, 0.65, 0.08]].forEach(([x, y, r]) => glow(c, W * x, H * y, Math.max(W, H) * r, ['rgba(255,220,150,0.28)', 'rgba(255,200,120,0.2)', 'rgba(255,200,120,0)'])); }
   };
+  let ownCanvas = null;
   function drawOverlay(name, c, W, H, t) {
     if (!OVERLAYS[name]) return;
+    // Mẫu có khoét lỗ phải vẽ trên khung riêng để không khoét luôn vào hình bên dưới
+    if (OVERLAYS[name].own && !c._own) {
+      ownCanvas = ownCanvas || document.createElement('canvas');
+      ownCanvas.width = W; ownCanvas.height = H;
+      const o = ownCanvas.getContext('2d');
+      o._own = true;
+      drawOverlay(name, o, W, H, t);
+      c.drawImage(ownCanvas, 0, 0);
+      return;
+    }
     c.save();
     // Cộng một chút để mốc khung không rơi về phía dưới do sai số số thực
     OVERLAYS[name](c, W, H, fract((t + 1e-5) / LOOP) * LOOP, Math.min(W, H) / 360);
@@ -512,7 +541,7 @@
   const cells = (cols, fn) => (c, W, H, p) => { const s = W / cols; const rows = Math.ceil(H / s); c.fillStyle = '#fff'; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) fn(c, x, y, s, p, cols, rows); };
   const edgeWipe = (edge) => (c, W, H, p) => { const y0 = H * (1.15 - 1.3 * p); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, H); for (let i = 0; i <= 60; i++) c.lineTo((i / 60) * W, y0 + edge(i / 60, p) * H); c.lineTo(W, H); c.fill(); };
   const torn = (k) => 0.018 * Math.sin(k * 41) + 0.012 * Math.sin(k * 97 + 1) + 0.008 * (rnd(Math.floor(k * 60), 1) - 0.5) * 2;
-  const T = (id, name, tr) => ({ id: `t2_${id}`, name, kind: 'pack', xfade: '', tr });
+  const T = (id, name, tr, group) => ({ id: `t2_${id}`, group, name, kind: 'pack', xfade: '', tr });
   const VIDEO_TRANSITIONS = [
     T('star', 'Mở ngôi sao', { mask: iris((c, r) => star(c, 5, r * 1.35, r * 0.58)) }),
     T('heart', 'Mở trái tim', { mask: iris((c, r) => heart(c, r * 1.15)) }),
@@ -705,5 +734,6 @@
     parts.push(`[${cur}]${end}[${out}]`);
   }
 
-  return { RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
+  return { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, transitionFx, transitionFrames, planTransitions, svgDefs, isStill, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
 });

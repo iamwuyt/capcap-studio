@@ -15,7 +15,7 @@
 
   // u: đơn vị (c chữ cái, w từ, l dòng) · g: nhịp cách nhau · d: thời lượng vào · ord: thứ tự
   // in(p, i, n, x): lúc vào, x là vị trí ngang so với tâm (em) · timed: bám giờ từng từ · now(k): từ đang đọc · loop(t, i): lặp mãi
-  // Trả về x, y (em), s, sx, sy, r (độ), a
+  // Trả về x, y (em), s, sx, sy, r (độ), k (xéo ngang theo chiều cao), a
   const FX = [
     ['ch_rain', 'Mưa chữ', { u: 'c', g: 0.05, d: 0.45, in: (p) => ({ y: -2.4 * (1 - out(p)), a: fast(p) }) }],
     ['ch_rise', 'Mọc mầm', { u: 'c', g: 0.045, d: 0.5, in: (p) => ({ y: 0.55 * (1 - back(p)), sy: Math.max(0.02, back(p)), a: fast(p) }) }],
@@ -114,8 +114,8 @@
 
   // Trạng thái đơn vị thứ i / n tại giây t tính từ đầu clip. word: {start, end} tính từ đầu clip, nw: số từ
   function stateOf(def, i, n, x, t, dur, word) {
-    const s = { x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, a: 1 };
-    const put = (v) => { for (const k of Object.keys(v)) { if (k === 'x' || k === 'y' || k === 'r') s[k] += v[k]; else s[k] *= v[k]; } };
+    const s = { x: 0, y: 0, s: 1, sx: 1, sy: 1, r: 0, k: 0, a: 1 };
+    const put = (v) => { for (const k of Object.keys(v)) { if (k === 'x' || k === 'y' || k === 'r' || k === 'k') s[k] += v[k]; else s[k] *= v[k]; } };
     if (def.in) {
       // Câu ngắn thì dồn nhịp lại để kịp hiện đủ trước nửa clip
       const span = (def.g || 0) * Math.max(0, n - 1) + def.d;
@@ -131,10 +131,15 @@
     }
     if (def.life) put(def.life(clamp01(t / dur)));
     if (def.loop) put(def.loop(t, i));
-    if (def.out) { const d = Math.min(0.35, dur * 0.3); if (t > dur - d) put(def.out(clamp01((t - dur + d) / d))); }
+    if (def.out) { const d = Math.min(0.35, dur * 0.3); if (t > dur - d) put(def.out(clamp01((t - dur + d) / d), i, n, x)); }
     s.a = clamp01(s.a);
     return s;
   }
 
-  return { LIST, get, stateOf };
+  // Gói mở rộng: [mã, tên, công thức], nhóm
+  function add(group, rows) {
+    rows.forEach(([id, name, def]) => { LIST.push({ id, name, def, group }); byId.set(id, def); });
+  }
+
+  return { LIST, get, stateOf, add, kit: { clamp01, rnd, TAU, out, back, elastic, bounce, io, fast } };
 });

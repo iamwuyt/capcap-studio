@@ -576,17 +576,19 @@
     demoLast = now;
     demoSeen.forEach((cv) => {
       const [kind, id] = cv.dataset.live.split(':');
+      if (cv._still) return;
       const t0 = cv._t0 || (cv._t0 = now);
-      try { DEMO_PAINT[kind](cv.getContext('2d'), cv.width, cv.height, (now - t0) / 1000, id, cv); } catch (_) { demoSeen.delete(cv); }
+      try { DEMO_PAINT[kind](cv.getContext('2d'), cv.width, cv.height, (now - t0) / 1000, id, cv); cv._still = kind === 'effect' && FxPack.isStill(id) && demoImage('p').naturalWidth > 0; } catch (_) { demoSeen.delete(cv); }
     });
   }
   const watchDemos = (box) => box.querySelectorAll('canvas[data-live]').forEach((cv) => demoWatch.observe(cv));
 
-  function textEffectsHtml(clip) {
+  function textEffectsHtml(clip, key = 'textfx') {
     const active = clip && clip.type === 'text' ? textEffectOf(clip) : '';
     return `
+      ${listBar(key, Catalog.GROUPS.textfx)}
       <div class="caption-anim-grid">
-        ${favFirst('textfx', Catalog.TEXT_EFFECTS).map((fx) => `
+        ${favFirst('textfx', Catalog.TEXT_EFFECTS).filter(seen(key)).map((fx) => `
           <button type="button" class="preset-card-rich ${active === fx.id ? 'active' : ''}" data-capanim="${fx.id}">
             ${CaptionAss.unitFxOf({ captionAnim: fx.id }) ? `<canvas class="preset-swatch fx-swatch" data-live="textfx:${fx.id}" width="180" height="72"></canvas>` : `<div class="preset-swatch fx-swatch" data-fx="${fx.id}"><b>Văn</b> <i>bản</i></div>`}
             <span>${fx.name}</span>${fx.id === 'none' ? '' : favStar('textfx', fx.id)}
@@ -596,27 +598,28 @@
 
   // ===== MOTION GRAPHICS =====
   const MINE = Fonts.MINE;
-  const listView = { motion: { q: '', cat: 'Tất cả' }, font: { q: '', cat: 'Tất cả' } };
+  const listView = Object.fromEntries(['motion', 'font', 'filter', 'effect', 'transition', 'textfx', 'textfxIns'].map((k) => [k, { q: '', cat: 'Tất cả' }]));
+  const seen = (key) => (x) => x.id === 'none' || inView(key, x.name, x.group);
   let localMotions = [];
   let localBusy = null;
   let remoteMotions = [];
   const remoteBusy = new Map();
   const plainText = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   const inView = (key, name, cat) => { const v = listView[key]; return (v.cat === 'Tất cả' || v.cat === cat) && plainText(v.q).split(/\s+/).every((w) => plainText(name).includes(w)); };
-  const listBar = (key, cats, add) => `
+  const listBar = (key, cats, add = '') => `
     <div class="lib-bar">
       <input type="text" class="text-input" data-list-q="${key}" placeholder="Tìm..." value="${escapeHtml(listView[key].q)}" />
       <select class="select-input" data-list-cat="${key}">${['Tất cả', ...cats].map((c) => `<option ${c === listView[key].cat ? 'selected' : ''}>${escapeHtml(c)}</option>`).join('')}</select>
       ${add}
     </div>`;
   let listTyping = 0;
-  function bindListBar(box, key) {
-    box.querySelector(`[data-list-cat="${key}"]`).addEventListener('change', (e) => { listView[key].cat = e.target.value; renderMediaPanel(); });
+  function bindListBar(box, key, redo = renderMediaPanel) {
+    box.querySelector(`[data-list-cat="${key}"]`).addEventListener('change', (e) => { listView[key].cat = e.target.value; redo(); });
     box.querySelector(`[data-list-q="${key}"]`).addEventListener('input', (e) => {
       listView[key].q = e.target.value;
       clearTimeout(listTyping);
       listTyping = setTimeout(() => {
-        renderMediaPanel();
+        redo();
         const next = document.querySelector(`[data-list-q="${key}"]`);
         if (next) { next.focus(); next.setSelectionRange(next.value.length, next.value.length); }
       }, 180);
@@ -1849,7 +1852,7 @@
       `;
       body.querySelectorAll('[data-textsub]').forEach((b) => b.addEventListener('click', () => { state.textSub = b.dataset.textsub; renderMediaPanel(); }));
       $('chkSyncTextPanel').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); });
-      if (sub === 'effects') return bindTextEffects(body);
+      if (sub === 'effects') { bindListBar(body, 'textfx'); return bindTextEffects(body); }
       if (sub === 'motion') return bindMotion(body);
       $('btnAddDefaultText')?.addEventListener('click', () => addTextClip(DEFAULT_TEXT, null, 3, curFont));
       $('btnSaveJsonTpl')?.addEventListener('click', async () => {
@@ -2023,11 +2026,12 @@
             <strong>Bộ lọc màu</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
+          ${listBar('filter', Catalog.GROUPS.filter)}
           <div class="preset-grid-compact">
-            ${favFirst('filter', Catalog.COLOR_FILTERS).map((p) => `
+            ${favFirst('filter', Catalog.COLOR_FILTERS).filter(seen('filter')).map((p) => `
               <button class="preset-card-rich ${cur && cur.filterPreset === p.id ? 'active' : ''}" data-filter="${p.id}">
                 <div class="preset-thumb-img-wrap">
-                  <img src="../assets/sample-portrait.jpg" alt="${p.name}" style="filter:${p.css || 'none'};" />
+                  <img src="../assets/sample-portrait.jpg" loading="lazy" alt="${p.name}" style="filter:${p.css || 'none'};" />
                 </div>
                 <span>${p.name}</span>${p.id === 'none' ? '' : favStar('filter', p.id)}
               </button>
@@ -2035,6 +2039,7 @@
           </div>
         </div>
       `;
+      bindListBar(body, 'filter');
       body.querySelectorAll('[data-filter]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = getSelectedClip();
@@ -2057,8 +2062,9 @@
             <strong>Hiệu ứng video</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Áp dụng lên clip đang chọn</span>
           </div>
+          ${listBar('effect', Catalog.GROUPS.effect)}
           <div class="preset-grid-compact">
-            ${favFirst('effect', Catalog.VIDEO_EFFECTS).map((ef) => `
+            ${favFirst('effect', Catalog.VIDEO_EFFECTS).filter(seen('effect')).map((ef) => `
               <button class="preset-card-rich ${cur && cur.effect === ef.id ? 'active' : ''}" data-effect="${ef.id}">
                 ${ef.fx ? `<canvas class="preset-thumb-img-wrap" data-live="effect:${ef.id}" width="180" height="125"></canvas>` : `<div class="preset-thumb-img-wrap ${ef.thumbOverlay ? 'fx-' + ef.thumbOverlay : ''}">
                   <img src="../assets/sample-portrait.jpg" alt="${ef.name}" style="filter:${ef.css || 'none'};" />
@@ -2070,6 +2076,7 @@
         </div>
       `;
       watchDemos(body);
+      bindListBar(body, 'effect');
       body.querySelectorAll('[data-effect]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = getSelectedClip();
@@ -2102,8 +2109,9 @@
             <strong>Chuyển tiếp</strong>
             <span style="font-size:10.5px;color:var(--text-muted);">Gắn vào đầu clip đang chọn</span>
           </div>
+          ${listBar('transition', Catalog.GROUPS.transition)}
           <div class="preset-grid-compact">
-            ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).map((tr) => `
+            ${favFirst('transition', Catalog.VIDEO_TRANSITIONS).filter(seen('transition')).map((tr) => `
               <button class="preset-card-rich ${cur && cur.transition === tr.id ? 'active' : ''}" data-trans="${tr.id}">
                 ${tr.tr ? `<canvas class="trans-thumb-wrap" data-live="trans:${tr.id}" width="180" height="125"></canvas>` : `<div class="trans-thumb-wrap tr-${tr.kind || 'fade'}">
                   <img class="tr-img-a" src="../assets/sample-scene-a.jpg" alt="" />
@@ -2117,6 +2125,7 @@
         </div>
       `;
       watchDemos(body);
+      bindListBar(body, 'transition');
       body.querySelectorAll('[data-trans]').forEach((btn) => {
         btn.addEventListener('click', () => {
           const c = getSelectedClip();
@@ -2276,10 +2285,11 @@
       const syncRow = `<label class="sync-text-toggle"><input type="checkbox" id="chkSyncText" ${picked > 1 || state.settings.syncText !== false ? 'checked' : ''} ${picked > 1 ? 'disabled' : ''} />${picked > 1 ? `Áp dụng cho ${picked} chữ đang chọn` : `Đồng bộ cả lớp ${escapeHtml(clip.track)}${targetCount > 1 ? ` · ${targetCount} chữ` : ''}`}</label>`;
       const bindSync = () => $('chkSyncText').addEventListener('change', (e) => { setSyncText(e.target.checked); renderInspector(); renderMediaPanel(); });
       if (textTab === 'effects') {
-        bodyEl.innerHTML = `<div class="cc-section">${syncRow}${textEffectsHtml(clip)}</div>`;
+        bodyEl.innerHTML = `<div class="cc-section">${syncRow}${textEffectsHtml(clip, 'textfxIns')}</div>`;
         footerEl.innerHTML = '<button class="btn-secondary" id="btnDeselectClip">Về Chi tiết dự án</button>';
         $('btnDeselectClip').addEventListener('click', () => { state.selectedClipId = null; renderTimeline(); renderInspector(); });
         bindSync();
+        bindListBar(bodyEl, 'textfxIns', renderInspector);
         bindTextEffects(bodyEl);
         return;
       }

@@ -1,6 +1,6 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory(require('./fx-pack'), require('./text-fx'));
+    module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions')][0], require('./text-fx-more'));
   } else {
     root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx);
   }
@@ -263,7 +263,24 @@
     TEXT_EFFECTS.push({ id, name });
   }
 
+  // Nhóm cho ô chọn ở đầu mỗi danh sách; mẫu cũ xếp theo mã
+  const groupBy = (list, rules, rest) => list.forEach((x) => { if (x.id !== 'none' && !x.group) x.group = (rules.find(([re]) => re.test(x.id)) || [0, rest])[1]; });
+  const groupsOf = (list, order) => order.filter((g) => list.some((x) => x.group === g));
+  groupBy(COLOR_FILTERS, [[/^[pn]_/, 'Theo chủ đề'], [/^c_|cinematic|noir|teal|moody|cyberpunk/, 'Điện ảnh'], [/^f_|fuji_film|kodak_gold/, 'Phim màu khác'], [/^b_|bw_/, 'Phim đen trắng'], [/^[tx]_/, 'Sáng tạo'], [/vintage|90/, 'Vintage']], 'Cơ bản');
+  groupBy(VIDEO_EFFECTS, [[/^m_|shake|zoom_|pulse/, 'Chuyển động'], [/^c_|negative|thermal|oil|comic|sharpen|clarity/, 'Màu'], [/slats/, 'Lát cắt'], [/focus|ghost|rgbbeat|blur|dreamy|glitch/, 'Chồng lớp'], [/^x_|mirror|flip/, 'Ghép khung'], [/viewfinder|crt|old_tv|vhs|grain|scratch/, 'Màn hình'], [/film35|polaroid|frame|vignette|bars/, 'Khung viền'], [/leak|rays|lightning|disco|laser|paparazzi|flash|neon|flare|sparkle|firework/, 'Ánh sáng'], [/fog|rain|snow|droplets/, 'Thời tiết và tốc độ']], 'Hạt bay');
+  groupBy(VIDEO_TRANSITIONS, [[/^t2_(star|heart|diamond|hex|cross|flower|gear|xopen)$|circle|rectcrop/, 'Mở hình'], [/^t2_(checker|tiles|dots|honey|shards|gems|snake|whirl|plus)$|pixelize/, 'Lưới ô'], [/^t2_(torn|wave|zigzag|wiper|fan|spiral|barn|corners|tide|bolt|cloud)$|wipe|smooth|diag(tl|tr|bl|br)|radial/, 'Quét'], [/^t2_(blind|equalizer|streaks|bubbles|scribble|stairs|barcode|rings|brush|ink|digital)|slice/, 'Dải và hạt'], [/^t2_(strips|burst|leak|burn|tv|shutter|curtain|eyelid|ripplecolor|paintpour|triplebeat)$/, 'Lớp che'], [/^t2_|slide|zoomin/, 'Chuyển động']], 'Cơ bản');
+  const timedNow = new Set(TextFx.LIST.filter((x) => x.def.now).map((x) => x.id));
+  TEXT_EFFECTS.forEach((x) => { const f = TextFx.LIST.find((y) => y.id === x.id); if (f && f.group) x.group = f.group; else if (timedNow.has(x.id)) x.group = 'Theo từ đang đọc'; });
+  groupBy(TEXT_EFFECTS, [[/^ch_/, 'Vào theo chữ cái'], [/^w_/, 'Vào theo từ'], [/^l_/, 'Vào cả câu'], [/^p_/, 'Chuyển động liên tục'], [/^io_/, 'Vào và ra']], 'Cơ bản');
+  const GROUPS = {
+    filter: groupsOf(COLOR_FILTERS, ['Fujifilm', 'Kodak', 'Phim màu khác', 'Phim đen trắng', 'Điện ảnh', 'Vintage', 'Theo chủ đề', 'Sáng tạo', 'Cơ bản']),
+    effect: groupsOf(VIDEO_EFFECTS, ['Chuyển động', 'Màu', 'Nét vẽ', 'Ghép khung', 'Lát cắt', 'Chồng lớp', 'Hạt bay', 'Ánh sáng', 'Khung viền', 'Màn hình', 'Thời tiết và tốc độ']),
+    transition: groupsOf(VIDEO_TRANSITIONS, ['Cơ bản', 'Mở hình', 'Khép hình', 'Lưới ô', 'Quét', 'Dải và hạt', 'Chuyển động', 'Lớp che']),
+    textfx: groupsOf(TEXT_EFFECTS, ['Cơ bản', 'Vào theo chữ cái', 'Vào theo từ', 'Theo từ đang đọc', 'Vào cả câu', 'Chuyển động liên tục', 'Vào và ra'])
+  };
+
   return {
+    GROUPS,
     TEXT_EFFECTS,
     VIETNAMESE_FONTS,
     TEXT_STYLE_PRESETS,
