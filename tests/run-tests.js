@@ -37,6 +37,10 @@ const jsFiles = [
   'renderer/js/fx-filters.js',
   'renderer/js/fx-effects.js',
   'renderer/js/fx-film.js',
+  'renderer/js/stabilize.js',
+  'electron/stabilizer.js',
+  'renderer/js/audio-fx.js',
+  'electron/audio-fx.js',
   'renderer/js/motion-count.js',
   'renderer/js/fx-transitions.js',
   'renderer/js/motion-pack.js',
@@ -886,6 +890,60 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     videoClips: [{ filePath: 'v1.mp4', type: 'video', trimStart: 0, start: 0, duration: 5, speed: 1, effect: 'gr_color400' }], adjustmentClips: [{ type: 'adjustment', start: 1, duration: 2, effect: 'gr_color400' }] });
   const hatLoc = hatCmd[hatCmd.indexOf('-filter_complex') + 1];
   assert(hatLoc.split('blend=all_mode=overlay').length === 3 && hatLoc.split('blend=all_mode=screen').length === 3 && hatCmd.filter((a) => a === 'g.mov').length === 2, 'Hat phim phai co o ca clip va lop hieu ung');
+
+  // On dinh hinh anh: rung that phai giam manh sau khi xuat, bu dung khung ca khi cat giua clip va qua ranh gioi doan
+  {
+    const Rung = require('../electron/stabilizer');
+    const osx = require('os'); const fsx = require('fs'); const px = require('path');
+    const { execFileSync } = require('child_process');
+    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'capcap_thu_rung_'));
+    const ff = ffmpegEngine.resolveBinary('ffmpeg');
+    const nguon = px.join(dir, 'rung có dấu.mp4');
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=1000x800:r=30:start_scale=0.9:end_scale=0.9,trim=duration=9', '-vf', "crop=640:360:x='(iw-640)/2+12*sin(t*17)+8*sin(t*29+2)':y='(ih-360)/2+10*sin(t*21+1)'", '-t', '8.5', '-pix_fmt', 'yuv420p', '-crf', '14', nguon]);
+    const cache = px.join(dir, 'dem');
+    const rungCua = (d) => Math.sqrt(d.m.slice(2).reduce((s, m, i, a) => (i ? s + ((m[0] - a[i - 1][0]) * 640) ** 2 + ((m[1] - a[i - 1][1]) * 360) ** 2 : 0), 0) / d.m.length);
+    const goc = rungCua(await Rung.analyze(ff, { filePath: nguon, from: 0, to: 8.5 }, cache, ffmpegEngine.probeMedia));
+    const ra = px.join(dir, 'ra.mp4');
+    const kq = await ffmpegEngine.exportTimeline({ width: 640, height: 360, fps: 30, codec: 'libx264', crf: 14, outputPath: ra, totalDuration: 7.4, stabDir: cache, audioClips: [], videoClips: [{ id: 'r1', filePath: nguon, type: 'video', trimStart: 1.0333, start: 0, duration: 7.4, speed: 1, stabilize: true, stab: { mode: 'mid', crop: 25 } }] });
+    assert(kq.ok);
+    const sau = rungCua(await Rung.analyze(ff, { filePath: ra, from: 0, to: 7.4 }, cache, ffmpegEngine.probeMedia));
+    assert(goc > 4 && sau < goc / 8, `Do rung phai giam it nhat 8 lan: ${goc.toFixed(2)} -> ${sau.toFixed(2)}`);
+    fsx.rmSync(dir, { recursive: true, force: true });
+    console.log(`  OK On dinh hinh anh: rung ${goc.toFixed(2)} -> ${sau.toFixed(2)} diem anh`);
+  }
+
+  // Xu ly tieng: loc on phai giam nen that, keo manh hon thi giam nhieu hon, chuan hoa khong nuot nut am luong, don kenh khong nho di
+  {
+    const osx = require('os'); const fsx = require('fs'); const px = require('path');
+    const { execFileSync, spawnSync } = require('child_process');
+    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'capcap_thu_tieng_'));
+    const ff = ffmpegEngine.resolveBinary('ffmpeg');
+    const nguon = px.join(dir, 'giọng.wav');
+    // Giay chan co tieng noi gia, giay le chi co nen on
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.25*lt(mod(t,2),1)*(sin(2*PI*220*t)+0.5*sin(2*PI*660*t)+0.3*sin(2*PI*1320*t))+0.012*(random(0)*2-1)':s=48000:d=6", '-ac', '1', nguon]);
+    const muc = (f, ss, t) => Number(spawnSync(ff, ['-ss', String(ss), '-t', String(t), '-i', f, '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr.match(/mean_volume: (\S+)/)[1]);
+    const den = px.join(dir, 'den.mp4');
+    execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=black:s=320x180:r=30:d=6', '-pix_fmt', 'yuv420p', den]);
+    let n = 0;
+    const xuat = async (them) => {
+      const ra = px.join(dir, `ra${n++}.wav`);
+      const kq = await ffmpegEngine.exportTimeline({ width: 320, height: 180, fps: 30, codec: 'libx264', crf: 23, outputPath: ra.replace('.wav', '.mp4'), totalDuration: 6, targetLoudness: -16, audioFxDir: px.join(dir, 'dem'), videoClips: [{ id: 'v', filePath: den, type: 'video', trimStart: 0, start: 0, duration: 6, speed: 1 }], audioClips: [{ id: 'a', filePath: nguon, type: 'audio', trimStart: 0, start: 0, duration: 6, speed: 1, volume: 100, volumeDb: 0, ...them }] });
+      assert(kq.ok);
+      return ra.replace('.wav', '.mp4');
+    };
+    const goc = await xuat({});
+    assert(Math.abs(muc(goc, 0.2, 0.6) - muc(nguon, 0.2, 0.6)) < 0.7, 'Tep don kenh xuat ra phai to bang ban goc');
+    const nhe = await xuat({ denoise: true, dnLevel: 10 });
+    const manh = await xuat({ denoise: true, dnLevel: 100 });
+    const nen = [goc, nhe, manh].map((f) => muc(f, 1.3, 0.5));
+    assert(nen[0] - nen[1] > 2 && nen[1] - nen[2] > 2, `Loc on phai giam dan theo muc: ${nen}`);
+    assert(Math.abs(muc(manh, 0.2, 0.6) - muc(goc, 0.2, 0.6)) < 2, 'Loc on khong duoc lam nho giong');
+    const chuan = await xuat({ normalizeLoudness: true });
+    const nho = await xuat({ normalizeLoudness: true, volumeDb: -10 });
+    assert(Math.abs(muc(chuan, 0.2, 0.6) - muc(nho, 0.2, 0.6) - 10) < 1, 'Chuan hoa roi van chinh duoc am luong');
+    fsx.rmSync(dir, { recursive: true, force: true });
+    console.log(`  OK Xu ly tieng: nen on ${nen.join(' / ')} dB`);
+  }
 
   // 13E. Free TTS catalog & chunk splitter
   assert(ColorVoiceTts.FREE_TTS_VOICES.length >= 6, 'Phai co danh sach giong Free TTS tieng Viet va tieng Anh');

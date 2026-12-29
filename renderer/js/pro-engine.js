@@ -97,151 +97,23 @@
     if (!ctx) return null;
     try {
       const src = ctx.createMediaElementSource(el);
-      const hp = ctx.createBiquadFilter();
-      hp.type = 'highpass';
-      hp.frequency.value = 20;
-      hp.Q.value = 0.7;
-
-      const n50 = ctx.createBiquadFilter();
-      n50.type = 'allpass';
-      n50.frequency.value = 50;
-      n50.Q.value = 8;
-
-      const n60 = ctx.createBiquadFilter();
-      n60.type = 'allpass';
-      n60.frequency.value = 60;
-      n60.Q.value = 8;
-
-      const an = ctx.createAnalyser();
-      an.fftSize = 256;
-      an.smoothingTimeConstant = 0.5;
-
-      const gate = ctx.createGain();
-      gate.gain.value = 1;
-
-      const mud = ctx.createBiquadFilter();
-      mud.type = 'peaking';
-      mud.frequency.value = 280;
-      mud.Q.value = 1.2;
-      mud.gain.value = 0;
-
-      const warm = ctx.createBiquadFilter();
-      warm.type = 'peaking';
-      warm.frequency.value = 160;
-      warm.Q.value = 0.9;
-      warm.gain.value = 0;
-
-      const pres = ctx.createBiquadFilter();
-      pres.type = 'peaking';
-      pres.frequency.value = 3200;
-      pres.Q.value = 1.0;
-      pres.gain.value = 0;
-
-      const deess = ctx.createBiquadFilter();
-      deess.type = 'peaking';
-      deess.frequency.value = 6500;
-      deess.Q.value = 2.5;
-      deess.gain.value = 0;
-
-      const air = ctx.createBiquadFilter();
-      air.type = 'highshelf';
-      air.frequency.value = 9500;
-      air.gain.value = 0;
-
-      const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = 0;
-      comp.ratio.value = 1;
-      comp.attack.value = 0.005;
-      comp.release.value = 0.14;
-      comp.knee.value = 12;
-
       const makeup = ctx.createGain();
-      makeup.gain.value = 1;
-
-      src.connect(hp);
-      hp.connect(n50);
-      n50.connect(n60);
-      n60.connect(an);
-      an.connect(gate);
-      gate.connect(mud);
-      mud.connect(warm);
-      warm.connect(pres);
-      pres.connect(deess);
-      deess.connect(air);
-      air.connect(comp);
-      comp.connect(makeup);
+      src.connect(makeup);
       makeup.connect(ctx.destination);
-
-      el._capcapFx = {
-        src, hp, n50, n60, an,
-        anBuf: new Float32Array(256),
-        gate, mud, warm, pres, deess, air, comp, makeup
-      };
+      el._capcapFx = { src, makeup };
       return el._capcapFx;
     } catch (_) {
       return null;
     }
   }
 
+  // el.volume tối đa là 1, phần trên 0 dB phải khuếch đại riêng. Lọc ồn, EQ, đổi giọng nằm ở tệp tiếng dựng sẵn
   function applyClipAudioFX(el, clip) {
     if (!el || !clip) return;
-    const boost = clip.audioBasicEnabled === false ? 1 : Math.max(1, (clip.volume ?? 100) / 100); // el.volume tối đa là 1, phần trên 0 dB phải khuếch đại riêng
-    const needsFx = Boolean(clip.denoise || clip.voiceEnhance || clip.normalizeLoudness || boost > 1.001);
-    if (!needsFx && !el._capcapFx) return;
+    const boost = clip.audioBasicEnabled === false ? 1 : Math.max(1, (clip.volume ?? 100) / 100);
+    if (boost <= 1.001 && !el._capcapFx) return;
     const fx = wireMediaElement(el);
-    if (!fx || !audioCtx) return;
-
-    const t0 = audioCtx.currentTime;
-    const bypass = Boolean(clip.audioBypass);
-    const dn = !bypass && Boolean(clip.denoise);
-    const hpFreq = Number(clip.hpFreq ?? 95);
-    fx.hp.frequency.setTargetAtTime(dn ? hpFreq : 20, t0, 0.02);
-
-    const humType = dn && clip.deHum !== false ? 'notch' : 'allpass';
-    if (fx.n50.type !== humType) fx.n50.type = humType;
-    if (fx.n60.type !== humType) fx.n60.type = humType;
-
-    const vo = !bypass && Boolean(clip.voiceEnhance);
-    const va = Number(clip.voiceAmt ?? 65) / 100;
-    const mode = clip.voiceMode || 'podcast';
-    const prof = mode === 'bright'
-      ? { mud: -4.5, warm: -1.0, pres: 5.5, air: 3.5 }
-      : mode === 'warm'
-        ? { mud: -2.5, warm: 4.0, pres: 2.5, air: 1.0 }
-        : mode === 'auto'
-          ? { mud: -3.5, warm: 2.0, pres: 4.2, air: 2.5 }
-          : { mud: -3.5, warm: 2.2, pres: 4.5, air: 2.0 };
-
-    fx.mud.gain.setTargetAtTime(vo ? prof.mud * va : 0, t0, 0.02);
-    fx.warm.gain.setTargetAtTime(vo ? prof.warm * va : 0, t0, 0.02);
-    fx.pres.gain.setTargetAtTime(vo ? prof.pres * va : 0, t0, 0.02);
-    fx.air.gain.setTargetAtTime(vo ? prof.air * va : 0, t0, 0.02);
-    fx.deess.gain.setTargetAtTime(vo && clip.deEss !== false ? -4.5 * va : 0, t0, 0.02);
-
-    const useComp = vo || (!bypass && Boolean(clip.normalizeLoudness));
-    fx.comp.threshold.setTargetAtTime(useComp ? (-16 - 10 * va) : 0, t0, 0.02);
-    fx.comp.ratio.setTargetAtTime(useComp ? (2.2 + 3.2 * va) : 1, t0, 0.02);
-    fx.makeup.gain.setTargetAtTime((useComp ? (1 + 0.55 * va) : 1) * boost, t0, 0.02);
-  }
-
-  function updateNoiseGate(el, clip) {
-    const fx = el && el._capcapFx;
-    if (!fx || !audioCtx || !clip) return;
-    const t0 = audioCtx.currentTime;
-    const active = !clip.audioBypass && Boolean(clip.denoise);
-    if (!active) {
-      fx.gate.gain.setTargetAtTime(1, t0, 0.03);
-      return;
-    }
-    fx.an.getFloatTimeDomainData(fx.anBuf);
-    let sum = 0;
-    for (let i = 0; i < fx.anBuf.length; i++) sum += fx.anBuf[i] * fx.anBuf[i];
-    const rms = Math.sqrt(sum / fx.anBuf.length);
-    const dnLvl = Number(clip.dnLevel ?? 60) / 100;
-    const thresh = 0.004 + dnLvl * 0.026;
-    const floor = Math.max(0.08, 0.42 - dnLvl * 0.34);
-    const target = rms >= thresh ? 1 : floor;
-    fx.gate.gain.setTargetAtTime(target, t0, target > 0.5 ? 0.012 : 0.06);
+    if (fx && audioCtx) fx.makeup.gain.setTargetAtTime(boost, audioCtx.currentTime, 0.02);
   }
 
   // ===== FFT RADIX-2 & SPECTRAL AI DENOISE =====
@@ -529,7 +401,6 @@
     ensureAudioCtx,
     wireMediaElement,
     applyClipAudioFX,
-    updateNoiseGate,
     fftRadix2,
     spectralDenoisePCM,
     acousticStats,

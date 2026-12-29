@@ -351,8 +351,6 @@
             if (act.normalizeLoudness !== undefined) c.normalizeLoudness = Boolean(act.normalizeLoudness);
             if (act.fadeIn !== undefined) c.fadeIn = Math.max(0, Number(act.fadeIn));
             if (act.fadeOut !== undefined) c.fadeOut = Math.max(0, Number(act.fadeOut));
-            const el = state.mediaElements.get(c.mediaId);
-            if (el) Pro.applyClipAudioFX(el, c);
           });
           logs.push(`Đã cập nhật thông số âm thanh cho ${targets.length} clip`);
         }

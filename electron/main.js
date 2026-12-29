@@ -679,14 +679,38 @@ ipcMain.handle('ffmpeg:probe', async (_e, filePath) => {
   return ffmpegEngine.probeMedia(filePath);
 });
 
-ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, durationSec }) => {
-  const outPath = path.join(os.tmpdir(), `capcap_audio_${Date.now()}.mp3`);
+ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, durationSec, keep }) => {
+  // keep: tiếng tách ra dùng trên timeline, giữ nguyên chất lượng và lưu cùng dự án thay vì thư mục tạm
+  if (keep) fs.mkdirSync(mediaCacheDir(), { recursive: true });
+  const outPath = keep ? path.join(mediaCacheDir(), `tieng_${Date.now()}.flac`) : path.join(os.tmpdir(), `capcap_audio_${Date.now()}.mp3`);
   await ffmpegEngine.extractAudio(inputPath, outPath, startSec, durationSec);
   return { ok: true, audioPath: outPath };
 });
 
+const stabilizer = require('./stabilizer');
+const stabDir = () => path.join(app.getPath('userData'), 'chong-rung');
+const audioFx = require('./audio-fx');
+const audioFxDir = () => path.join(app.getPath('userData'), 'tieng-xu-ly');
+app.whenReady().then(() => audioFx.prune(audioFxDir()));
+ipcMain.handle('audio:fx', async (_e, req) => {
+  try {
+    const info = await ffmpegEngine.probeMedia(req.clip.filePath);
+    if (!info.hasAudio) throw new Error('Tệp này không có tiếng');
+    return { ok: true, filePath: await audioFx.bake(ffmpegBin(), { ...req, mono: info.mono }, audioFxDir()) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('stab:analyze', async (e, req) => {
+  try {
+    const send = (percent) => { if (!e.sender.isDestroyed()) e.sender.send('stab:progress', { key: req.key, percent }); };
+    return { ok: true, data: await stabilizer.analyze(ffmpegBin(), req || {}, stabDir(), ffmpegEngine.probeMedia, send) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('stab:cancel', (_e, filePath) => stabilizer.cancel(String(filePath || '')));
+
 ipcMain.handle('ffmpeg:export', async (_e, job) => {
   try {
+    job.stabDir = stabDir();
+    job.audioFxDir = audioFxDir();
     const res = await ffmpegEngine.exportTimeline(job, (progress) => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.setProgressBar(progress.percent / 100);

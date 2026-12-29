@@ -6,6 +6,8 @@
   const Posters = window.CapCapPosters;
   const Motion = window.CapCapMotion;
   const Count = window.CapCapMotionCount;
+  const Stab = window.CapCapStabilize;
+  const AudioFx = window.CapCapAudioFx;
   const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
@@ -470,6 +472,7 @@
     if (has(clip.transition)) rows.push({ key: 'in', label: 'Chuyển tiếp vào', name: transName(clip.transition), note: sec(joinSec(clip)), tab: 'transitions', drop: () => { clip.transition = 'none'; } });
     if (next && has(next.transition)) rows.push({ key: 'out', label: 'Chuyển tiếp ra', name: transName(next.transition), note: sec(joinSec(next)), tab: 'transitions', go: next, drop: () => { next.transition = 'none'; } });
     for (const kind of ['effect', 'filter']) if (has(clip[LOOKS[kind][0]])) rows.push({ key: kind, label: `${LOOKS[kind][1]} của clip`, name: nameOfLook(kind, clip[LOOKS[kind][0]]), tab: LOOKS[kind][2], drop: () => { clip[LOOKS[kind][0]] = 'none'; } });
+    if (Stab.isOn(clip)) rows.push({ key: 'stab', label: 'Ổn định hình ảnh', name: Stab.MODES.find((m) => m.id === Stab.optionsOf(clip).mode).name, tab: '', drop: () => { clip.stabilize = false; } });
     if (clip.lutPath) rows.push({ key: 'lut', label: 'LUT', name: clip.lutName || 'LUT', tab: 'adjust', drop: () => { clip.lutPath = ''; clip.lutName = ''; } });
     looksOn(state.clips).filter((l) => l.start < clip.start + clip.duration - 0.01 && l.start + l.duration > clip.start + 0.01).forEach((l) => {
       const k = lookKind(l);
@@ -498,6 +501,7 @@
       if (x.text) state.textInspectorTab = 'effects';
       if (x.go) { setSelection([x.go.id]); renderTimeline(); renderInspector(); }
       if (x.text) return;
+      if (!x.tab) { $('stabInfo')?.scrollIntoView({ block: 'center' }); return; }
       setActiveTab(x.tab);
       const on = $('mediaBody').querySelector('.preset-card-rich.active');
       if (on) on.scrollIntoView({ block: 'center' });
@@ -3019,9 +3023,12 @@
         <div class="cc-section">
           <div class="cc-sec-head"><span class="cc-sec-title">Nâng cao</span></div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Ổn định hình ảnh</span><span class="cc-feature-sub">Chống rung khung hình bằng FFmpeg deshake</span></div>
-            <label class="cc-switch"><input type="checkbox" id="chkVidStab" ${clip.stabilize ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
+            <div class="cc-feature-info"><span class="cc-feature-title">Ổn định hình ảnh</span><span class="cc-feature-sub" id="stabInfo"></span></div>
+            <label class="cc-switch"><input type="checkbox" id="chkVidStab" ${clip.stabilize ? 'checked' : ''} ${clip.type === 'video' ? '' : 'disabled'} /><span class="cc-switch-slider"></span></label>
           </div>
+          ${Stab.isOn(clip) ? `
+          <div class="cc-row"><span class="cc-label">Độ mượt</span><div class="cc-seg-group stab-modes">${Stab.MODES.map((m) => `<button type="button" class="cc-seg-btn ${Stab.optionsOf(clip).mode === m.id ? 'active' : ''}" data-stab="${m.id}">${m.name}</button>`).join('')}</div></div>
+          <div class="cc-row"><span class="cc-label" title="Phóng tối đa để giấu viền">Cắt viền</span><input type="range" id="stabCrop" class="cc-slider" min="4" max="40" value="${Stab.optionsOf(clip).crop}" /><input type="number" id="stabCropNum" class="cc-num-box" min="4" max="40" value="${Stab.optionsOf(clip).crop}" /></div>` : ''}
           <div class="cc-feature-row">
             <div class="cc-feature-info"><span class="cc-feature-title">Cải thiện chất lượng</span><span class="cc-feature-sub">Tăng độ nét chi tiết và tương phản sáng</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkVidEnh" ${clip.enhance ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
@@ -3104,7 +3111,20 @@
       $('inspOpacity').addEventListener('input', (e) => syncOp(e.target.value));
       $('inspOpacityNum').addEventListener('change', (e) => syncOp(e.target.value));
       $('btnResetVidBlend').addEventListener('click', () => { clip.blendEnabled = true; clip.blendMode = 'normal'; clip.opacity = 100; renderInspector(); renderPreview(); });
-      $('chkVidStab').addEventListener('change', (e) => { clip.stabilize = e.target.checked; showToast(clip.stabilize ? 'Đã bật Ổn định hình ảnh' : 'Đã tắt Ổn định hình ảnh'); });
+      // Đang chọn nhiều clip thì áp cho tất cả
+      const stabAll = (change) => { const list = getSelectedClips().filter((c) => c.type === 'video'); (list.includes(clip) ? list : [clip]).forEach(change); };
+      $('chkVidStab').addEventListener('change', (e) => {
+        const on = e.target.checked;
+        pushHistory('Ổn định hình ảnh');
+        stabAll((c) => { c.stabilize = on; if (!on && window.capcapAPI && window.capcapAPI.stab) window.capcapAPI.stab.cancel(c.filePath); });
+        renderTimeline(); renderInspector(); renderPreview();
+      });
+      const setStab = (part) => { stabAll((c) => { c.stab = { ...Stab.optionsOf(c), ...part }; }); scheduleAutosave(); showStab(); renderPreview(); };
+      bodyEl.querySelectorAll('[data-stab]').forEach((b) => b.addEventListener('click', () => { pushHistory('Độ mượt ổn định hình ảnh'); setStab({ mode: b.dataset.stab }); renderInspector(); }));
+      const setCrop = (v) => { const x = Math.max(4, Math.min(40, Math.round(Number(v)) || 15)); $('stabCrop').value = x; $('stabCropNum').value = x; setStab({ crop: x }); };
+      $('stabCrop')?.addEventListener('input', (e) => setCrop(e.target.value));
+      $('stabCropNum')?.addEventListener('change', (e) => setCrop(e.target.value));
+      showStab();
       $('chkVidEnh').addEventListener('change', (e) => { clip.enhance = e.target.checked; renderPreview(); });
       $('chkVidDenoise').addEventListener('change', (e) => { clip.denoiseVideo = e.target.checked; });
       $('chkVidOptFlow').addEventListener('change', (e) => { clip.opticalFlow = e.target.checked; });
@@ -3160,9 +3180,9 @@
         </div>
 
         <div class="cc-section">
-          <div class="cc-sec-head"><span class="cc-sec-title">Nâng cao</span></div>
+          <div class="cc-sec-head"><span class="cc-sec-title">Nâng cao</span><span class="cc-feature-sub" id="fxInfo"></span></div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Chuẩn hóa âm lượng</span><span class="cc-feature-sub">Chuẩn hóa âm lượng của clip đã chọn về mức -16 LUFS</span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">Chuẩn hóa âm lượng</span><span class="cc-feature-sub">Đưa về ${Number(state.settings.targetLoudness) || -16} LUFS</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkNormLoud" ${clip.normalizeLoudness ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
@@ -3170,15 +3190,15 @@
             <label class="cc-switch"><input type="checkbox" id="chkVoiceEnh" ${clip.voiceEnhance ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">So sánh A/B</span><span class="cc-feature-sub">Tạm bỏ qua hiệu ứng Web Audio để nghe âm thanh gốc</span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">So sánh A/B</span><span class="cc-feature-sub">Bật để nghe tiếng gốc, không ảnh hưởng bản xuất</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkAudioBypass" ${clip.audioBypass ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Giảm tiếng ồn</span><span class="cc-feature-sub">Nhanh: nghe ngay · Kỹ: tạo tệp sạch riêng</span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">Giảm tiếng ồn</span><span class="cc-feature-sub">Kỹ: khử mạnh hơn, hợp chỗ rất ồn</span></div>
             <select id="selDenoise" class="select-input" style="width:96px;padding:4px 6px;font-size:11px;">
-              <option value="off" ${clip.denoise || clip.cleaned ? '' : 'selected'}>Tắt</option>
-              <option value="fast" ${clip.denoise ? 'selected' : ''}>Nhanh</option>
-              <option value="deep" ${clip.cleaned && !clip.denoise ? 'selected' : ''}>Kỹ</option>
+              <option value="off" ${clip.denoise ? '' : 'selected'}>Tắt</option>
+              <option value="fast" ${clip.denoise && clip.denoiseMode !== 'deep' ? 'selected' : ''}>Nhanh</option>
+              <option value="deep" ${clip.denoise && clip.denoiseMode === 'deep' ? 'selected' : ''}>Kỹ</option>
             </select>
           </div>
           <div class="cc-row">
@@ -3212,7 +3232,7 @@
             <span class="cc-num-box" id="inspVoiceAmtVal" style="text-align:center;">${Number(clip.voiceAmt ?? 65)}%</span>
           </div>
           <div class="cc-feature-row" style="gap:6px;flex-wrap:wrap;padding-top:6px;">
-            <button class="btn-secondary" id="btnAnalyzeAudioAi" style="flex:1;font-size:11px;padding:6px 8px;">🎙 AI Phân tích âm thanh</button>
+            <button class="btn-secondary" id="btnAnalyzeAudioAi" style="flex:1;font-size:11px;padding:6px 8px;">Phân tích và tự chỉnh</button>
           </div>
           ${state.audioDiagnosis[clip.id] ? `<div class="audio-ai-diag">${escapeHtml(state.audioDiagnosis[clip.id])}</div>` : ''}
           <div class="cc-feature-row" style="align-items:center;">
@@ -3242,27 +3262,23 @@
       $('inspFadeOut').addEventListener('input', (e) => syncFo(e.target.value));
       $('inspFadeOutNum').addEventListener('change', (e) => syncFo(e.target.value));
       $('btnResetAudioBasic').addEventListener('click', () => { clip.audioBasicEnabled = true; clip.volumeDb = 0; clip.volume = 100; clip.fadeIn = 0; clip.fadeOut = 0; renderInspector(); repaintWave(clip); renderPreview(); });
-      const refreshLiveFx = () => {
-        const el = state.mediaElements.get(clip.mediaId);
-        if (el) Pro.applyClipAudioFX(el, clip);
-      };
-      $('chkNormLoud').addEventListener('change', (e) => { clip.normalizeLoudness = e.target.checked; refreshLiveFx(); });
-      $('chkVoiceEnh').addEventListener('change', (e) => { clip.voiceEnhance = e.target.checked; refreshLiveFx(); });
-      $('selDenoise').addEventListener('change', async (e) => {
-        const v = e.target.value;
-        if (v === 'deep' && !clip.cleaned) { clip.denoise = false; refreshLiveFx(); e.target.disabled = true; await runSpectralDenoiseClip(clip); return renderInspector(); }
-        clip.denoise = v === 'fast';
-        refreshLiveFx();
-        if (v === 'off' && clip.cleaned) { showToast('Clip này đã lọc sẵn, bấm Hoàn tác để về bản gốc'); renderInspector(); }
-      });
-      $('chkAudioBypass')?.addEventListener('change', (e) => { clip.audioBypass = e.target.checked; refreshLiveFx(); showToast(clip.audioBypass ? 'Đang nghe âm thanh gốc' : 'Đang nghe âm thanh đã xử lý'); });
-      $('inspDnLevel')?.addEventListener('input', (e) => { clip.dnLevel = Number(e.target.value); $('inspDnLevelVal').textContent = `${clip.dnLevel}%`; refreshLiveFx(); });
-      $('inspHpFreq')?.addEventListener('input', (e) => { clip.hpFreq = Number(e.target.value); $('inspHpFreqVal').textContent = `${clip.hpFreq}Hz`; refreshLiveFx(); });
-      $('selVoiceMode')?.addEventListener('change', (e) => { clip.voiceMode = e.target.value; refreshLiveFx(); });
+      const refreshLiveFx = () => { scheduleAutosave(); showFx(); };
+      // Chỉnh mức của một bộ lọc đang tắt thì bật luôn bộ lọc đó, để kéo là có tác dụng
+      const needDenoise = () => { if (!clip.denoise) { clip.denoise = true; $('selDenoise').value = clip.denoiseMode === 'deep' ? 'deep' : 'fast'; } };
+      const needVoice = () => { if (!clip.voiceEnhance) { clip.voiceEnhance = true; $('chkVoiceEnh').checked = true; } };
+      ['inspDnLevel', 'inspHpFreq', 'inspVoiceAmt'].forEach((id) => $(id).addEventListener('pointerdown', () => pushHistory('Xử lý tiếng')));
+      $('chkNormLoud').addEventListener('change', (e) => { pushHistory('Chuẩn hóa âm lượng'); clip.normalizeLoudness = e.target.checked; refreshLiveFx(); });
+      $('chkVoiceEnh').addEventListener('change', (e) => { pushHistory('Cải thiện giọng nói'); clip.voiceEnhance = e.target.checked; refreshLiveFx(); });
+      showFx();
+      $('selDenoise').addEventListener('change', (e) => { pushHistory('Giảm tiếng ồn'); clip.denoise = e.target.value !== 'off'; clip.denoiseMode = e.target.value === 'deep' ? 'deep' : 'fast'; refreshLiveFx(); });
+      $('chkAudioBypass')?.addEventListener('change', (e) => { clip.audioBypass = e.target.checked; refreshLiveFx(); if (state.isPlaying) syncPlaybackMedia(true); });
+      $('inspDnLevel')?.addEventListener('input', (e) => { clip.dnLevel = Number(e.target.value); needDenoise(); $('inspDnLevelVal').textContent = `${clip.dnLevel}%`; refreshLiveFx(); });
+      $('inspHpFreq')?.addEventListener('input', (e) => { clip.hpFreq = Number(e.target.value); if (!clip.voiceEnhance) needDenoise(); $('inspHpFreqVal').textContent = `${clip.hpFreq}Hz`; refreshLiveFx(); });
+      $('selVoiceMode')?.addEventListener('change', (e) => { pushHistory('Chế độ giọng'); clip.voiceMode = e.target.value; needVoice(); refreshLiveFx(); });
       $('selVoiceFx')?.addEventListener('change', (e) => { pushHistory('Đổi giọng'); getSelectedClips().filter((x) => ['audio', 'video'].includes(x.type)).forEach((x) => { x.voiceFx = e.target.value; }); refreshLiveFx(); });
-      $('inspVoiceAmt')?.addEventListener('input', (e) => { clip.voiceAmt = Number(e.target.value); $('inspVoiceAmtVal').textContent = `${clip.voiceAmt}%`; refreshLiveFx(); });
+      $('inspVoiceAmt')?.addEventListener('input', (e) => { clip.voiceAmt = Number(e.target.value); needVoice(); $('inspVoiceAmtVal').textContent = `${clip.voiceAmt}%`; refreshLiveFx(); });
       $('btnAnalyzeAudioAi')?.addEventListener('click', () => runAnalyzeAudioAi(clip));
-      $('btnClearIsolate')?.addEventListener('click', () => { clip.voiceIsolate = 'off'; renderInspector(); });
+      $('btnClearIsolate')?.addEventListener('click', () => { clip.voiceIsolate = 'off'; refreshLiveFx(); renderInspector(); });
       $('btnSplitVoice').addEventListener('click', splitVoiceAi);
       return;
     }
@@ -4004,6 +4020,82 @@
     if (el instanceof HTMLImageElement && !el.naturalWidth) return;
     target.imageSmoothingQuality = state.isPlaying ? 'low' : 'high';
     target.drawImage(el, ...box);
+  }
+
+  // ===== CHỐNG RUNG =====
+  // Số đo chuyển động theo tệp và khoảng đã đo; clip chỉ giữ lựa chọn và khoảng đo nên tách clip vẫn liền mạch
+  const stabStore = new Map();
+  const stabKey = (o, clip) => `${clip.filePath}|${o.from}|${o.to}`;
+  function stabRange(clip) {
+    const from = Math.max(0, Number(clip.trimStart) || 0);
+    const ramp = MotionFx && clip.speedRamp && clip.speedRamp !== 'none';
+    const to = from + (ramp ? MotionFx.mapSpeedRampTime(clip.speedRamp, clip.duration, clip.duration) : clip.duration * (Number(clip.speed) || 1));
+    const o = Stab.optionsOf(clip);
+    if (o.from <= from + 0.01 && o.to >= to - 0.1) return o;
+    const media = state.mediaLibrary.find((m) => m.id === clip.mediaId);
+    const end = Number(media && media.duration) || to;
+    // Đo dư hai đầu để kéo dài clip một chút không phải đo lại
+    clip.stab = { mode: o.mode, crop: o.crop, from: Number(Math.max(0, from - 2).toFixed(2)), to: Number(Math.max(to, Math.min(end, to + 2)).toFixed(2)) };
+    return clip.stab;
+  }
+  function stabJob(clip) {
+    if (!Stab.isOn(clip) || !window.capcapAPI || !window.capcapAPI.stab) return null;
+    const o = stabRange(clip);
+    const key = stabKey(o, clip);
+    let job = stabStore.get(key);
+    if (!job) {
+      job = { percent: 0 };
+      stabStore.set(key, job);
+      window.capcapAPI.stab.analyze({ key, filePath: clip.filePath, from: o.from, to: o.to }).then((r) => {
+        if (r.ok) job.data = r.data; else job.error = r.error;
+        if (!r.ok && r.error === 'Đã hủy') stabStore.delete(key);
+        else if (!r.ok) showToast(`Chưa ổn định được hình ảnh: ${r.error}`);
+        showStab();
+        renderPreview();
+      });
+    }
+    return job;
+  }
+  if (window.capcapAPI && window.capcapAPI.stab) window.capcapAPI.stab.onProgress((d) => { const job = stabStore.get(d.key); if (job) { job.percent = d.percent; showStab(); } });
+  function showStab() {
+    const box = $('stabInfo');
+    const clip = getSelectedClip();
+    if (!box || !clip) return;
+    const job = stabJob(clip);
+    box.textContent = !job ? '' : job.error ? 'Không đo được' : job.data ? `Phóng ${Math.round(Stab.plan(job.data, Stab.optionsOf(clip)).zoom * 100)}%` : `Đang đo ${job.percent}%`;
+  }
+  // Chụp khung đang hiện kèm đúng mốc của nó. Lúc phát, hình có thể sang khung mới ngay giữa lúc vẽ, nên mốc trước và sau phải trùng nhau
+  function grabFrame(el, w, h) {
+    const mark = () => { const f = new VideoFrame(el); const sec = f.timestamp / 1e6; f.close(); return sec; };
+    try {
+      const k = Math.min(1, Math.max(w, h) / Math.max(el.videoWidth, el.videoHeight));
+      const pad = getScratchCanvas(33, Math.max(2, Math.round(el.videoWidth * k)), Math.max(2, Math.round(el.videoHeight * k)));
+      const c = pad.getContext('2d');
+      let sec = mark();
+      for (let i = 0; i < 4; i++) {
+        c.clearRect(0, 0, pad.width, pad.height);
+        c.drawImage(el, 0, 0, pad.width, pad.height);
+        const after = mark();
+        if (after === sec) break;
+        sec = after;
+      }
+      if (Math.abs(sec - el.currentTime) < 0.5) return { img: pad, sec };
+    } catch (_) {}
+    return { img: el, sec: el.currentTime };
+  }
+  // Vẽ khung của clip vào ô x, y, w, h; clip chống rung thì dịch, xoay, phóng đúng lượng bù của khung đang hiện
+  function drawClipFrame(target, clip, el, x, y, w, h) {
+    const job = el instanceof HTMLVideoElement ? stabJob(clip) : null;
+    if (!job || !job.data) return drawFrame(target, el, x, y, w, h);
+    const { img, sec } = el.paused ? { img: el, sec: el.currentTime } : grabFrame(el, w, h);
+    target.save();
+    target.beginPath();
+    target.rect(x, y, w, h);
+    target.clip();
+    target.translate(x + w / 2, y + h / 2);
+    Stab.applyTo(target, Stab.at(Stab.plan(job.data, Stab.optionsOf(clip)), sec), w, h);
+    drawFrame(target, img, -w / 2, -h / 2, w, h);
+    target.restore();
   }
 
   function applyCanvasAspectRatio() {
@@ -4785,16 +4877,73 @@
     if (paths.length > 0) renderPreview();
   }
 
+  // ===== TIẾNG ĐÃ XỬ LÝ =====
+  // Lọc ồn, làm rõ, đổi giọng, chuẩn hóa: dựng thành tệp rồi phát thay tiếng gốc, đúng tệp đó sẽ được xuất
+  const fxStore = new Map();
+  let _fxTimer = null;
+  function fxRange(clip) {
+    const ramp = MotionFx && clip.speedRamp && clip.speedRamp !== 'none';
+    return { from: Math.max(0, Number(clip.trimStart) || 0), dur: ramp ? MotionFx.mapSpeedRampTime(clip.speedRamp, clip.duration, clip.duration) : clip.duration * Math.max(0.1, Math.min(10, Number(clip.speed) || 1)) };
+  }
+  function fxJob(clip) {
+    if (!AudioFx.needs(clip) || !clip.filePath || !api || !api.audioFx || clip.audioBasicEnabled === false) return null;
+    const { from, dur } = fxRange(clip);
+    const target = Number(state.settings.targetLoudness) || -16;
+    const key = JSON.stringify([clip.filePath, from.toFixed(3), dur.toFixed(3), AudioFx.optionsOf(clip), target]);
+    let job = fxStore.get(key);
+    if (!job) {
+      job = { from };
+      fxStore.set(key, job);
+      // Đang kéo thanh trượt hoặc mép clip thì đợi dừng tay mới dựng
+      job.start = () => {
+        job.start = null;
+        const o = AudioFx.optionsOf(clip);
+        api.audioFx({ clip: { filePath: clip.filePath, ...o, denoise: Boolean(o.denoise), denoiseMode: o.denoise, normalizeLoudness: o.normalize }, from, dur, target }).then((r) => {
+          if (r.ok) job.url = toFileUrl(r.filePath); else { job.error = r.error; showToast(`Chưa xử lý được tiếng: ${r.error}`); }
+          showFx();
+          if (state.isPlaying) syncPlaybackMedia(true);
+        });
+      };
+      clearTimeout(_fxTimer);
+      _fxTimer = setTimeout(() => {
+        const live = new Set(getFlatClips().map((c) => fxPeek(c)).filter(Boolean));
+        for (const [k, j] of fxStore) if (j.start) { if (live.has(j)) j.start(); else fxStore.delete(k); }
+      }, 260);
+    }
+    return job;
+  }
+  function fxPeek(clip) {
+    if (!AudioFx.needs(clip) || !clip.filePath) return null;
+    const { from, dur } = fxRange(clip);
+    return fxStore.get(JSON.stringify([clip.filePath, from.toFixed(3), dur.toFixed(3), AudioFx.optionsOf(clip), Number(state.settings.targetLoudness) || -16])) || null;
+  }
+  function showFx() {
+    const box = $('fxInfo');
+    const clip = getSelectedClip();
+    if (!box || !clip) return;
+    const job = fxJob(clip);
+    box.textContent = !job ? '' : job.error ? 'Không xử lý được' : clip.audioBypass ? 'Đang nghe tiếng gốc' : job.url ? 'Đã áp dụng' : 'Đang xử lý…';
+  }
+  // Danh sách clip cho bộ phát: clip có tiếng đã xử lý thì tắt tiếng gốc và phát kèm tệp mới
+  function playbackClips() {
+    return getFlatClips().flatMap((c) => {
+      const job = AudioFx.needs(c) && !c.disabled ? fxJob(c) : null;
+      if (!job || !job.url || c.audioBypass) return [c];
+      const sound = { ...c, id: `${c.id}~tieng`, type: 'audio', fxUrl: job.url, trimStart: 0 };
+      return c.type === 'audio' ? [sound] : [{ ...c, audioBasicEnabled: false }, sound];
+    });
+  }
+
   let playback = null;
   function getPlayback() {
     if (!playback) {
       playback = Playback.createEngine({
-        getClips: getFlatClips,
-        getUrl: (clip) => getMediaSrc(state.mediaLibrary.find((m) => m.id === clip.mediaId)),
+        getClips: playbackClips,
+        getUrl: (clip) => clip.fxUrl || getMediaSrc(state.mediaLibrary.find((m) => m.id === clip.mediaId)),
         getTrackState: (tr) => state.trackState[tr],
         MotionFx,
         getTail: clipBeforeJoin,
-        applyAudioFx: (el, clip) => { Pro.applyClipAudioFX(el, clip); Pro.updateNoiseGate(el, clip); },
+        applyAudioFx: Pro.applyClipAudioFX,
         onFrame: () => { if (!state.isPlaying) renderPreview(); },
         createPlayer: (type) => {
           const el = document.createElement(type === 'audio' ? 'audio' : 'video');
@@ -4977,7 +5126,7 @@
           const offH = Math.max(2, Math.round(Math.min(canvas.height * 2, Math.round(drawH)) * q));
           const off = getScratchCanvas(0, offW, offH);
           const octx = off.getContext('2d', { willReadFrequently: true });
-          drawFrame(octx, el, 0, 0, offW, offH);
+          drawClipFrame(octx, activeVideo, el, 0, 0, offW, offH);
           if (keyed) {
             const idata = octx.getImageData(0, 0, offW, offH);
             MotionFx.applyChromaKeyToImageData(idata, activeVideo.chromaKey);
@@ -5014,7 +5163,7 @@
           }
           ctx.drawImage(src, -drawW / 2, -drawH / 2, drawW, drawH);
         } else {
-          drawFrame(ctx, el, -drawW / 2, -drawH / 2, drawW, drawH);
+          drawClipFrame(ctx, activeVideo, el, -drawW / 2, -drawH / 2, drawW, drawH);
         }
         ctx.restore();
 
@@ -5455,7 +5604,10 @@
       scale: c.scale, posX: c.posX, posY: c.posY, rotation: c.rotation,
       flipH: c.flipH, flipV: c.flipV, opacity: c.opacity, blendMode: c.blendMode,
       filterPreset: c.filterPreset, effect: c.effect, adjust: c.adjust,
-      volumeDb: c.volumeDb, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed
+      lutPath: c.lutPath || '', lutName: c.lutName || '', lutIntensity: c.lutIntensity, mask: c.mask, chromaKey: c.chromaKey, blendEnabled: c.blendEnabled,
+      enhance: c.enhance, denoiseVideo: c.denoiseVideo, stabilize: c.stabilize, stab: c.stab && { mode: c.stab.mode, crop: c.stab.crop },
+      volumeDb: c.volumeDb, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed,
+      normalizeLoudness: c.normalizeLoudness, voiceEnhance: c.voiceEnhance, voiceMode: c.voiceMode, voiceAmt: c.voiceAmt, voiceFx: c.voiceFx, denoise: c.denoise, denoiseMode: c.denoiseMode, dnLevel: c.dnLevel, hpFreq: c.hpFreq
     }));
     showToast('Đã sao chép thuộc tính màu, biến đổi và âm thanh');
   }
@@ -5464,7 +5616,15 @@
     const c = getSelectedClip();
     if (!c || !state.clipboardAttrs) return showToast('Chưa có thuộc tính đã sao chép để dán');
     pushHistory();
-    getSelectedClips().filter((x) => x.type !== 'text').forEach((x) => Object.assign(x, JSON.parse(JSON.stringify(state.clipboardAttrs))));
+    const attrs = state.clipboardAttrs;
+    getSelectedClips().filter((x) => ['video', 'image', 'audio'].includes(x.type)).forEach((x) => {
+      // Tốc độ đổi thì thời lượng đổi theo để vẫn giữ đúng đoạn nguồn
+      const was = Number(x.speed) || 1;
+      const { speed, ...rest } = JSON.parse(JSON.stringify(attrs));
+      Object.assign(x, rest);
+      if (x.type !== 'image' && speed && speed !== was) { x.duration = Math.max(0.2, Number(((x.duration * was) / speed).toFixed(3))); x.speed = speed; }
+    });
+    renderTimeline();
     renderInspector();
     renderPreview();
     showToast(`Đã dán thuộc tính cho "${c.name}"`);
@@ -5477,6 +5637,7 @@
     const off = !c.disabled;
     getSelectedClips().forEach((x) => { x.disabled = off; });
     renderTimeline();
+    renderInspector();
     renderPreview();
     showToast(c.disabled ? 'Đã vô hiệu hóa clip' : 'Đã bật lại clip');
   }
@@ -5489,25 +5650,28 @@
     try {
       if (!api) return showToast('Chức năng trích xuất âm thanh hoạt động trong ứng dụng CapCap Desktop');
       showToast('Đang trích xuất âm thanh bằng FFmpeg...');
-      const res = await api.extractAudio({ inputPath: c.filePath, startSec: c.trimStart || 0, durationSec: c.duration });
+      const srcDur = c.duration * (c.speed || 1);
+      const res = await api.extractAudio({ inputPath: c.filePath, startSec: c.trimStart || 0, durationSec: srcDur, keep: true });
       pushHistory();
-      c.volumeDb = -60;
-      c.volume = 0;
-      addMediaItems([{ name: `${c.name}_audio.mp3`, type: 'audio', filePath: res.audioPath, duration: c.duration }]);
+      addMediaItems([{ name: `${c.name.replace(/\.[^.]+$/, '')} (tiếng).flac`, type: 'audio', filePath: res.audioPath, duration: srcDur }]);
       const added = state.mediaLibrary[state.mediaLibrary.length - 1];
       if (added) {
         const audioClip = {
           id: `a_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-          mediaId: added.id, name: added.name, filePath: added.filePath, type: 'audio', track: 'A1',
-          start: c.start, trimStart: 0, duration: c.duration, sourceDuration: c.duration,
-          hasAudio: true, audioBasicEnabled: true, volumeDb: 0, volume: 100, fadeIn: 0, fadeOut: 0, speed: 1, disabled: false
+          mediaId: added.id, name: added.name, filePath: added.filePath, type: 'audio', track: findFreeTrack('A', c.start, c.duration),
+          start: c.start, trimStart: 0, duration: c.duration, sourceDuration: srcDur,
+          hasAudio: true, audioBasicEnabled: true, volumeDb: c.volumeDb ?? 0, volume: c.volume ?? 100, fadeIn: c.fadeIn || 0, fadeOut: c.fadeOut || 0, speed: c.speed || 1, disabled: false
         };
+        // Tiếng gốc im lặng, mọi chỉnh sửa tiếng chuyển sang clip mới
+        for (const k of ['denoise', 'denoiseMode', 'dnLevel', 'hpFreq', 'voiceEnhance', 'voiceMode', 'voiceAmt', 'voiceFx', 'normalizeLoudness']) if (c[k] !== undefined) audioClip[k] = c[k];
+        c.volumeDb = -60;
+        c.volume = 0;
         state.clips.push(audioClip);
-        state.selectedClipId = audioClip.id;
+        setSelection([audioClip.id]);
       }
       renderTimeline();
       renderInspector();
-      showToast('Đã trích xuất âm thanh ra track A1 và tắt tiếng video gốc');
+      showToast('Đã tách tiếng ra lớp âm thanh và tắt tiếng video gốc');
     } catch (err) {
       showToast(`Lỗi trích xuất âm thanh: ${err.message}`);
     }
@@ -5543,8 +5707,20 @@
     if (added) {
       // Tệp gốc bị mất thì thay cho mọi clip đang dùng nó
       const all = lostMedia.has(c.mediaId) ? state.clips.filter((x) => x.mediaId === c.mediaId) : [c];
-      all.forEach((x) => { x.mediaId = added.id; x.name = added.name; x.filePath = added.filePath; });
+      const len = Number(added.duration) || 0;
+      all.forEach((x) => {
+        Object.assign(x, { mediaId: added.id, name: added.name, filePath: added.filePath, hasAudio: added.hasAudio });
+        // Đổi giữa ảnh và video thì đổi loại clip; tệp mới ngắn hơn thì thu clip lại cho vừa
+        if (x.type !== 'audio' && added.type !== 'audio') x.type = added.type;
+        if (x.type === 'image' || !len) { x.trimStart = 0; return; }
+        const speed = Number(x.speed) || 1;
+        if ((Number(x.trimStart) || 0) + x.duration * speed > len) x.trimStart = Math.max(0, len - x.duration * speed);
+        x.duration = Math.min(x.duration, len / speed);
+        x.sourceDuration = len;
+        delete x.stab;
+      });
       renderTimeline();
+      renderInspector();
       renderPreview();
       showToast(`Đã thay thế clip bằng "${added.name}"`);
     }
@@ -5724,38 +5900,35 @@
   }
 
   async function runAnalyzeAudioAi(clip) {
-    const mediaItem = state.mediaLibrary.find((m) => m.id === clip.mediaId);
-    const audioUrl = getMediaSrc(mediaItem);
-    if (!mediaItem || !audioUrl || mediaItem.type === 'image') {
-      return showToast('Hãy chọn clip video hoặc âm thanh để phân tích');
-    }
-    showToast('Đang phân tích chỉ số âm thanh SNR và RMS...');
+    if (!['video', 'audio'].includes(clip.type) || !clip.filePath) return showToast('Hãy chọn clip video hoặc âm thanh để phân tích');
+    const btn = $('btnAnalyzeAudioAi');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang phân tích…'; }
     try {
-      const { pcm, sampleRate } = await Pro.decodeUrlToMonoPCM(audioUrl, 16000);
+      // Chỉ đo đoạn clip đang dùng, không nạp cả video dài vào bộ nhớ
+      const { from, dur } = fxRange(clip);
+      const cut = await api.extractAudio({ inputPath: clip.filePath, startSec: from, durationSec: Math.min(300, dur) });
+      if (!cut.ok) throw new Error(cut.error);
+      const { pcm, sampleRate } = await Pro.decodeUrlToMonoPCM(toFileUrl(cut.audioPath), 16000);
       const stats = Pro.acousticStats(pcm, sampleRate);
       const highNoise = stats.snrDb < 18;
       const quiet = stats.rmsDb < -22;
 
+      pushHistory('Tự chỉnh âm thanh');
       clip.denoise = highNoise || stats.noiseDb > -48;
       clip.dnLevel = highNoise ? 75 : 45;
       clip.hpFreq = stats.noiseDb > -45 ? 110 : 85;
-      clip.deHum = true;
       clip.voiceEnhance = true;
       clip.voiceMode = quiet ? 'podcast' : 'auto';
       clip.voiceAmt = quiet ? 75 : 55;
-      clip.deEss = true;
       clip.audioBypass = false;
 
-      const el = state.mediaElements.get(clip.mediaId);
-      if (el) Pro.applyClipAudioFX(el, clip);
-
-      const summary = `Peak ${stats.peakDb} dBFS · RMS ${stats.rmsDb} dBFS · Nhiễu nền ${stats.noiseDb} dBFS · SNR ${stats.snrDb} dB. ${highNoise ? 'Phát hiện nhiễu nền đáng kể, đã tự động bật Lọc ồn và Voice EQ Podcast.' : 'Âm thanh tương đối sạch, đã tối ưu EQ nhẹ cho lời thoại.'}`;
+const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${clip.denoise ? `Đã bật lọc ồn mức ${clip.dnLevel}` : 'Nền sạch, không cần lọc ồn'}, làm rõ giọng ${clip.voiceAmt}.`;
       state.audioDiagnosis[clip.id] = summary;
-      renderInspector();
-      showToast('Đã phân tích và tự động tối ưu bộ lọc âm thanh');
+      scheduleAutosave();
     } catch (err) {
       showToast(`Không thể phân tích âm thanh: ${err.message}`);
     }
+    renderInspector();
   }
 
   // Tách giọng chỉ còn một bộ máy AI, gọi được từ bảng Âm thanh, menu chuột phải và tab Công cụ
@@ -5765,78 +5938,18 @@
     Tools.run('tach-giong', {});
   }
 
+  // Lọc ồn mức Kỹ cho một clip, dùng cho AI Editor và cầu nối Agent
   async function runSpectralDenoiseClip(clip) {
-    const mediaItem = state.mediaLibrary.find((m) => m.id === clip.mediaId);
-    const audioUrl = getMediaSrc(mediaItem);
-    if (!mediaItem || !audioUrl || mediaItem.type === 'image') {
-      return showToast('Hãy chọn clip video hoặc âm thanh để lọc ồn');
-    }
-    showToast('Đang lọc ồn kỹ...');
-    try {
-      const { pcm, sampleRate, duration } = await Pro.decodeUrlToMonoPCM(audioUrl, 16000);
-      const strength = Math.max(0.25, Math.min(1, Number(clip.dnLevel ?? 65) / 100));
-      const cleaned = Pro.spectralDenoisePCM(pcm, strength);
-      const wavBuf = Pro.encodeWavFromFloat32(cleaned, sampleRate);
-      const baseName = `${(clip.name || 'audio').replace(/\.[^.]+$/, '')}-clean.wav`;
-
-      let filePath = '';
-      let url = '';
-      if (api && api.saveMediaBuffer) {
-        const saved = await api.saveMediaBuffer({
-          filename: baseName,
-          base64: arrayBufferToBase64(wavBuf)
-        });
-        if (saved && saved.filePath) {
-          filePath = saved.filePath;
-          url = toFileUrl(saved.filePath);
-        }
-      }
-      if (!url) {
-        url = URL.createObjectURL(new Blob([wavBuf], { type: 'audio/wav' }));
-      }
-
-      const newMedia = {
-        id: `m_clean_${Date.now()}`,
-        name: baseName,
-        type: 'audio',
-        filePath,
-        objectUrl: url,
-        duration: duration || clip.duration || 5
-      };
-      state.mediaLibrary.push(newMedia);
-      createMediaElement(newMedia);
-
-      pushHistory();
-      clip.audioBasicEnabled = false;
-      clip.volume = 0;
-      clip.volumeDb = -60;
-
-      const cleanClip = {
-        id: `clip_clean_${Date.now()}`,
-        mediaId: newMedia.id,
-        name: baseName,
-        type: 'audio',
-        track: findFreeTrack('A', clip.start, Math.min(clip.duration, newMedia.duration)),
-        cleaned: true,
-        start: clip.start,
-        duration: Math.min(clip.duration, newMedia.duration),
-        sourceDuration: newMedia.duration,
-        trimStart: clip.trimStart || 0,
-        volume: 100,
-        volumeDb: 0,
-        audioBasicEnabled: true,
-        speed: clip.speed || 1
-      };
-      state.clips.push(cleanClip);
-      state.selectedClipId = cleanClip.id;
-      renderTimeline();
-      renderInspector();
-      showToast('Đã tạo bản âm thanh sạch và tắt tiếng clip gốc');
-    } catch (err) {
-      showToast(`Lỗi lọc ồn: ${err.message}`);
-    }
+    if (!clip || !['video', 'audio'].includes(clip.type)) return showToast('Hãy chọn clip video hoặc âm thanh để lọc ồn');
+    pushHistory('Giảm tiếng ồn');
+    clip.denoise = true;
+    clip.denoiseMode = 'deep';
+    scheduleAutosave();
+    renderInspector();
+    showFx();
   }
 
+  let shortcutOf = () => '';
   function closeClipContextMenu() {
     const m = $('clipContextMenu');
     if (m) m.classList.remove('open');
@@ -5851,56 +5964,35 @@
     renderInspector();
 
     const menu = $('clipContextMenu');
-    const isAudio = clip.type === 'audio';
     const hasAttrs = Boolean(state.clipboardAttrs);
-
-    const videoItems = [
-      { act: 'copy', label: 'Bản sao', kbd: 'Ctrl+C' },
-      { act: 'cut', label: 'Cắt', kbd: 'Ctrl+X' },
-      { act: 'copy-attrs', label: 'Sao chép thuộc tính', kbd: 'Ctrl+Shift+C' },
-      { act: 'paste-attrs', label: 'Dán thuộc tính', kbd: 'Ctrl+Shift+V', disabled: !hasAttrs },
-      { act: 'delete', label: 'Xóa', kbd: 'D' },
+    const media = clip.type === 'video' || clip.type === 'audio';
+    const sound = media && Boolean(clip.filePath) && clip.hasAudio !== false;
+    const styled = media || clip.type === 'image';
+    const key = (id) => shortcutOf(id);
+    // Chỉ hiện việc làm được với loại clip này; phím tắt lấy từ Cài đặt nên đổi phím thì menu đổi theo
+    const items = [
+      { act: 'copy', label: 'Sao chép', kbd: key('copy_clip') },
+      { act: 'cut', label: 'Cắt', kbd: key('cut_clip') },
+      ...(styled ? [{ act: 'copy-attrs', label: 'Sao chép thuộc tính', kbd: key('copy_attrs') }, { act: 'paste-attrs', label: 'Dán thuộc tính', kbd: key('paste_attrs'), disabled: !hasAttrs }] : []),
+      { act: 'delete', label: 'Xóa', kbd: key('delete_clip') },
       { sep: true },
-      { act: 'split-scene', label: 'Tách cảnh', badge: 'Free' },
-      { act: 'transcribe', label: 'Bản chép lời' },
-      { act: 'gen-audio', label: 'Tạo âm thanh' },
-      { act: 'isolate-voice', label: 'Tách giọng và nhạc' },
-      { act: 'extract-audio', label: 'Trích xuất âm thanh', kbd: 'Ctrl+Shift+S' },
-      { sep: true },
-      { act: 'export-sel', label: 'Xuất clip đã chọn' },
-      { act: 'disable', label: clip.disabled ? 'Kích hoạt lại clip' : 'Vô hiệu hoá clip', kbd: 'V' },
-      { act: 'replace', label: 'Thay thế clip' },
-      { act: 'open-folder', label: 'Mở vị trí tệp', disabled: !clip.filePath }
-    ];
-
-    const audioItems = [
-      { act: 'copy', label: 'Bản sao', kbd: 'Ctrl+C' },
-      { act: 'cut', label: 'Cắt', kbd: 'Ctrl+X' },
-      { act: 'copy-attrs', label: 'Sao chép thuộc tính', kbd: 'Ctrl+Shift+C' },
-      { act: 'paste-attrs', label: 'Dán thuộc tính', kbd: 'Ctrl+Shift+V', disabled: !hasAttrs },
-      { act: 'delete', label: 'Xóa', kbd: 'D' },
-      { sep: true },
-      { act: 'transcribe', label: 'Bản chép lời' },
-      { act: 'gen-audio', label: 'Tạo âm thanh' },
-      { act: 'isolate-voice', label: 'Tách giọng và nhạc' },
-      { sep: true },
-      { act: 'replace', label: 'Thay thế clip' },
-      { act: 'disable', label: clip.disabled ? 'Kích hoạt lại clip' : 'Vô hiệu hoá clip', kbd: 'V' },
-      { act: 'open-folder', label: 'Mở vị trí tệp', disabled: !clip.filePath }
-    ];
-
-    const items = isAudio ? audioItems : videoItems;
+      ...(clip.type === 'video' ? [{ act: 'split-scene', label: 'Tách cảnh tự động' }] : []),
+      ...(sound ? [{ act: 'transcribe', label: 'Bản chép lời' }, { act: 'isolate-voice', label: 'Tách giọng và nhạc' }] : []),
+      ...(clip.type === 'video' && sound ? [{ act: 'extract-audio', label: 'Trích xuất âm thanh', kbd: key('extract_audio') }] : []),
+      ...(media || clip.type === 'image' ? [{ act: 'gen-audio', label: 'Tạo nhạc bằng AI' }, { sep: true }] : []),
+      ...(styled && clip.type !== 'audio' ? [{ act: 'export-sel', label: 'Xuất clip đã chọn' }] : []),
+      { act: 'disable', label: clip.disabled ? 'Kích hoạt lại clip' : 'Vô hiệu hoá clip', kbd: key('toggle_disable') },
+      ...(styled ? [{ act: 'replace', label: 'Thay thế clip' }, { act: 'open-folder', label: 'Mở vị trí tệp', disabled: !clip.filePath }] : [])
+    ].filter((x, i, all) => !x.sep || (i > 0 && !all[i - 1].sep && i < all.length - 1));
     menu.innerHTML = items.map((it) => {
       if (it.sep) return '<div class="ctx-sep"></div>';
       const badge = it.badge ? `<span class="ctx-badge">${it.badge}</span>` : '';
       return `<button class="ctx-item ${it.disabled ? 'disabled' : ''}" data-ctx="${it.act}"><span>${it.label}${badge}</span><span class="kbd-hint">${it.kbd || ''}</span></button>`;
     }).join('');
 
-    const maxX = window.innerWidth - 250;
-    const maxY = window.innerHeight - 360;
-    menu.style.left = `${Math.max(8, Math.min(e.clientX, maxX))}px`;
-    menu.style.top = `${Math.max(8, Math.min(e.clientY, maxY))}px`;
     menu.classList.add('open');
+    menu.style.left = `${Math.max(8, Math.min(e.clientX, window.innerWidth - menu.offsetWidth - 8))}px`;
+    menu.style.top = `${Math.max(8, Math.min(e.clientY, window.innerHeight - menu.offsetHeight - 8))}px`;
 
     menu.querySelectorAll('[data-ctx]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -5911,9 +6003,9 @@
         else if (act === 'copy-attrs') copyClipAttributes();
         else if (act === 'paste-attrs') pasteClipAttributes();
         else if (act === 'delete') deleteSelectedClip();
-        else if (act === 'split-scene') splitSelectedClip();
+        else if (act === 'split-scene') $('btnDetectScenes').click();
         else if (act === 'transcribe') { setActiveTab('captions'); runAutoCaptions(); }
-        else if (act === 'gen-audio') setActiveTab('audio');
+        else if (act === 'gen-audio') { Tools.open('nhac-ai'); setActiveTab('tools'); }
         else if (act === 'isolate-voice') splitVoiceAi();
         else if (act === 'extract-audio') extractAudioFromSelectedClip();
         else if (act === 'compound') { clip.name = `[Ghép] ${clip.name.replace(/^\[Ghép\]\s*/, '')}`; renderTimeline(); showToast('Đã tạo clip ghép dự án con'); }
@@ -8743,6 +8835,8 @@
       if (e.shiftKey) parts.push('Shift');
       let keyLabel = '';
       if (e.code === 'Space' || rawKey === ' ') keyLabel = 'Space';
+      // Bộ gõ tiếng Việt có thể nuốt ký tự hoặc trả về chữ có dấu: khi đó lấy theo phím vật lý
+      else if (/^(Process|Unidentified|Dead)$/.test(rawKey) || (rawKey.length === 1 && rawKey > '~')) keyLabel = (e.code || '').replace(/^(Key|Digit)/, '');
       else if (rawKey.length === 1) keyLabel = rawKey.toUpperCase();
       else keyLabel = rawKey;
       parts.push(keyLabel);
@@ -8808,6 +8902,7 @@
     }
 
     refreshShortcutList = () => renderCustomizableShortcuts();
+    shortcutOf = getActiveShortcutCombo;
 
     window.addEventListener('keydown', async (e) => {
       if (recordingShortcutId) {
@@ -8842,7 +8937,9 @@
         $('quickTransformMenu')?.classList.remove('open');
         return;
       }
-      if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName)) return;
+      // Chỉ nhường phím khi đang gõ chữ; thanh trượt và công tắc vừa bấm xong không được chặn phím tắt
+      const at = document.activeElement;
+      if (at && (at.isContentEditable || at.tagName === 'TEXTAREA' || at.tagName === 'SELECT' || (at.tagName === 'INPUT' && !/^(range|checkbox|radio|color|button)$/.test(at.type)))) return;
       const combo = normalizeShortcutEvent(e);
       if (combo && combo.toLowerCase() === getActiveShortcutCombo('open_settings').toLowerCase()) {
         e.preventDefault();

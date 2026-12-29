@@ -7,6 +7,8 @@ const motionFx = require('../renderer/js/motion-fx-engine');
 const colorVoiceTts = require('../renderer/js/color-voice-tts');
 const captionAss = require('../renderer/js/caption-ass');
 const fontTools = require('./font-tools');
+const stabilizer = require('./stabilizer');
+const audioFx = require('./audio-fx');
 const fxPack = require('../renderer/js/fx-pack');
 const toolsCore = require('../renderer/js/tools-core');
 
@@ -151,7 +153,8 @@ async function probeMedia(filePath) {
     hasAlpha: webmAlpha || Boolean(vStream && /^(yuva|gbrap|rgba|bgra|argb|abgr|ya8|ya16|pal8)/.test(vStream.pix_fmt || '')),
     alphaDecoder: webmAlpha ? `libvpx${vStream.codec_name === 'vp9' ? '-vp9' : ''}` : '',
     videoCodec: vStream ? vStream.codec_name : '',
-    audioCodec: aStream ? aStream.codec_name : ''
+    audioCodec: aStream ? aStream.codec_name : '',
+    mono: Boolean(aStream && Number(aStream.channels) === 1)
   };
 }
 
@@ -162,7 +165,9 @@ function extractAudio(inputPath, outputPath, startSec = 0, durationSec = 0) {
   args.push('-i', inputPath);
   if (durationSec > 0) args.push('-t', String(durationSec));
   const isWav = outputPath.toLowerCase().endsWith('.wav');
-  if (isWav) {
+  if (/\.flac$/i.test(outputPath)) {
+    args.push('-vn', '-ar', '48000', '-c:a', 'flac', outputPath);
+  } else if (isWav) {
     args.push('-vn', '-ac', '2', '-ar', '44100', outputPath);
   } else {
     args.push('-vn', '-ac', '1', '-ar', '16000', '-b:a', '64k', outputPath);
@@ -275,7 +280,6 @@ function cssMatrix(kind, v) {
 
 function buildColorFilters(clip) {
   const filters = [];
-  if (clip.stabilize) filters.push('deshake');
   if (clip.enhance) filters.push('unsharp=5:5:0.8:5:5:0.0');
   if (clip.denoiseVideo) filters.push('hqdn3d=1.5:1.5:6:6');
   // Điều chỉnh màu chuyên sâu 15 thông số
@@ -445,7 +449,8 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const freeRot = rot % 90 !== 0;
   const needAlpha = Boolean(clip.hasAlpha || chroma || mask || freeRot || motion.spin || motion.opacity !== '1');
 
-  const head = [...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
+  const steadyFf = view.stab && view.stab[clip.id];
+  const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
   if (clip.opticalFlow) head.push(`minterpolate=fps=${fps}:mi_mode=blend`);
   const color = buildColorFilters(clip);
   let cur = `${key}c0`;
@@ -580,6 +585,12 @@ function buildVideoFilterForClip(clip, width, height, fps) {
 function buildAudioFilterForClip(clip, clipDur, targetLoudness = -16) {
   const aChain = [];
   const fades = [];
+  // Tệp đã xử lý sẵn thì chỉ còn âm lượng, tốc độ, rõ dần. Âm lượng chỉnh tay chạy sau chuẩn hóa nên vẫn giữ tác dụng
+  if (!clip.fxAudio) {
+    if (clip.mono) aChain.push('pan=stereo|c0=c0|c1=c0'); // FFmpeg tự nâng đơn kênh sẽ nhỏ đi 3 dB so với lúc nghe thử
+    aChain.push(...audioFx.chain(clip));
+    if (clip.normalizeLoudness) aChain.push(`loudnorm=I=${Number(targetLoudness) || -16}:TP=-1.5:LRA=11`);
+  }
   if (clip.audioBasicEnabled === false) {
     aChain.push('volume=0');
   } else {
@@ -600,15 +611,6 @@ function buildAudioFilterForClip(clip, clipDur, targetLoudness = -16) {
     }
   }
 
-  if (clip.denoise) aChain.push('highpass=f=80', 'afftdn=nf=-25');
-  if (clip.voiceEnhance) aChain.push('highpass=f=100', 'equalizer=f=3000:width_type=h:width=1000:g=3', 'acompressor=threshold=-18dB:ratio=3');
-  if (clip.voiceIsolate === 'keep') aChain.push('bandpass=f=1500:width_type=h:width=2600');
-  else if (clip.voiceIsolate === 'remove') aChain.push('stereotools=mlev=0.05');
-  if (clip.voiceFx && clip.voiceFx !== 'none' && colorVoiceTts) {
-    const vfx = colorVoiceTts.buildVoiceFxFfmpegFilter(clip.voiceFx);
-    if (vfx) aChain.push(vfx);
-  }
-  if (clip.normalizeLoudness) aChain.push(`loudnorm=I=${Number(targetLoudness) || -16}:TP=-1.5:LRA=11`);
   if (clip.reverse) aChain.push('areverse');
 
   const ramp = getRamp(clip);
@@ -632,7 +634,7 @@ function buildExportCommand(job, srtPath = '') {
   const codec = job.codec || 'libx264';
   const crf = String(job.crf ?? 20);
   const [previewWidth, previewHeight] = getPreviewSize({ ...job, width, height });
-  const view = { width, height, fps, previewWidth, previewHeight };
+  const view = { width, height, fps, previewWidth, previewHeight, stab: job.stabFilters };
   const clipDurOf = (c) => Math.max(0.1, Number(c.duration) || 3);
   const endOf = (c) => (Number(c.start) || 0) + clipDurOf(c);
   const usable = (list) => (list || []).filter((c) => c.filePath && !c.disabled);
@@ -669,10 +671,12 @@ function buildExportCommand(job, srtPath = '') {
   let nextInputIdx = clips.length;
   view.fxFiles = job.fxFiles || {};
   view.addInput = (list) => { args.push(...list); return nextInputIdx++; };
+  // Tiếng đã xử lý nằm ở tệp riêng, bắt đầu đúng từ đầu clip
+  const soundOf = (clip, i) => (clip.fxAudio ? view.addInput(['-i', clip.fxAudio]) : i);
   clips.forEach((clip, idx) => {
     buildV1Segment(filterParts, `${idx}:v`, clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
-      filterParts.push(`[${idx}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
+      filterParts.push(`[${soundOf(clip, idx)}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
     } else {
       silence(durs[idx], `a${idx}`);
     }
@@ -752,7 +756,7 @@ function buildExportCommand(job, srtPath = '') {
   const mixLabels = [];
   const pushMixAudio = (clip, inputIndex, dur, label) => {
     const delayMs = Math.max(0, Math.round((Number(clip.start) || 0) * 1000));
-    filterParts.push(`[${inputIndex}:a]${buildAudioFilterForClip(clip, dur, job.targetLoudness)},adelay=${delayMs}|${delayMs}[${label}]`);
+    filterParts.push(`[${soundOf(clip, inputIndex)}:a]${buildAudioFilterForClip(clip, dur, job.targetLoudness)},adelay=${delayMs}|${delayMs}[${label}]`);
     mixLabels.push(`[${label}]`);
   };
 
@@ -821,8 +825,8 @@ function buildExportCommand(job, srtPath = '') {
   audioClips.forEach((ac, aIdx) => {
     const dur = clipDurOf(ac);
     if (ac.hasAudio === false) return;
-    pushInput({ ...ac, type: 'audio' }, dur);
-    pushMixAudio(ac, nextInputIdx++, dur, `ax${aIdx}`);
+    if (!ac.fxAudio) pushInput({ ...ac, type: 'audio' }, dur);
+    pushMixAudio(ac, ac.fxAudio ? -1 : nextInputIdx++, dur, `ax${aIdx}`);
   });
   let finalAudioLabel = 'abase';
   if (mixLabels.length > 0) {
@@ -939,7 +943,7 @@ async function attachMediaInfo(job) {
     if (!cache.has(c.filePath)) cache.set(c.filePath, probeMedia(c.filePath).catch(() => null));
     const info = await cache.get(c.filePath);
     if (!info) return c;
-    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder };
+    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, mono: info.mono, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder };
   }));
   return {
     ...job,
@@ -971,6 +975,9 @@ async function exportTimelineInner(job, onProgress) {
     fs.writeFileSync(srtPath, captionAss.buildCaptionAss(job.captions, { previewWidth, previewHeight, fps: job.fps }), 'utf8');
   }
   job = await attachMediaInfo(job);
+  job.stabFilters = await stabilizer.prepareExport(ffmpegBin, job, job.stabDir || path.join(os.tmpdir(), 'capcap_chong_rung'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+
+  job = await audioFx.prepareExport(ffmpegBin, job, job.audioFxDir || path.join(os.tmpdir(), 'capcap_tieng'), (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
   const totalDuration = Math.max(0.5, Number(job.totalDuration) || 1);
   const isHwCodec = /amf|nvenc|qsv/i.test(job.codec || '');

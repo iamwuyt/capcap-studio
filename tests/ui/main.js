@@ -1073,6 +1073,63 @@ const tests = [
     assert(await js(`document.querySelector('[data-filter="fj_10"] img').src.includes('sample-color')`), 'Bộ lọc không dùng chung ảnh với hiệu ứng');
     await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
+  ['Ổn định hình ảnh: bật thì tự đo rồi bù, đổi độ mượt, cắt viền, hiện trong Đang áp dụng', async () => {
+    await js(`(() => { const c = CapCapTools.context(); window.keepClips = c.state.clips; c.state.clips = [${JSON.stringify({ ...video, id: 'od', start: 0, trimStart: 0, duration: 1.5, transition: 'none', effect: 'none', filterPreset: 'none' })}]; c.select(null); c.seek(0.5); document.getElementById('btnZoomIn').click(); })();0`);
+    const tap = () => js(`(() => { document.querySelector('[data-clip-id="od"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); })();0`);
+    await tap();
+    await js(`document.getElementById('chkVidStab').click();0`);
+    await until(() => js(`/^Phóng 1\\d\\d%$/.test(document.getElementById('stabInfo').textContent)`), 'đo xong chuyển động');
+    await js(`document.querySelector('[data-stab="strong"]').click();0`);
+    await js(`(() => { const x = document.getElementById('stabCrop'); x.value = 22; x.dispatchEvent(new Event('input')); })();0`);
+    const c = JSON.parse(await js(`JSON.stringify(CapCapTools.context().state.clips[0])`));
+    assert(c.stabilize && c.stab.mode === 'strong' && c.stab.crop === 22 && c.stab.to >= 1.5, JSON.stringify(c.stab));
+    assert(await js(`document.querySelector('.applied').textContent.includes('Ổn định hình ảnh')`), 'Phải hiện trong Đang áp dụng');
+    await js(`document.getElementById('chkVidStab').click();0`);
+    assert(!(await js(`Boolean(document.getElementById('stabCrop'))`)), 'Tắt thì ẩn phần chỉnh');
+    await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
+  }],
+  ['Đổi bố cục ngang dọc nhiều lần: trình phát còn đủ, nhãn tab không đè nhau', async () => {
+    for (let i = 0; i < 4; i++) {
+      await js(`document.getElementById('btnToggleLayout').click();0`);
+      await sleep(350);
+      const r = JSON.parse(await js(`JSON.stringify({ cao: [...document.getElementById('playerColumn').children].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect().height), de: [...document.querySelectorAll('.tool-tab')].filter((e, k, a) => k && a[k - 1].getBoundingClientRect().right > e.getBoundingClientRect().left + 1).length })`));
+      assert(r.cao.length >= 3 && r.cao.every((h) => h > 20) && r.de === 0, `lần ${i + 1}: ${JSON.stringify(r)}`);
+    }
+  }],
+  ['Menu chuột phải và phím tắt: từng mục đều làm đúng việc', async () => {
+    await js(`(() => { window.keepClips = CapCapTools.context().state.clips; })();0`);
+    const key = async (k, ...modifiers) => { for (const type of ['keyDown', 'keyUp']) win.webContents.sendInputEvent({ type, keyCode: k, modifiers }); await sleep(180); };
+    const reset = async () => {
+      await js(`(() => { const c = CapCapTools.context(); c.state.clips = [${JSON.stringify({ ...video, id: 'mn', start: 0, trimStart: 0, duration: 1.5, speed: 1, transition: 'none', disabled: false })}]; c.select(null); c.seek(0.6); document.getElementById('btnZoomIn').click(); })();0`);
+      await js(`(() => { document.querySelector('[data-clip-id="mn"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); })();0`);
+      await sleep(120);
+    };
+    const clips = async () => JSON.parse(await js(`JSON.stringify(CapCapTools.context().state.clips)`));
+    const menu = async (act) => {
+      await js(`document.querySelector('[data-clip-id="mn"]').dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, clientX: 300, clientY: innerHeight - 20 }));0`);
+      const m = JSON.parse(await js(`(() => { const x = document.getElementById('clipContextMenu'); const r = x.getBoundingClientRect(); return JSON.stringify({ vua: r.top >= 0 && r.bottom <= innerHeight, chu: x.innerText }); })()`));
+      assert(m.vua, 'Menu không được tràn khỏi cửa sổ');
+      if (act) await js(`document.querySelector('[data-ctx="${act}"]').click();0`); else await js(`document.body.click();0`);
+      await sleep(180);
+      return m.chu;
+    };
+    await reset();
+    assert(/Ctrl\+C[\s\S]*Ctrl\+X[\s\S]*Ctrl\+Shift\+C/.test(await menu()), 'Menu phải ghi đúng phím tắt');
+    await js(`document.getElementById('inspScale').focus();0`);
+    await key('V');
+    assert((await clips())[0].disabled === true, 'V phải chạy cả khi vừa chạm thanh trượt');
+    await reset(); await key('C', 'control'); await key('V', 'control');
+    assert.strictEqual((await clips()).length, 2, 'Ctrl+C, Ctrl+V');
+    await reset(); await key('X', 'control'); assert.strictEqual((await clips()).length, 0, 'Ctrl+X');
+    await reset(); await key('D'); assert.strictEqual((await clips()).length, 0, 'D');
+    await reset(); await key('B', 'control'); assert.strictEqual((await clips()).length, 2, 'Ctrl+B');
+    await reset(); await menu('disable'); assert((await clips())[0].disabled, 'Vô hiệu hoá');
+    await reset(); await js(`Object.assign(CapCapTools.context().state.clips[0], { speed: 2, voiceEnhance: true });0`);
+    await key('C', 'control', 'shift'); await reset(); await menu('paste-attrs');
+    const p = (await clips())[0];
+    assert(p.speed === 2 && Math.abs(p.duration - 0.75) < 0.01 && p.voiceEnhance, `Dán thuộc tính: ${p.speed} ${p.duration} ${p.voiceEnhance}`);
+    await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

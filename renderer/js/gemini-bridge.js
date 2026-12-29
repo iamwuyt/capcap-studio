@@ -362,6 +362,7 @@
             if (act.fadeIn !== undefined) c.fadeIn = Math.max(0, Number(act.fadeIn));
             if (act.fadeOut !== undefined) c.fadeOut = Math.max(0, Number(act.fadeOut));
             if (act.denoise !== undefined) c.denoise = Boolean(act.denoise);
+            if (act.stabilize !== undefined) { const mode = { nhe: 'light', vua: 'mid', manh: 'strong', 'khoa may': 'lock' }[plain(act.stabilize)] || (['light', 'mid', 'strong', 'lock'].includes(act.stabilize) ? act.stabilize : 'mid'); c.stabilize = Boolean(act.stabilize) && !['none', 'off', 'false'].includes(String(act.stabilize)); c.stab = { crop: 15, ...(c.stab || {}), mode }; }
             if (act.voiceEnhance !== undefined) c.voiceEnhance = Boolean(act.voiceEnhance);
             if (act.filter !== undefined) c.filterPreset = String(act.filter);
             if (act.effect !== undefined) c.effect = String(act.effect);

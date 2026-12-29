@@ -96,6 +96,12 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   checkFfmpeg: () => ipcRenderer.invoke('ffmpeg:check'),
   benchmarkGpu: () => ipcRenderer.invoke('ffmpeg:benchmark-gpu'),
   generateProxy: (payload) => ipcRenderer.invoke('ffmpeg:generate-proxy', payload),
+  audioFx: (req) => ipcRenderer.invoke('audio:fx', req),
+  stab: {
+    analyze: (req) => ipcRenderer.invoke('stab:analyze', req),
+    cancel: (filePath) => ipcRenderer.invoke('stab:cancel', filePath),
+    onProgress: (cb) => ipcRenderer.on('stab:progress', (_e, d) => cb(d))
+  },
   detectScenes: (payload) => ipcRenderer.invoke('ffmpeg:detect-scenes', payload),
   probeMedia: (filePath) => ipcRenderer.invoke('ffmpeg:probe', filePath),
   extractAudio: (payload) => ipcRenderer.invoke('ffmpeg:extract-audio', payload),
