@@ -1,10 +1,11 @@
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) {
-    module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions'), require('./fx-film')][0], require('./text-fx-more'));
+    module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions'), require('./fx-film')][0], require('./text-fx-more'), require('./gl-list'));
   } else {
-    root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx);
+    root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx, root.CapCapGlList);
   }
-})(typeof self !== 'undefined' ? self : this, function (FxPack, TextFx) {
+})(typeof self !== 'undefined' ? self : this, function (FxPack, TextFx, GlList) {
+  if (!FxPack.transitionFx(GlList[0].id)) FxPack.add({ transitions: GlList });
   // 30 phông chữ tiếng Việt kèm kiểu hiển thị riêng biệt (dùng nháy đơn để không vỡ HTML style)
   const VIETNAMESE_FONTS = [
     { id: 'Anton', name: 'Anton', family: "'Anton', Impact, sans-serif", category: 'Tiêu đề', sample: 'TIÊU ĐỀ BÙNG NỔ', color: '#fde047', stroke: '#111111', bg: '', upper: true, weight: 700 },
@@ -275,7 +276,7 @@
   const GROUPS = {
     filter: groupsOf(COLOR_FILTERS, ['Fujifilm', 'Kodak', 'Phim màu khác', 'Phim đen trắng', 'Điện ảnh', 'Vintage', 'Theo chủ đề', 'Sáng tạo', 'Cơ bản']),
     effect: groupsOf(VIDEO_EFFECTS, ['Phim và ảnh xưa', 'Chuyển động', 'Màu', 'Nét vẽ', 'Ghép khung', 'Lát cắt', 'Chồng lớp', 'Hạt bay', 'Ánh sáng', 'Khung viền', 'Màn hình', 'Thời tiết và tốc độ']),
-    transition: groupsOf(VIDEO_TRANSITIONS, ['Cơ bản', 'Mở hình', 'Khép hình', 'Lưới ô', 'Quét', 'Dải và hạt', 'Chuyển động', 'Lớp che']),
+    transition: groupsOf(VIDEO_TRANSITIONS, ['Cơ bản', 'Mở hình', 'Khép hình', 'Lưới ô', 'Quét', 'Dải và hạt', 'Chuyển động', 'Lớp che', 'Máy quay 3D', 'Ánh sáng', 'Lửa', 'Nước và khói', 'Giấy và vải', 'Vật thể', 'Méo hình', 'Mờ và tan', 'Vẽ và in', 'Nhiễu và retro']),
     textfx: groupsOf(TEXT_EFFECTS, ['Cơ bản', 'Vào theo chữ cái', 'Vào theo từ', 'Theo từ đang đọc', 'Vào cả câu', 'Chuyển động liên tục', 'Vào và ra'])
   };
 

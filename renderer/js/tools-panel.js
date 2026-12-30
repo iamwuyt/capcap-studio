@@ -143,7 +143,14 @@
     Object.assign(c, { mediaId: item.id, filePath: item.filePath, name: item.name, type: item.type });
     if (!sameTime) Object.assign(c, { trimStart: 0, sourceDuration: item.duration });
   }
-  const addFile = (res, name, type) => ctx.addMediaItems([{ name, filePath: res.filePath, probe: res.probe, type }])[0];
+  // Mọi tệp công cụ tạo ra đều vào Tệp phương tiện của dự án, kèm tên công cụ đã tạo
+  const addFile = (res, name, type) => {
+    const item = ctx.addMediaItems([{ name, filePath: res.filePath, probe: res.probe, type }])[0];
+    if (job) item.made = job.id;
+    // Bộ lọc đang bật có thể che mất tệp mới: mở Tệp phương tiện ra là phải thấy
+    Object.assign(ctx.state, { mediaSubTab: 'project', mediaFilter: { ...ctx.state.mediaFilter, type: 'all', query: '' } });
+    return item;
+  };
   const saveCanvas = async (canvas, name) => {
     const res = await ctx.api.tools.save({ name, ext: 'png', bytes: await ML.png(canvas) });
     if (!res.ok) throw new Error(res.error);
@@ -918,6 +925,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
   const field = (label, body, cls = '') => `<div class="tool-field ${cls}">${label ? `<label>${esc(label)}</label>` : ''}${body}</div>`;
   const segHtml = (o, v) => `<div class="tool-seg">${o.list.map(([id, n]) => `<button type="button" data-opt="${esc(o.key)}" data-val="${esc(id)}" class="${String(v[o.key]) === String(id) ? 'active' : ''}">${esc(n)}</button>`).join('')}</div>`;
   const DRAW = {
+    own: (o, v) => `<div class="tool-own" data-own="${o.key}">${o.html(v)}</div>`,
     seg: (o, v) => field(o.label, segHtml(o, v)),
     sel: (o, v) => field(o.label, `<select class="select-input" data-set="${o.key}">${o.list.map(([id, n]) => `<option value="${esc(id)}" ${v[o.key] === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`),
     rng: (o, v) => field(o.label, `<input type="range" data-set="${o.key}" data-unit="${o.unit}" min="${o.min}" max="${o.max}" value="${v[o.key]}" /><b>${v[o.key]}${o.unit}</b>`),
@@ -992,28 +1000,41 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     if (!job) return;
     job.stopped = true;
     if (job.token) ctx.api.tools.cancel(job.token);
+    if (job.ext) ctx.api.ext.cancel(job.ext);
     if (job.abort) job.abort();
     if (job.onExport) ctx.api.cancelExport();
     ML.stop();
     say('Đang dừng', null);
   }
-  const rerender = () => { if (ctx.state.activeTab === 'tools') ctx.rerender(); };
+  const rerender = () => { if (['tools', 'ext'].includes(ctx.state.activeTab)) ctx.rerender(); };
 
   function render(box) {
     const tool = byId.get(view.open);
-    if (!tool) {
+    if (!tool || tool.g === 9) {
       box.innerHTML = `${jobHtml}${GROUPS.map((g, i) => `<section class="tool-group"><h4>${g}</h4><div class="tool-grid">${TOOLS.filter((t) => t.g === i).map((t) => `<button type="button" data-tool="${t.id}" class="${job && job.id === t.id ? 'busy' : ''}">${icon(t.icon)}<span>${t.name}</span></button>`).join('')}</div></section>`).join('')}`;
       box.querySelectorAll('[data-tool]').forEach((b) => b.addEventListener('click', () => { view.open = b.dataset.tool; ctx.rerender(); }));
     } else {
       const v = valuesOf(tool);
       const sel1 = ctx.selected();
-      const acts = tool.actions || (tool.go === '' || (tool.opts || []).some((o) => o.now) ? [] : [['run', tool.go || 'Thực hiện']]);
+      const acts = actsOf(tool);
       box.innerHTML = `<header class="tool-head"><button type="button" data-do="back" title="Quay lại"><em class="ic ic-back"></em></button><strong>${tool.name}</strong>${sel1 && sel1.origin && tool.g === 0 ? '<button type="button" class="btn-secondary" data-do="restore">Về bản gốc</button>' : ''}</header>
-        ${(tool.opts || []).map((o) => DRAW[o.t](o, v)).join('')}
-        ${tool.note ? `<div class="tool-hint">${tool.note}</div>` : ''}
-        ${acts.length ? `<div class="tool-go">${acts.map(([id, n], i) => `<button type="button" class="${i === 0 ? 'btn-primary' : 'btn-secondary'}" data-act="${id}" ${job ? 'disabled' : ''}>${n}</button>`).join('')}</div>` : ''}${jobHtml}`;
+        ${formHtml(tool, v)}
+        ${actsHtml(acts)}${jobHtml}`;
       bind(box, tool, v);
     }
+    box.querySelector('[data-do="stop"]').addEventListener('click', halt);
+    paintJob();
+  }
+  const actsOf = (tool) => tool.actions || (tool.go === '' || (tool.opts || []).some((o) => o.now) ? [] : [['run', tool.go || 'Thực hiện']]);
+  const actsHtml = (acts) => (acts.length ? `<div class="tool-go">${acts.map(([id, n], i) => `<button type="button" class="${i === 0 ? 'btn-primary' : 'btn-secondary'}" data-act="${id}" ${job ? 'disabled' : ''}>${n}</button>`).join('')}</div>` : '');
+  const shown = (tool, v) => (tool.opts || []).filter((o) => !o.when || o.when(v));
+  const formHtml = (tool, v) => `${shown(tool, v).map((o) => DRAW[o.t](o, v)).join('')}${tool.note ? `<div class="tool-hint">${tool.note}</div>` : ''}`;
+  // Bảng tùy chọn của một công cụ đặt trong trang khác (tab Mở rộng)
+  function renderForm(box, id) {
+    const tool = byId.get(id);
+    const v = valuesOf(tool);
+    box.innerHTML = `${formHtml(tool, v)}${actsHtml(actsOf(tool))}${jobHtml}`;
+    bind(box, tool, v);
     box.querySelector('[data-do="stop"]').addEventListener('click', halt);
     paintJob();
   }
@@ -1024,6 +1045,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     on('[data-multi]', 'click', (b) => { const l = v[b.dataset.multi]; const i = l.indexOf(b.dataset.val); if (i < 0) l.push(b.dataset.val); else l.splice(i, 1); ctx.rerender(); });
     on('[data-set]', 'input', (el) => { v[el.dataset.set] = el.type === 'checkbox' ? el.checked : (el.type === 'range' ? Number(el.value) : el.value); if (el.type === 'range') el.nextElementSibling.textContent = `${el.value}${el.dataset.unit}`; });
     on('[data-act]', 'click', (b) => start(tool, b.dataset.act));
+    shown(tool, v).filter((o) => o.t === 'own' && o.bind).forEach((o) => o.bind(box.querySelector(`[data-own="${o.key}"]`), v, ctx.rerender));
     on('[data-seek]', 'click', (el, e) => { e.preventDefault(); ctx.seek(Number(el.dataset.seek) + 0.02); });
     on('[data-cut]', 'change', (el) => { view.extra.cuts[Number(el.dataset.cut)].on = el.checked; });
     // Lời thoại: bấm hoặc quét qua các từ để gạch
@@ -1062,7 +1084,42 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     on('[data-do]', 'click', (el) => { if (DO[el.dataset.do]) DO[el.dataset.do](); });
   }
 
+  // Vẽ từng khung nền trong suốt rồi đóng thành một clip: draw(ctx2d, giây, số khung)
+  async function bakeClip({ w, h, rate = fps(), secs, draw, name, note = 'Đang vẽ', sound = '', crf }) {
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const g = canvas.getContext('2d', { willReadFrequently: true });
+    const total = Math.max(1, Math.round(secs * rate));
+    const file = await withSink({ pix: 'rgba', w, h, fps: rate }, async (write) => {
+      for (let i = 0; i < total; i++) {
+        check();
+        g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; g.filter = 'none';
+        g.clearRect(0, 0, w, h);
+        await draw(g, i / rate, i, total);
+        const px = g.getImageData(0, 0, w, h).data;
+        await write(new Uint8Array(px.buffer));
+        say(note, ((i + 1) / total) * 0.85);
+        if (i % 6 === 5) await new Promise((r) => setTimeout(r));
+      }
+    });
+    const res = await renderFile({ kind: 'alpha', file, w, h, fps: rate, dur: total / rate, name, sound, crf }, 'Đóng gói');
+    return addFile(res, name, 'video');
+  }
+  // Việc chạy ở tiến trình chính của tab Mở rộng: hiện tiến độ và cho dừng như công cụ khác
+  async function runExt(id, call) {
+    job.ext = id;
+    job.onExt = (d) => { if (d.id === id && d.note) say(d.note, d.value); };
+    const res = await call();
+    if (job) { job.ext = null; job.onExt = null; }
+    check();
+    if (!res || !res.ok) throw new Error((res && res.error) || 'Không chạy được');
+    return res;
+  }
   root.CapCapTools = {
+    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, saveCanvas, commit, place, newId, cutTime, askAi, hearWords, ensureInside, esc, field, icon },
+    add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
+    renderForm,
+    onExt: (d) => { if (job && job.onExt) job.onExt(d); },
     init: (c) => { ctx = c; ML.init(c.api, c.fileUrl); c.api.tools.onProgress((d) => { if (job && job.onProgress) job.onProgress(d); }); c.api.onExportProgress((p) => { if (job && job.onExport) job.onExport(p); }); },
     render, view, TOOLS,
     open: (id) => { view.open = id; },

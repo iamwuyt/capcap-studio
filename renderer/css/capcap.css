@@ -44,10 +44,8 @@ html, body {
   line-height: 1.4;
 }
 
-input, textarea, select {
-  user-select: text;
-  font-family: inherit;
-}
+button, input, textarea, select { font-family: inherit; }
+input, textarea, select { user-select: text; }
 
 ::-webkit-scrollbar {
   width: 6px;
@@ -334,11 +332,6 @@ input, textarea, select {
   width: auto;
   height: auto;
 }
-#btnToggleLayout.active {
-  color: var(--cyan);
-  background: rgba(0, 217, 224, 0.14);
-}
-
 .left-stage {
   flex: 1;
   min-width: 680px;
@@ -1091,9 +1084,7 @@ input, textarea, select {
 
 .timecode {
   font-variant-numeric: tabular-nums;
-  font-family: Consolas, monospace;
-  font-size: 11px;
-  letter-spacing: -0.3px;
+  font-size: 11.5px;
   color: var(--text-secondary);
   white-space: nowrap;
 }
@@ -2350,7 +2341,6 @@ input, textarea, select {
   color: var(--text-primary);
 }
 .kbd-badge {
-  font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
   padding: 2px 7px;
   border-radius: 4px;
@@ -4858,3 +4848,44 @@ img.motion-demo { object-fit: contain; display: block; }
 .gemini-diff-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gemini-diff-bar > button { flex-shrink: 0; }
 .gemini-diff-bar.open ~ .toast { bottom: 64px; }
+
+/* ===== TAB MỞ RỘNG ===== */
+.ext-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
+.ext-grid button { display: flex; align-items: center; gap: 10px; min-height: 54px; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; background: rgba(127, 127, 140, 0.12); color: var(--text-primary); font-family: inherit; text-align: left; cursor: pointer; }
+.ext-grid button:hover { border-color: var(--cyan); }
+.ext-grid svg { flex: none; width: 21px; height: 21px; color: var(--cyan); }
+.ext-grid span { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ext-grid b { font-size: 12.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-grid em { font-size: 11px; font-style: normal; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ext-grid small { flex: none; font-size: 10.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ext-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
+.ext-dot.busy { animation: tool-wait 1.2s ease-in-out infinite; }
+.ext-desc { margin: 0; font-size: 12.5px; line-height: 1.6; color: var(--text-secondary); }
+.ext-form { display: flex; flex-direction: column; gap: 14px; }
+.ext-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.ext-row span { flex: 1; }
+.ext-models { display: flex; flex-direction: column; gap: 6px; padding-left: 10px; border-left: 2px solid rgba(127, 127, 140, 0.25); }
+.tool-own { display: flex; flex-direction: column; gap: 10px; }
+.tool-own:empty { display: none; }
+.ext-stage, .ext-stage3 canvas { display: block; max-width: 100%; margin: 0 auto; border-radius: 8px; background: repeating-conic-gradient(#26262c 0 25%, #1f1f24 0 50%) 0 0 / 16px 16px; }
+.ext-stage3 { position: relative; }
+.ext-stage3 em { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; font-size: 12px; font-style: normal; color: #d4d4d8; text-align: center; }
+.ext-stage3 em:empty { display: none; }
+.ext-px { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; max-height: 300px; overflow-y: auto; }
+.ext-px button { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border: 1px solid transparent; border-radius: 6px; background: #1b1b20; color: #d4d4d8; font-family: inherit; font-size: 11px; cursor: pointer; }
+.ext-px button:is(:hover, .active) { border-color: var(--cyan); }
+.ext-px canvas { width: 96px; max-width: 100%; }
+.ext-music { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.ext-music div { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-radius: 8px; background: rgba(127, 127, 140, 0.12); }
+.ext-music b { font-size: 15px; font-weight: 600; }
+.ext-music span { font-size: 11px; color: var(--text-muted); }
+.ext-wave { width: 100%; height: 64px; border-radius: 6px; background: rgba(127, 127, 140, 0.1); }
+.ext-wave rect { fill: rgba(127, 127, 140, 0.35); }
+.ext-wave rect.hot { fill: var(--cyan); }
+.ext-wave polyline { fill: none; stroke: var(--text-primary); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
+.ext-made h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.ext-made > div { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; }
+.ext-made button { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 4px; border: 1px solid transparent; border-radius: 6px; background: rgba(127, 127, 140, 0.12); color: var(--text-primary); font-family: inherit; font-size: 11px; cursor: pointer; }
+.ext-made button:hover { border-color: var(--cyan); }
+.ext-made :is(img, i) { display: block; width: 100%; height: 58px; object-fit: contain; border-radius: 4px; background: #1b1b20; }
+.ext-made span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

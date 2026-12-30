@@ -1,0 +1,125 @@
+/* CapCap Studio - Tab Mở rộng: thẻ các dự án mã nguồn mở, mô tả, tải về, gỡ và mở tính năng */
+(function (root) {
+  const Tools = root.CapCapTools;
+  const { esc, icon } = Tools.kit;
+  const GROUPS = [['', 'Tất cả'], ['san', 'Chạy sẵn'], ['tai', 'Tải về']];
+  const GH = 'https://github.com/';
+  // go: việc của nút mở; tool: bảng tùy chọn đặt ngay trong trang mô tả; dl: phần tải về
+  const LIST = [
+    { id: 'gl', name: 'GL Transitions', g: 'san', line: '499 chuyển tiếp', repo: 'gl-transitions/gl-transitions', by: 'MIT, BSD', ic: '<rect x="3" y="5" width="11" height="14" rx="1.500"/><path d="M10 5l8 0a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8M9 12h6m-2-2l2 2-2 2"/>', desc: 'Bộ chuyển tiếp chạy bằng card đồ họa: giấy xé, sóng nước, kính vỡ, máy quay 3D, cháy phim. Tất cả nằm trong tab Chuyển tiếp, xuất ra giống hệt lúc xem.', go: ['Mở chuyển tiếp', () => { ctx.showList('transition', { q: '', cat: 'Máy quay 3D' }); ctx.openTab('transitions'); }] },
+    { id: 'pixelfx', name: 'PixelFX', g: 'san', line: '244 hiệu ứng pixel', repo: 'patch-gg/pixelfx', by: 'MIT', ic: '<path d="M10 3h4v4h4v4h3v4h-4v3h-3v3h-4v-3H7v-3H3v-4h3V7h4z"/>', desc: 'Lửa, nổ, sét, phép thuật, thời tiết, sinh vật vẽ theo từng điểm ảnh. Chọn mẫu, đổi màu rồi chèn thành lớp nền trong suốt ở chỗ kim phát.', tool: 'px' },
+    { id: 'three', name: 'Three.js', g: 'san', line: 'Chữ và cảnh 3D', repo: 'mrdoob/three.js', by: 'MIT', ic: '<path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z"/><path d="M12 12l8-4.500M12 12v9M12 12L4 7.500"/>', desc: 'Dựng chữ 3D, thẻ ảnh nổi, điện thoại, khối hộp, cột số liệu và mô hình .glb. Ảnh lấy từ clip trên timeline. Nền trong suốt nên đặt được lên video.', tool: 'canh3d' },
+    { id: 'auto', name: 'Auto-Editor', g: 'san', line: 'Cắt đoạn lặng', repo: 'WyattBlue/auto-editor', by: 'Unlicense', ic: '<path d="M3 12h3l1.500-5 3 10 2-7 1.500 2H15"/><path d="M18 8v8M21 8v8" stroke-dasharray="2 2"/>', desc: 'Tự tìm chỗ im lặng hoặc hình đứng yên rồi cắt dồn lại, chừa một chút hai đầu cho tự nhiên. Cách làm theo Auto-Editor, viết lại để chạy thẳng trên timeline.', tool: 'cat-lang' },
+    { id: 'librosa', name: 'Librosa', g: 'san', line: 'Nhịp, giọng, đoạn nhạc', repo: 'librosa/librosa', by: 'ISC', ic: '<path d="M4 20V10M8 20V4M12 20v-8M16 20V7M20 20v-5"/>', desc: 'Đo nhịp độ, giọng và chia bài nhạc thành mở đầu, cao trào, lắng. Dùng để cắm mốc hoặc cắt hình theo nhịp. Cách tính theo Librosa, viết lại cho app.', tool: 'phan-tich-nhac' },
+    { id: 'ffmpeg', name: 'FFmpeg Skill', g: 'san', line: 'Bộ lọc tự viết', repo: 'FFmpeg/FFmpeg', by: 'GPL-3.0', ic: '<path d="M4 6h16M4 12h10M4 18h7"/><path d="M17 11l4 4-4 4"/>', desc: 'Tả hiệu ứng bằng lời, AI viết bộ lọc FFmpeg rồi áp lên clip đang chọn. Cũng có mẫu sẵn và ô tự gõ. Bộ lọc đọc hoặc ghi tệp bị chặn.', tool: 'ffmpeg-tu-do' },
+    { id: 'rembg', name: 'RemBG', g: 'san', line: 'Xóa nền ảnh, video', repo: 'danielgatis/rembg', by: 'MIT', ic: '<circle cx="12" cy="9" r="4"/><path d="M5 20c1-4 4-6 7-6s6 2 7 6" /><path d="M3 3l3 3M21 3l-3 3" stroke-dasharray="2 2"/>', desc: 'Tách người hoặc vật khỏi nền. App dùng mô hình IS-Net và MODNet, cùng loại với RemBG, chạy trên máy nên ảnh không gửi đi đâu.', go: ['Mở Xóa nền', () => openTool('xoa-nen')] },
+    { id: 'shorts', name: 'OpenShorts', g: 'san', line: 'Video dài thành ngắn', repo: 'mutonby/openshorts', by: 'MIT', ic: '<rect x="3" y="6" width="9" height="12" rx="1.500"/><rect x="15" y="4" width="6" height="7" rx="1.200"/><rect x="15" y="13" width="6" height="7" rx="1.200"/>', desc: 'AI đọc lời thoại, chọn đoạn đáng xem nhất rồi xuất thành nhiều clip ngắn. Cùng ý tưởng với OpenShorts và Long into Shorts.', go: ['Mở Cắt clip ngắn', () => openTool('clip-ngan')] },
+    { id: 'videouse', name: 'Video-use', g: 'san', line: 'Sửa video qua lời', repo: 'browser-use/video-use', by: 'MIT', ic: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/>', desc: 'Gạch chữ nào trong lời thoại là đoạn hình đó bị cắt theo, giống sửa văn bản. Kèm công cụ bỏ tiếng ừ à.', go: ['Mở Sửa qua lời thoại', () => openTool('sua-loi-thoai')] },
+    { id: 'ytdlp', name: 'yt-dlp', g: 'tai', line: 'Tải video từ link', repo: 'yt-dlp/yt-dlp', by: 'Unlicense', ic: '<path d="M12 3v12M7 10l5 5 5-5M4 20h16"/>', desc: 'Dán link YouTube, TikTok, Facebook và nhiều trang khác để tải thẳng vào thư viện. Chỉ tải video của bạn hoặc video được phép dùng lại.', dl: 'ytdlp', tool: 'tai-video' },
+    { id: 'whisper', name: 'Whisper', g: 'tai', line: 'Chú thích không cần mạng', repo: 'ggml-org/whisper.cpp', by: 'MIT', ic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>', desc: 'Nghe lời và tạo chú thích ngay trên máy, không cần key, không gửi âm thanh đi. Mô hình càng lớn càng đúng nhưng chậm hơn; tiếng Việt nên dùng từ mức Vừa.', dl: 'whisper', tool: 'whisper' },
+    { id: 'whisperx', name: 'WhisperX', g: 'tai', line: 'Khớp chữ từng từ', repo: 'm-bain/whisperX', by: 'BSD-2', ic: '<path d="M3 7h4v4H3zM10 7h4v4h-4zM17 7h4v4h-4z"/><path d="M4 16h3M11 16h2M18 16h3"/>', desc: 'Như Whisper nhưng khớp lại mốc của từng từ, hợp để làm chữ chạy theo lời. Gói nặng vì kèm Python và PyTorch riêng; lần chạy đầu tải thêm mô hình.', dl: 'whisperx', tool: 'whisperx' },
+    { id: 'esrgan', name: 'Real-ESRGAN', g: 'tai', line: 'Làm nét bằng card', repo: 'xinntao/Real-ESRGAN', by: 'BSD-3', ic: '<path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/>', desc: 'Phóng to và làm nét ảnh hoặc video bằng card đồ họa, nhanh hơn nhiều so với công cụ Làm nét ảnh. Máy cần card hỗ trợ Vulkan.', dl: 'esrgan', tool: 'esrgan' },
+    { id: 'manim', name: 'Manim', g: 'tai', line: 'Hoạt hình toán, giải thích', repo: 'ManimCommunity/manim', by: 'MIT', ic: '<path d="M3 19L9 5l5 11 3-7 4 10"/><circle cx="9" cy="5" r="1.500"/>', desc: 'Vẽ đồ thị, biến hình, sơ đồ nét mảnh kiểu video giải thích. Có cảnh mẫu, hoặc tả bằng lời để AI viết cảnh. Mã AI viết chỉ được vẽ hình, không đụng tới tệp hay mạng.', dl: 'manim', tool: 'manim' }
+  ];
+  const byId = new Map(LIST.map((x) => [x.id, x]));
+  const MODELS = { tiny: 'Rất nhẹ', base: 'Nhẹ', small: 'Vừa', 'large-v3-turbo-q5_0': 'Lớn, nhanh', medium: 'Lớn' };
+  const view = { open: '', q: '', g: '' };
+  let ctx = null;
+  let state = {};
+  const plain = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+  const size = (mb) => (mb >= 1000 ? `${(mb / 1000).toFixed(1).replace('.', ',')} GB` : `${mb} MB`);
+  const openTool = (id) => { Tools.open(id); ctx.openTab('tools'); };
+  const refresh = () => { if (ctx.state.activeTab === 'ext') ctx.rerender(); };
+  async function sync() { try { state = await ctx.api.ext.status(); } catch (_) { state = {}; } refresh(); }
+
+  const mark = (x) => {
+    const s = x.dl && state[x.dl];
+    if (!s) return '';
+    return s.busy ? '<i class="ext-dot busy"></i>' : (s.ready ? '<i class="ext-dot on"></i>' : `<small>${size(s.mb)}</small>`);
+  };
+  function cards(box) {
+    const words = plain(view.q).split(/\s+/);
+    const list = LIST.filter((x) => (!view.g || x.g === view.g) && words.every((w) => plain(`${x.name} ${x.line} ${x.desc}`).includes(w)));
+    box.innerHTML = `<div class="lib-bar"><input type="text" class="text-input" data-ext-q placeholder="Tìm..." value="${esc(view.q)}" /></div>
+      <div class="tool-seg">${GROUPS.map(([id, n]) => `<button type="button" data-ext-g="${id}" class="${id === view.g ? 'active' : ''}">${n}</button>`).join('')}</div>
+      <div class="ext-grid">${list.map((x) => `<button type="button" data-ext="${x.id}">${icon(x.ic)}<span><b>${esc(x.name)}</b><em>${esc(x.line)}</em></span>${mark(x)}</button>`).join('') || '<div class="lib-empty">Không tìm thấy</div>'}</div>`;
+    box.querySelectorAll('[data-ext]').forEach((b) => b.addEventListener('click', () => { view.open = b.dataset.ext; ctx.rerender(); }));
+    box.querySelectorAll('[data-ext-g]').forEach((b) => b.addEventListener('click', () => { view.g = b.dataset.extG; ctx.rerender(); }));
+    const q = box.querySelector('[data-ext-q]');
+    q.addEventListener('input', () => { view.q = q.value; clearTimeout(view.wait); view.wait = setTimeout(() => { refresh(); const n = document.querySelector('[data-ext-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 160); });
+  }
+  const row = (label, act, on, extra = '') => `<div class="ext-row"><span>${label}</span>${extra}${on ? `<button type="button" class="btn-secondary" data-drop="${act}">Gỡ</button>` : `<button type="button" class="btn-primary" data-get="${act}">Tải</button>`}</div>`;
+  function download(x) {
+    const s = state[x.dl];
+    if (!s) return '';
+    if (s.busy) return `<div class="tool-job" id="extJob"><div><span></span><b></b><button type="button" class="btn-secondary" data-halt>Dừng</button></div><p><i></i></p></div>`;
+    const main = row(s.ready ? `Đã tải · ${size(s.mb)}` : `${s.old ? 'Có bản mới' : 'Chưa tải'} · ${size(s.mb)}${s.disk ? `, chiếm ${size(s.disk)}` : ''}`, 'main', s.ready);
+    if (x.dl !== 'whisper' || !s.ready) return main;
+    return `${main}<div class="ext-models">${Object.entries(s.models).map(([id, m]) => row(`${MODELS[id]} · ${size(m.mb)}`, id, m.ready)).join('')}</div>
+      <label class="tool-check"><input type="checkbox" data-stt ${ctx.state.settings.sttLocal ? 'checked' : ''} />Dùng cho mọi tính năng nghe lời</label>`;
+  }
+  const usable = (x) => !x.dl || (state[x.dl] && state[x.dl].ready && (x.dl !== 'whisper' || Object.values(state.whisper.models).some((m) => m.ready)));
+  // Tệp đã tạo bằng mục này nằm sẵn trong Tệp phương tiện của dự án; ở đây bấm là chèn lại
+  const madeBy = (x) => (x.tool ? ctx.state.mediaLibrary.filter((m) => m.made === x.tool).reverse() : []);
+  function madeHtml(x) {
+    const list = madeBy(x);
+    if (!list.length) return '';
+    return `<div class="ext-made"><h4>Đã tạo trong dự án</h4><div>${list.slice(0, 24).map((m) => { const src = ctx.mediaThumb(m, refresh); return `<button type="button" data-made="${esc(m.id)}" title="Thêm vào dòng thời gian">${src ? `<img src="${esc(src)}" alt="" />` : '<i></i>'}<span>${esc(m.name)}</span></button>`; }).join('')}</div></div>`;
+  }
+  function detail(box, x) {
+    box.innerHTML = `<header class="tool-head"><button type="button" data-back title="Quay lại"><em class="ic ic-back"></em></button><strong>${esc(x.name)}</strong><button type="button" class="btn-secondary" data-repo title="${esc(GH + x.repo)}">GitHub</button></header>
+      <p class="ext-desc">${esc(x.desc)}</p><div class="tool-hint">Giấy phép ${esc(x.by)}</div>
+      ${x.dl ? download(x) : ''}
+      ${x.go ? `<div class="tool-go"><button type="button" class="btn-primary" data-go>${esc(x.go[0])}</button></div>` : ''}
+      ${x.tool && usable(x) ? '<div class="ext-form"></div>' : ''}${madeHtml(x)}`;
+    const on = (q, fn) => box.querySelectorAll(q).forEach((b) => b.addEventListener('click', () => fn(b)));
+    on('[data-back]', () => { view.open = ''; ctx.rerender(); });
+    on('[data-repo]', () => ctx.api.openSourcePage(GH + x.repo));
+    on('[data-go]', () => x.go[1]());
+    on('[data-made]', (b) => { const m = ctx.state.mediaLibrary.find((q) => q.id === b.dataset.made); if (m) { ctx.pushHistory('Thêm clip'); ctx.addAtPlayhead(m); } });
+    on('[data-halt]', () => ctx.api.ext.cancel(x.dl));
+    on('[data-get]', (b) => get(x, b.dataset.get));
+    on('[data-drop]', async (b) => { const r = await ctx.api.ext.remove(x.dl, b.dataset.drop === 'main' ? '' : b.dataset.drop); if (!r.ok) ctx.toast(r.error); await sync(); });
+    const stt = box.querySelector('[data-stt]');
+    if (stt) stt.addEventListener('change', () => ctx.setSetting('sttLocal', stt.checked));
+    const form = box.querySelector('.ext-form');
+    if (form) Tools.renderForm(form, x.tool);
+    if (x.dl) paint(state[x.dl]);
+  }
+  async function get(x, what) {
+    const s = state[x.dl];
+    Object.assign(s, { busy: true, note: 'Đang tải', value: 0 });
+    ctx.rerender();
+    const r = await (what === 'main' ? ctx.api.ext.install(x.dl) : ctx.api.ext.model(what));
+    if (!r.ok) ctx.toast(r.error); else ctx.toast(`Đã tải ${what === 'main' ? x.name : `mô hình ${MODELS[what]}`}`);
+    await sync();
+  }
+  function paint(s) {
+    const el = document.getElementById('extJob');
+    if (!el || !s) return;
+    const wait = s.value === null || s.value === undefined;
+    el.querySelector('span').textContent = s.note || '';
+    el.querySelector('b').textContent = wait ? '' : `${Math.round(s.value * 100)}%`;
+    el.querySelector('i').style.width = wait ? '100%' : `${Math.round(s.value * 100)}%`;
+    el.classList.toggle('wait', wait);
+  }
+  root.CapCapExt = {
+    init(c) {
+      ctx = c;
+      if (!c.api.ext) return;
+      c.api.ext.onProgress((d) => {
+        Tools.onExt(d);
+        const s = state[d.id];
+        if (!s || d.done) return;
+        Object.assign(s, { note: d.note, value: d.value });
+        const x = byId.get(view.open);
+        if (x && x.dl === d.id) paint(s);
+      });
+      sync();
+    },
+    render(box) { const x = byId.get(view.open); if (x) detail(box, x); else cards(box); },
+    open: (id) => { view.open = id; },
+    whisperReady: () => Boolean(state.whisper && state.whisper.ready && Object.values(state.whisper.models).some((m) => m.ready)),
+    LIST, view, sync, status: () => state
+  };
+})(window);

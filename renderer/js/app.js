@@ -4,6 +4,7 @@
   const Ratios = window.CapCapRatios;
   const FxPack = window.CapCapFxPack;
   const Posters = window.CapCapPosters;
+  const Gl = window.CapCapGl;
   const Motion = window.CapCapMotion;
   const Count = window.CapCapMotionCount;
   const Stab = window.CapCapStabilize;
@@ -28,6 +29,7 @@
   const Core = window.CapCapToolsCore;
   const Painted = window.CapCapPainted;
   const Tools = window.CapCapTools;
+  const ExtPanel = window.CapCapExt;
   const LibraryPanel = window.CapCapLibraryPanel;
   const Playback = window.CapCapPlayback;
   const { escapeHtml, sanitizeProjectData } = window.CapCapHtml;
@@ -2095,8 +2097,9 @@
         <div class="media-filter-bar">
           <input type="text" id="mediaSearchInput" class="media-search-mini" placeholder="Tìm..." value="${escapeHtml(state.mediaFilter.query || '')}" />
           <select id="mediaTypeFilter" class="media-type-select" title="Loại tệp">
-            ${[['all', 'Tất cả'], ['image', 'Ảnh'], ['video', 'Video'], ['audio', 'Âm thanh']].map(([id, label]) => {
-              const n = id === 'all' ? mine.length : mine.filter((m) => m.type === id).length;
+            ${[['all', 'Tất cả'], ['image', 'Ảnh'], ['video', 'Video'], ['audio', 'Âm thanh'], ['made', 'Tạo trong app']].map(([id, label]) => {
+              const n = id === 'all' ? mine.length : mine.filter((m) => (id === 'made' ? MediaOrg.isMade(m) : m.type === id)).length;
+              if (id === 'made' && !n && state.mediaFilter.type !== 'made') return '';
               return `<option value="${id}" ${state.mediaFilter.type === id ? 'selected' : ''}>${label} (${n})</option>`;
             }).join('')}
           </select>
@@ -2597,6 +2600,11 @@
       return;
     }
 
+    if (tab === 'ext') {
+      body.innerHTML = '<div class="subtool-pane tool-pane"></div>';
+      ExtPanel.render(body.firstChild);
+      return;
+    }
     if (tab === 'tools') {
       body.innerHTML = '<div class="subtool-pane tool-pane"></div>';
       return Tools.render(body.firstChild);
@@ -4311,9 +4319,11 @@
         todo.set(l.key, { n, set: (f) => { job.fxFiles[l.key] = f; }, draw: (x, k) => l.draw(x, W, H, (k * l.secs) / n) });
       });
     }
+    const joins = [];
     FxPack.planTransitions(line, fps).forEach((n, i) => {
       const tr = n && FxPack.transitionFx(line[i].transition);
       if (!tr) return;
+      if (tr.gl) { joins.push([i, n, tr.gl]); return; }
       const key = `tr:${line[i].transition}:${n}`;
       const files = job.fxFiles[key] || (job.fxFiles[key] = {});
       for (const part of ['mask', 'over']) if (tr[part]) todo.set(`${key}:${part}`, { n, set: (f) => { files[part] = f; }, draw: (x, k) => tr[part](x, W, H, k / n) });
@@ -4344,6 +4354,43 @@
         await api.motionEnd(begun.id, true).catch(() => {});
         throw err;
       }
+    }
+    if (joins.length && Gl.ready()) for (const [k, j] of joins.entries()) {
+      if (aborted()) throw new Error('Đã hủy xuất');
+      onProgress(k, joins.length, 'chuyển tiếp');
+      job.fxFiles[`gl:${j[0]}`] = await renderGlJoin(job, j[0], j[1], j[2], aborted);
+    }
+  }
+
+  // Chuyển tiếp GL: FFmpeg đưa ra đúng các khung của hai cảnh, WebGL vẽ, ghi lại không mất nét
+  async function renderGlJoin(job, i, n, name, aborted) {
+    const { width: w, height: h, fps } = job;
+    const scene = await api.joinScene({ ...job, motionSource: [], captions: [], fonts: [] }, i, n);
+    if (!scene.ok) throw new Error(scene.error);
+    const src = await api.tools.framesOpen({ file: scene.filePath, w, h, fps, start: 0, dur: (n + 2) / fps });
+    const sink = src.ok && await api.tools.sinkOpen({ pix: 'rgba', w, h, fps });
+    try {
+      if (!sink || !sink.ok) throw new Error((sink || src).error);
+      const old = await api.tools.framesNext(src.id);
+      if (!old) throw new Error('Không đọc được cảnh trước chuyển tiếp');
+      const A = { w, h, data: old };
+      let B = null;
+      for (let k = 0; k < n; k++) {
+        if (aborted()) throw new Error('Đã hủy xuất');
+        const next = await api.tools.framesNext(src.id);
+        if (next) B = { w, h, data: next };
+        if (!Gl.draw(name, k ? null : A, B || A, w, h, k / n)) throw new Error('Card đồ họa không vẽ được chuyển tiếp này');
+        await api.tools.sinkFrame(sink.id, Gl.read(w, h));
+      }
+      const done = await api.tools.sinkEnd(sink.id);
+      if (!done.ok) throw new Error(done.error);
+      return done.filePath;
+    } catch (err) {
+      if (sink && sink.ok) api.tools.close(sink.id);
+      throw err;
+    } finally {
+      api.tools.close(src.id);
+      api.tools.drop(scene.filePath);
     }
   }
 
@@ -6688,6 +6735,12 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   // Gọi AI cho một tính năng; chỉ lỗi 429 và 503 mới đánh dấu model và xoay sang model kế tiếp
   async function callAi(featureId, call) {
     const queue = getAiCandidates(featureId);
+    // Whisper trên máy: dùng khi người dùng chọn, hoặc khi chưa gắn key nào
+    if (featureId === 'stt' && ExtPanel && ExtPanel.whisperReady() && (state.settings.sttLocal || !queue.length)) {
+      const res = await call({ provider: 'whisper', model: 'trên máy' });
+      if (res && res.ok) return { ...res, usedModel: 'Whisper' };
+      throw new Error((res && res.error) || 'Whisper không nghe được đoạn này');
+    }
     if (queue.length === 0) {
       openModal('aiModal');
       throw new Error('Chưa có model AI phù hợp. Hãy gắn Gemini hoặc Groq API Key và bấm Kiểm tra kết nối.');
@@ -6757,6 +6810,38 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     showToast(`Đã tách ${ready.length} câu thành ${made} câu ngắn`);
   }
 
+  // Đưa lời nhận được của một clip thành các dòng chú thích
+  async function placeCaptions(clip, segments) {
+    const size = captionSize();
+    const plan = size.max ? await planCaptionSplit(segments.map((s) => s.text), size) : [];
+    const rate = clip.speed || 1;
+    let made = 0;
+
+    pushHistory();
+    setSyncText(true);
+    segments.forEach((seg, i) => {
+      const line = {
+        id: newCaptionId(),
+        type: 'text',
+        track: 'T1',
+        name: seg.text.slice(0, 26),
+        text: seg.text,
+        start: clip.start + seg.start / (clip.speed || 1),
+        duration: seg.duration / (clip.speed || 1),
+        ...plainTextStyle(),
+        caption: true,
+        fontSize: 36,
+        wrapWidth: 90,
+        yPos: 78
+      };
+      if (seg.words) line.words = seg.words.map((w) => ({ word: w.word, start: clip.start + w.start / rate, end: clip.start + w.end / rate }));
+      const parts = plan[i] ? CaptionSplit.splitClip(line, plan[i], newCaptionId) : [line];
+      state.clips.push(...parts);
+      made += parts.length;
+    });
+    return made;
+  }
+
   // ===== AI FEATURE RUNNERS =====
   async function runAutoCaptions() {
     const log = $('captionStatusLog');
@@ -6778,36 +6863,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         return api.transcribeAudio({ ...cfg, audioPath: extracted.audioPath, language: lang });
       });
 
-      const segments = res.segments || [];
-      const size = captionSize();
-      if (size.max) log.textContent = 'Đang tách câu...';
-      const plan = size.max ? await planCaptionSplit(segments.map((s) => s.text), size) : [];
-      const rate = clip.speed || 1;
-      let made = 0;
-
-      pushHistory();
-      setSyncText(true);
-      segments.forEach((seg, i) => {
-        const line = {
-          id: newCaptionId(),
-          type: 'text',
-          track: 'T1',
-          name: seg.text.slice(0, 26),
-          text: seg.text,
-          start: clip.start + seg.start / (clip.speed || 1),
-          duration: seg.duration / (clip.speed || 1),
-          ...plainTextStyle(),
-          caption: true,
-          fontSize: 36,
-          wrapWidth: 90,
-          yPos: 78
-        };
-        if (seg.words) line.words = seg.words.map((w) => ({ word: w.word, start: clip.start + w.start / rate, end: clip.start + w.end / rate }));
-        const parts = plan[i] ? CaptionSplit.splitClip(line, plan[i], newCaptionId) : [line];
-        state.clips.push(...parts);
-        made += parts.length;
-      });
-
+      if (captionSize().max) log.textContent = 'Đang tách câu...';
+      const made = await placeCaptions(clip, res.segments || []);
       renderTimeline();
       renderPreview();
       log.textContent = `Hoàn tất: đã thêm ${made} dòng phụ đề vào track T1.`;
@@ -7758,11 +7815,18 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       timedWords: CaptionAss.getTimedWords,
       ensureTrack: ensureTrackState,
       freeOverlay: freeOverlayTrack,
+      captionsFrom: async (clip, segments) => { const n = await placeCaptions(clip, segments); refreshAll(); return n; },
+      openTab: (tab) => setActiveTab(tab),
+      mediaThumb: (m, redo) => (m.type === 'image' ? getMediaSrc(m) : ((m.type === 'video' && Pro.getThumbnailStrip(m.id, { ...m, url: getMediaSrc(m) }, state.mediaElements.get(m.id), redo)) || [])[0] || ''),
+      addAtPlayhead: (m) => { const clip = placeClip(m, state.currentTime, m.duration, m.type === 'audio' ? null : freeOverlayTrack(state.currentTime, m.duration)); state.selectedClipId = clip.id; refreshAll(); },
+      setSetting: (k, val) => { state.settings[k] = val; api.saveConfig({ settings: state.settings }).catch(() => {}); },
+      showList: (key, view) => { Object.assign(listView[key], view); },
       userMedia,
       pickedMedia: () => state.mediaPicked,
       sourceDuration: (c) => (c.speedRamp && c.speedRamp !== 'none' ? MotionFx.mapSpeedRampTime(c.speedRamp, c.duration, c.duration) : c.duration * (Number(c.speed) || 1)),
       coverScale: (m) => coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height),
       reframe: reframeClips,
+      openPage: (u) => api.openSourcePage(u),
       openKeys: (id) => { openModal('aiModal'); $(id).scrollIntoView({ block: 'center' }); },
       fonts: () => Fonts.all().map((f) => f.id).filter((f) => f !== 'Archivo Black'),
       brand: () => state.settings.brand || {},
@@ -7819,6 +7883,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         return true;
       }
     });
+    ExtPanel.init(Tools.context());
   }
 
   async function init() {
@@ -8026,7 +8091,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     const applyLayoutMode = (classic, announce = false) => {
       $('workspaceRoot').classList.toggle('classic-layout', classic);
-      $('btnToggleLayout')?.classList.toggle('active', classic);
+      $('setLayoutSelect').value = classic ? 'classic' : 'vertical';
       try { localStorage.setItem('capcap_layout', classic ? 'classic' : 'vertical'); } catch (_) {}
       requestAnimationFrame(() => {
         applyCanvasAspectRatio();
@@ -8038,11 +8103,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     try {
       if (localStorage.getItem('capcap_layout') === 'classic') applyLayoutMode(true, false);
     } catch (_) {}
-    $('btnToggleLayout').addEventListener('click', () => {
-      const nextClassic = !$('workspaceRoot').classList.contains('classic-layout');
-      applyLayoutMode(nextClassic, true);
-    });
-    $('btnShortcutsTop').addEventListener('click', () => openSettingsModal('shortcuts'));
+    $('setLayoutSelect').addEventListener('change', (e) => applyLayoutMode(e.target.value === 'classic', false));
     $('btnAiSettingsTop').addEventListener('click', () => {
       ensureFreshUsageCycle();
       updateAiStatusPill();

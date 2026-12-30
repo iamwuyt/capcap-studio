@@ -668,7 +668,17 @@
     c.save(); c.globalAlpha = Math.min(1, a); c.filter = `blur(${sigma * W}px)`; c.drawImage(img, -m, -m, W + m * 2, H + m * 2); c.restore();
   }
   // Ghép cảnh cũ A và cảnh mới B tại tiến độ p. mk(slot) cấp canvas nháp cỡ WxH
+  // Chuyển tiếp GL do gl-transitions.js vẽ; máy không có WebGL thì hòa tan hai cảnh
+  let glDraw = null;
   function drawTransition(tr, c, A, B, W, H, p, mk) {
+    if (tr.gl) {
+      const out = glDraw && glDraw(tr.gl, A, B, W, H, p);
+      c.save();
+      c.drawImage(out || A, 0, 0, W, H);
+      if (!out) { c.globalAlpha = p; c.drawImage(B, 0, 0, W, H); }
+      c.restore();
+      return;
+    }
     const side = (slot, img, mv, amount, black) => {
       let src = img;
       if (tr.blur) { const b = mk(slot).getContext('2d'); b.drawImage(img, 0, 0, W, H); blurInto(b, img, W, H, tr.blur, amount); src = b.canvas; }
@@ -745,6 +755,6 @@
   }
 
   const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
-  const api = { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, grainLoop, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  const api = { kit, add, useGl: (fn) => { glDraw = fn; }, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, grainLoop, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
   return api;
 });

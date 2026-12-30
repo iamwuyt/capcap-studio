@@ -11,6 +11,7 @@ const stabilizer = require('./stabilizer');
 const audioFx = require('./audio-fx');
 const videoFx = require('./video-fx');
 const fxPack = require('../renderer/js/fx-pack');
+const videoFxCore = require('../renderer/js/video-fx');
 const adjust = require('../renderer/js/adjust');
 const toolsCore = require('../renderer/js/tools-core');
 
@@ -682,7 +683,8 @@ function buildExportCommand(job, srtPath = '') {
     }
     const foundTr = catalog.VIDEO_TRANSITIONS.find((t) => t.id === clip.transition);
     const pack = fxPack.transitionFx(clip.transition);
-    const files = pack && view.fxFiles[`tr:${clip.transition}:${trFrames[i]}`];
+    const glFile = pack && pack.gl && view.fxFiles[`gl:${i}`];
+    const files = pack && (pack.gl ? {} : view.fxFiles[`tr:${clip.transition}:${trFrames[i]}`]);
     if (pack && files && trFrames[i]) {
       // Khung cuối của phần trước đứng yên làm cảnh cũ, ghép với đoạn đầu của clip mới rồi nối lại
       const n = trFrames[i];
@@ -698,7 +700,10 @@ function buildExportCommand(job, srtPath = '') {
       filterParts.push(`[tb${i}]tpad=stop_mode=clone:stop_duration=${num((n + 2) / fps, 5)},trim=start_frame=${from},setpts=PTS-STARTPTS,trim=end_frame=${n}[tc${i}]`);
       filterParts.push(`[v${i}]${exact(durs[i])},split=2[td${i}][te${i}]`);
       filterParts.push(`[td${i}]trim=end_frame=${n},setpts=PTS-STARTPTS[tf${i}]`, `[te${i}]trim=start_frame=${n},setpts=PTS-STARTPTS,${norm},${same}[tg${i}]`);
-      fxPack.transitionFf(pack, filterParts, `tc${i}`, `tf${i}`, `th${i}`, `t${i}x`, width, height, fps, n, inputs);
+      if (glFile) {
+        filterParts.push(`[tc${i}]nullsink`, `[tf${i}]nullsink`, `[${view.addInput(['-i', glFile])}:v]${norm},setpts=PTS-STARTPTS[th${i}]`);
+      } else if (pack.gl) filterParts.push(`[tc${i}]${norm},${same}[tk${i}]`, `[tf${i}]${norm},${same}[tl${i}]`, `[tk${i}][tl${i}]xfade=transition=fade:duration=${td}:offset=0[th${i}]`);
+      else fxPack.transitionFf(pack, filterParts, `tc${i}`, `tf${i}`, `th${i}`, `t${i}x`, width, height, fps, n, inputs);
       // concat tính độ dài từng đoạn theo thời lượng khung cuối, nên mỗi đoạn phải đi qua fps sau cùng
       filterParts.push(`[ta${i}]${norm},${same}[ti${i}]`, `[th${i}]${same},tpad=stop_mode=clone:stop=2,trim=end_frame=${n},${same}[tj${i}]`, `[ti${i}][tj${i}][tg${i}]concat=n=3:v=1:a=0,fps=${fps}[vx${i}]`);
       filterParts.push(`[${curA}]apad=pad_dur=${td}[ap${i}]`, `[ap${i}][a${i}]acrossfade=d=${td}:c1=tri:c2=tri[ay${i}]`);
@@ -721,6 +726,13 @@ function buildExportCommand(job, srtPath = '') {
   const captions = (job.captions || []).filter((c) => c && !c.disabled);
   const totalEnd = [...overlayClips, ...audioClips, ...captions, ...(job.motionClips || [])].reduce((m, c) => Math.max(m, endOf(c)), curDur);
   if (totalEnd - curDur > 0.04) appendGap(totalEnd - curDur, 'end');
+  // Chỉ lấy cảnh quanh một mối nối để giao diện vẽ chuyển tiếp GL: khung đầu là cảnh cũ, các khung sau là cảnh mới
+  if (job.joinScene) {
+    const { from, n, out } = job.joinScene;
+    filterParts.push(`[${curA}]anullsink`, `[${curV}]tpad=stop_mode=clone:stop=${n + 4},fps=${fps},settb=1/${fps},trim=start_frame=${from}:end_frame=${from + n + 1},setpts=PTS-STARTPTS,format=gbrp[vjoin]`);
+    args.push('-filter_complex', filterParts.join(';'), '-map', '[vjoin]', '-frames:v', String(n + 1), '-c:v', 'ffv1', '-level', '3', out);
+    return args;
+  }
   filterParts.push(`[${curV}]null[vbase]`, `[${curA}]anull[abase]`);
 
   let finalVideoLabel = 'vbase';
@@ -979,6 +991,42 @@ async function exportTimelineInner(job, onProgress) {
   }
 }
 
+// Clip trước dài thì chỉ cần vài giây cuối; phần có chuyển động theo thời gian phải giữ nguyên cả clip
+function tailOf(clip) {
+  const dur = Math.max(0.1, Number(clip.duration) || 3);
+  const cut = Math.floor((dur - 3) / fxPack.LOOP) * fxPack.LOOP;
+  if (cut < fxPack.LOOP || clip.type !== 'video' || (clip.keyframes || []).length || getRamp(clip) || clip.reverse || clip.stabilize || videoFxCore.needs(clip)) return clip;
+  return { ...clip, duration: dur - cut, trimStart: (Number(clip.trimStart) || 0) + cut * (Number(clip.speed) || 1) };
+}
+async function joinScenes(job, i, n, dir) {
+  const ffmpegBin = resolveBinary('ffmpeg');
+  const line = (job.videoClips || []).filter((c) => c.filePath && !c.disabled);
+  const clip = line[i];
+  if (!clip || !line[i - 1]) throw new Error('Không có mối nối này');
+  const room = Number(clip.start) - Number(line[i - 1].start);
+  const prev = tailOf({ ...line[i - 1], duration: room >= 0.1 ? Math.min(room, Number(line[i - 1].duration) || room) : line[i - 1].duration });
+  const fps = Number(job.fps) || 30;
+  const prevDur = Math.max(0.1, Number(prev.duration) || 3);
+  fs.mkdirSync(dir, { recursive: true });
+  const out = path.join(dir, `ct_noi_${process.pid}_${Date.now()}_${i}.mkv`);
+  const total = (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3));
+  let one = { ...job, videoClips: [{ ...prev, start: 0, transition: 'none' }, { ...clip, start: prevDur, transition: 'none' }], overlayClips: [], audioClips: [], captions: [], motionClips: [], adjustmentClips: [], inPoint: null, outPoint: null };
+  one = await attachMediaInfo(one);
+  exportCanceled = false;
+  one.stabFilters = await stabilizer.prepareExport(ffmpegBin, one, one.stabDir || path.join(os.tmpdir(), 'capcap_chong_rung'), probeMedia, total, () => exportCanceled);
+  one = await videoFx.prepareExport(ffmpegBin, one, one.videoFxDir || path.join(os.tmpdir(), 'capcap_hinh'), probeMedia, total, () => exportCanceled);
+  if (Object.keys(one.stabFilters).length) await stabilizer.refit(one, total);
+  one.joinScene = { from: Math.round(prevDur * fps) - 1, n, out };
+  const script = path.join(os.tmpdir(), `capcap_noi_${process.pid}_${Date.now()}_${i}.txt`);
+  try {
+    await runFfmpegOnce(ffmpegBin, moveFilterToFile(buildExportCommand(one), script), prevDur + 1);
+    return { ok: true, filePath: out };
+  } catch (err) {
+    fs.rmSync(out, { force: true });
+    throw err;
+  } finally { fs.rmSync(script, { force: true }); }
+}
+
 function cancelCurrentExport() {
   exportCanceled = true;
   if (activeExportProcess) {
@@ -1115,6 +1163,7 @@ async function detectScenes(filePath, threshold = 0.35, startSec = 0, durationSe
 }
 
 module.exports = {
+  joinScenes,
   setCustomPaths,
   resolveBinary,
   checkEnvironment,

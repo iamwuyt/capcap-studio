@@ -20,6 +20,8 @@
     return next.id;
   }
 
+  // Tệp do công cụ hoặc mục Mở rộng của app tạo ra
+  const isMade = (m) => /[\\/]_library[\\/](cong-cu|mo-rong)[\\/]/.test(String((m && m.filePath) || ''));
   function filterMediaLibrary(list, opts = {}) {
     const arr = Array.isArray(list) ? list : [];
     const q = String(opts.query || '').trim().toLowerCase();
@@ -27,7 +29,7 @@
     const color = opts.color || 'all';
     return arr.filter((m) => {
       if (!m) return false;
-      if (type !== 'all' && m.type !== type) return false;
+      if (type === 'made' ? !isMade(m) : (type !== 'all' && m.type !== type)) return false;
       if (color !== 'all' && color !== 'none' && (m.colorTag || 'none') !== color) return false;
       if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
       return true;
@@ -38,6 +40,7 @@
     COLOR_TAGS,
     getColorHex,
     cycleColorTag,
+    isMade,
     filterMediaLibrary
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
