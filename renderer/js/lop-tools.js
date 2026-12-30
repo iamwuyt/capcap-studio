@@ -83,7 +83,9 @@
       const left = Core.missing(S().clips, mapTime, Lop.live);
       if (!left.length) break;
       const q = side || ((left[0].clip.matte || [])[0] || {}).q || '320';
-      await K.asJob('sau-nguoi', () => cutOne(left[0], q));
+      // Người dùng có thể đang đứng ở hộp Xuất: báo tiến độ bằng dòng nhắn
+      const tell = side ? 0 : setInterval(() => { const j = Tools.status(); if (j) C().toast(`${j.note}${Number.isFinite(j.value) ? ` ${Math.round(j.value * 100)}%` : ''}`); }, 2500);
+      try { await K.asJob('sau-nguoi', () => cutOne(left[0], q)); } catch (err) { err.lop = true; throw err; } finally { clearInterval(tell); }
       n++;
     }
     return n;
@@ -293,7 +295,7 @@
       const frames = await facesOn(c.start, endOf(c));
       say('Tìm chỗ trống', i / texts.length);
       const boxes = Core.faceZone(frames);
-      small.filter((p) => hits(p, c.start, endOf(c))).forEach((p) => { const b = Lop.hitBox(p, Math.max(0, Math.max(p.start, c.start) + 0.3 - p.start), W, H); if (b) boxes.push({ x: (b.cx - b.w / 2) / W, y: (b.cy - b.h / 2) / H, w: b.w / W, h: b.h / H }); });
+      small.filter((p) => hits(p, c.start, endOf(c))).forEach((p) => { const pt = Math.max(0, Math.max(p.start, c.start) + 0.3 - p.start); const b = Lop.hitBox(p, pt, W, H) || (p.pip ? Lop.rectOf(p, pt, W, H) : null); if (b) boxes.push({ x: (b.cx - b.w / 2) / W, y: (b.cy - b.h / 2) / H, w: b.w / W, h: b.h / H }); });
       const b = C().textBox(c) || { cx: W / 2, cy: (H * (c.yPos || 78)) / 100, w: W * 0.8, h: 60 };
       rows.push({ c, boxes, w: b.w / W, h: b.h / H, x: b.cx / W, y: (b.cy / H) * 100 });
     }
@@ -369,6 +371,10 @@
       jobs.push({ c, from, to, item, spot: v.shape === 'nguoi' ? Core.cutPlace(m, W, H, (Number(v.size) || 34) / 100 * 1.35, v.at) : Core.pipPlace(f, m, W, H, Math.min(W, H) * (Number(v.size) || 34) / 100, v.at, v.shape) });
     }
     if (!jobs.length) throw new Error('Không có người nói phía dưới b-roll');
+    // Khung ở góc dưới đứng ngay trên dòng phụ đề
+    const caps = K.captions().filter((c) => ranges.some(([a, b]) => hits(c, a, b))).map((c) => C().textBox(c)).filter((b) => b && b.cy > H * 0.6);
+    const floor = [...caps.map((b) => b.cy - b.h / 2), ...zones().filter((z) => z[0] > 0.6 && z[0] < 0.95).map((z) => z[0] * H)];
+    if (floor.length && /^duoi/.test(v.at) && v.shape !== 'nguoi') { const top = Math.min(...floor); const side = (Math.min(W, H) * (Number(v.size) || 34)) / 100; jobs.forEach((j) => { j.spot.posY = r3(j.spot.posY - Math.max(0, H - H * 0.1 - (top - 14))); if (H * 0.9 - side < 0) j.spot.posY = 0; }); }
     commit('Người thu nhỏ', () => {
       const s = S();
       s.clips = s.clips.filter((c) => !(c.pip && ranges.some(([a, b]) => hits(c, a, b))));
@@ -635,6 +641,9 @@
       }
       const words = K.captions().flatMap((c) => (c.words && c.words.length ? ctx.timedWords(c) : []));
       cuts.push(...TCore.fillerRanges(words));
+      // Cắt đúng mép khung hình để hình xuất ra không lệch nửa khung
+      const f = Number(s.project.fps) || 30;
+      cuts.forEach((c) => { c[0] = Math.round(c[0] * f) / f; c[1] = Math.round(c[1] * f) / f; });
       const total = TCore.mergeRanges(cuts).reduce((n, [a, b]) => n + b - a, 0);
       if (total > 0.2 && total < ctx.total() - 1) { K.cutTime(cuts, 'Dựng reel'); did.push(`cắt ${total.toFixed(1)} giây lặng`); }
     }
@@ -783,8 +792,11 @@
     const isText = c.type === 'text';
     const art = isText && c.art && artHtml[c.art.kind];
     el.innerHTML = `${art ? art(c) : ''}${c.track !== 'V1' && !(c.art && ['frame', 'orbit'].includes(c.art.kind)) ? `<div class="cc-section lop-sec">${sw('back', c.behindPerson, 'Sau người', backNote(c))}</div>` : ''}${isText ? '' : maskHtml(c)}`;
-    const first = body.querySelector('.cc-section');
-    if (isText && art && first) first.after(el); else body.append(el);
+    const near = body.querySelector(isText ? '#inspTextContent' : '#inspMaskShape');
+    const home = near && near.closest('.cc-section');
+    // Đang có mặt nạ thì đưa lên đầu cho dễ chỉnh
+    const top = !isText && Core.hasMask(c) && body.querySelector('.cc-section');
+    if (top) top.before(el); else if (home) home.after(el); else body.append(el);
     // Kéo thanh trượt: một mốc hoàn tác cho cả lượt kéo
     let saved = false;
     const keep = (label) => { if (!saved) { saved = true; C().pushHistory(label); } };

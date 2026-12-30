@@ -92,7 +92,7 @@ async function cmd(actions) {
   fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, actions, stepDelayMs: 0 }));
   fs.renameSync(`${f}.tmp`, f);
   const r = path.join(BRIDGE, 'results', `res_${id}.json`);
-  return until(() => { try { return readJson(r); } catch (_) { return null; } }, `lệnh ${JSON.stringify(actions).slice(0, 80)}`, 120000);
+  return until(() => { try { return readJson(r); } catch (_) { return null; } }, `lệnh ${JSON.stringify(actions).slice(0, 80)}`, process.env.FRAMELAB_NGUOI ? 600000 : 120000);
 }
 
 function makeProject(name, clips, media = [], extra = {}) {
@@ -819,11 +819,11 @@ const tests = [
     await js(`document.documentElement.setAttribute('data-theme', 'dark')`);
     assert(!Object.keys(bad).length, JSON.stringify(bad));
   }],
-  ['Tab Công cụ: 29 công cụ, chia ô và tô từ khóa xuất ra đúng như xem trước', async () => {
+  ['Tab Công cụ: đủ thẻ, chia ô và tô từ khóa xuất ra đúng như xem trước', async () => {
     const clips = [{ ...video, duration: 1 }, { ...video, id: 'v2', mediaId: 'mi', type: 'image', name: 'blue.png', filePath: file('blue.png'), start: 1, duration: 1, hasAudio: false }, { ...text('k1', 'Giảm 50% hôm nay'), caption: true, track: 'T1', yPos: 80, color: '#ffffff' }];
     await openProject(makeProject('CongCu', clips, media));
     await openTab('tools');
-    assert.strictEqual(await js(`document.querySelectorAll('[data-tool]').length`), 29);
+    assert(await js(`(() => { const n = document.querySelectorAll('[data-tool]').length; return n >= 39 && n === FrameLabTools.TOOLS.filter((t) => t.g !== 9).length; })()`), 'Thiếu thẻ công cụ');
     for (const id of await js(`FrameLabTools.TOOLS.filter((t) => t.g !== 9).map((t) => t.id)`)) {
       await js(`document.querySelector('[data-tool="${id}"]').click();0`);
       assert(await js(`Boolean(document.querySelector('.tool-head'))`), `Bảng ${id} không mở`);

@@ -452,7 +452,7 @@
 
   // Khung chọn của clip có mặt nạ hình tròn, chữ nhật: ôm đúng phần nhìn thấy
   function hitBox(c, t, W, H) {
-    if (!Core.hasMask(c) || c.cutMask.kind === 'wipe') return null;
+    if (!Core.hasMask(c) || c.cutMask.invert || c.cutMask.kind === 'wipe') return null;
     const r = rectOf(c, t, W, H);
     const m = c.cutMask;
     const b = Core.maskBox(m);
@@ -463,7 +463,7 @@
   }
   // Kéo góc để phóng: phần nhìn thấy đứng yên tại chỗ
   function holdCentre(c, layer, scale, x, y, cv) {
-    if (!Core.hasMask(c) || c.cutMask.kind === 'wipe') return;
+    if (!Core.hasMask(c) || c.cutMask.invert || c.cutMask.kind === 'wipe') return;
     const k = 1 - c.scale / scale;
     c.posX = Math.round(x + (layer.cx - cv.width / 2 - x) * k);
     c.posY = Math.round(y + (layer.cy - cv.height / 2 - y) * k);

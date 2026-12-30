@@ -7300,7 +7300,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
   async function startExportJob() {
     if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng FrameLab Desktop');
-    try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
+    try { await ensureCaptionFonts(); } catch (err) { return showToast(err.lop ? err.message : `${err.message}, kiểm tra mạng`); }
     const [exportClips, total] = withExportOnly(() => [collectExportClips(), getTotalDuration()]);
     if (exportClips.videoClips.length === 0) return showToast(exportOnly ? 'Hãy chọn ít nhất một video hoặc ảnh' : 'Chưa có clip đang bật nào trên track V1 để xuất');
 
@@ -8671,7 +8671,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
     $('btnAddBatchQueue')?.addEventListener('click', async () => {
       if (!api || !api.enqueueBatchJob) return;
-      try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
+      try { await ensureCaptionFonts(); } catch (err) { return showToast(err.lop ? err.message : `${err.message}, kiểm tra mạng`); }
       const exportClips = collectExportClips();
       if (exportClips.videoClips.length === 0) return showToast('Chưa có clip V1 để thêm vào hàng đợi');
       const [w, h] = getExportDimensions();

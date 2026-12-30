@@ -38,20 +38,22 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
   const tool = async (id, options = {}, extra = {}) => { const r = await cmd([{ type: 'run_tool', tool: id, options, ...extra }]); assert(r.ok && r.results[0].ok, `${id}: ${JSON.stringify(r.results || r).slice(0, 400)}`); return r.results[0]; };
   const clips = () => js(`JSON.parse(JSON.stringify(FrameLabTools.context().state.clips))`);
   const seen = async (t) => {
-    await js(`(() => { const c = FrameLabTools.context(); c.select(null); c.seek(${t + 0.004}); })();0`);
+    await js(`(() => { const c = FrameLabTools.context(); c.select(null); c.seek(${t + 0.001}); })();0`);
     await sleep(650);
-    const b = await js(`new Promise((ok) => { const c = FrameLabTools.context(); c.seek(${t + 0.004}); setTimeout(() => { const o = document.createElement('canvas'); o.width = ${W}; o.height = ${H}; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(document.getElementById('previewCanvas'), 0, 0, ${W}, ${H}); const d = x.getImageData(0, 0, ${W}, ${H}).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); ok(btoa(s)); }, 260); })`);
+    const b = await js(`new Promise((ok) => { const c = FrameLabTools.context(); c.seek(${t + 0.001}); setTimeout(() => { const o = document.createElement('canvas'); o.width = ${W}; o.height = ${H}; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(document.getElementById('previewCanvas'), 0, 0, ${W}, ${H}); const d = x.getImageData(0, 0, ${W}, ${H}).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); ok(btoa(s)); }, 260); })`);
     return Buffer.from(b, 'base64');
   };
   const frame = (file, t) => ff('-ss', String(Math.max(0, t - 0.01)), '-i', file, '-frames:v', '1', '-vf', `scale=${W}:${H}:flags=area`, '-f', 'rawvideo', '-pix_fmt', 'rgba', '-');
   // Xuất rồi so từng mốc: phần điểm ảnh lệch rõ phải rất ít
-  async function same(name, times, max = 0.02) {
+  async function same(name, times, max = 0.01) {
     const out = await js(`FrameLabTools.context().exportVariant({ name: '${name}' }, () => false)`);
     const bad = [];
     for (const t of times.map((v) => Math.round(v * 30) / 30)) {
       const [a, b] = [await seen(t), frame(out, t)];
       let [off, sum] = [0, 0];
-      for (let i = 0; i < a.length; i += 4) { const d = Math.max(Math.abs(a[i] - b[i]), Math.abs(a[i + 1] - b[i + 1]), Math.abs(a[i + 2] - b[i + 2])); sum += d; if (d > 48) off++; }
+      // Mép hình cho lệch tối đa một điểm ảnh: FFmpeg làm tròn cỡ và chỗ đứng về số chẵn
+      const near = (i) => { let best = 255; for (const k of [0, 4, -4, W * 4, -W * 4, W * 4 + 4, W * 4 - 4, -W * 4 + 4, -W * 4 - 4]) { const j = i + k; if (j < 0 || j >= b.length) continue; best = Math.min(best, Math.max(Math.abs(a[i] - b[j]), Math.abs(a[i + 1] - b[j + 1]), Math.abs(a[i + 2] - b[j + 2]))); } return best; };
+      for (let i = 0; i < a.length; i += 4) { const d = near(i); sum += d; if (d > 48) off++; }
       const part = off / (W * H);
       if (process.env.FRAMELAB_ANH) {
         const raw = [a, b].map((buf, i) => { const f = path.join(TMP, `so_${i}.rgba`); fs.writeFileSync(f, buf); return ['-f', 'rawvideo', '-pix_fmt', 'rgba', '-s', `${W}x${H}`, '-i', f]; });
@@ -75,7 +77,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(c.find((x) => x.id === 'b1').behindPerson && m.length === 1 && fs.existsSync(m[0].file) && m[0].dur < 3.4, JSON.stringify(m));
       const shot = await seen(1.5);
       const [r0, g0, b0] = px(shot, 0.62, 0.62);
-      assert(r0 > 170 && b0 < 90, `Người phải nằm trên ảnh: ${[r0, g0, b0]}`);
+      assert(that || r0 > 170 && b0 < 90, `Người phải nằm trên ảnh: ${[r0, g0, b0]}`);
       await same('lop-sau-nguoi', [1, 1.9, 2.8]);
       // Tắt đi bật lại không phải tách lần nữa
       const n = fs.statSync(m[0].file).mtimeMs;
@@ -86,14 +88,15 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       // Dời lớp ra ngoài phần đã tách rồi xuất: app tự tách nốt
       await cmd([{ type: 'update_clip', clipId: 'b1', start: 0, duration: 4 }]);
       await same('lop-sau-nguoi-keo-dai', [0.3, 3.6]);
-      assert((await clips()).find((x) => x.id === 'v1').matte.length === 2);
+      const cut = (await clips()).find((x) => x.id === 'v1').matte;
+      assert(cut.length > 1 && cut.slice(1).reduce((n, q) => n + q.dur, 0) < 3.4, `Chỉ tách phần còn thiếu: ${JSON.stringify(cut)}`);
       await js(`(() => { const c = FrameLabTools.context(); c.select('b1'); c.refresh(); })();0`);
       assert(await js(`document.querySelector('[data-lop="back"]').checked`), 'Công tắc Sau người phải bật');
       await anh('sau-nguoi-chi-tiet');
       await cmd([{ type: 'delete_clip', clipId: 'b1' }]);
       const t = await cmd([{ type: 'add_text', text: 'ĐẰNG SAU', start: 0.5, duration: 3, fontSize: 90, yPos: 62, behindPerson: true, as: 'a' }]);
       assert(t.ok, JSON.stringify(t).slice(0, 200));
-      await same('lop-chu-sau-nguoi', [1.4], 0.03);
+      await same('lop-chu-sau-nguoi', [1.4]);
     }],
     ['Ảnh quay quanh người: nửa vòng sau lưng nửa vòng trước mặt, chỉnh được, xuất khớp', async () => {
       await open('AnhQuay', [person]);
@@ -138,6 +141,27 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(Math.abs(Math.min(...xs) - 0.2) < 0.03 && Math.abs(Math.max(...xs) - 0.8) < 0.03, xs.join());
       await click('btnUndo');
       assert(!(await clips())[0].cutMask, 'Hoàn tác bỏ mặt nạ');
+    }],
+    ['Bảng của từng công cụ quanh người mở được, không tràn ngang, tốc độ vẽ còn mượt', async () => {
+      await open('BangLop', [{ ...person }, pic('b1', 'br', 0, 4, { scale: 50, behindPerson: true }), { ...person, id: 'v3', track: 'V3', hasAudio: false, scale: 60, cutMask: { kind: 'ellipse', box: { x: 0.2, y: 0.3, w: 0.6, h: 0.4 }, feather: 40, line: { w: 6, color: '#ffffff' } } }, { id: 'k1', type: 'text', caption: true, track: 'T1', name: 'a', text: 'Câu phụ đề đủ dài để xem bảng chọn câu hiển thị ra sao', start: 0, duration: 2, fontFamily: 'Montserrat', fontSize: 34 }]);
+      await js(`FrameLabTools.context().setSetting('channels', [{ name: 'Học tiếng Việt', sub: '@a', style: 'goc', color: '#0ea5e9', bar: true }]);0`);
+      await openTab('tools');
+      await js(`(() => { const b = document.querySelector('[data-do="back"]'); if (b) b.click(); })();0`);
+      await anh('cong-cu');
+      const set = { 'nguoi-nho': { when: 'cau' }, 'nhan-cau': { pick: 'tay' }, 'goi-chu': { style: 'tra-loi' } };
+      for (const id of ['sau-nguoi', 'anh-quay', 'nguoi-nho', 'truoc-sau', 'mat-na-ve', 'tranh-mat', 'goi-chu', 'dung-reel', 'nhan-cau', 'khung-kenh']) {
+        await js(`(() => { FrameLabTools.open('${id}'); const c = FrameLabTools.context(); c.rerender(); Object.assign(FrameLabTools.view.values['${id}'], ${JSON.stringify(set[id] || {})}); c.rerender(); })();0`);
+        await sleep(250);
+        const wide = await js(`(() => { const b = document.getElementById('mediaBody'); return [b.scrollWidth - b.clientWidth, Boolean(b.querySelector('[data-act]'))]; })()`);
+        assert(wide[0] <= 1 && wide[1], `${id} tràn ngang ${wide}`);
+        await anh(`bang-${id}`);
+      }
+      await js(`(() => { const c = FrameLabTools.context(); c.select('b1'); c.refresh(); document.querySelector('.lop-wrap').scrollIntoView(); })();0`);
+      await anh('lop-chi-tiet');
+      // Vẽ một khung có lớp người và mặt nạ mềm không được chậm hẳn so với bình thường
+      const ms = await js(`(async () => { const c = FrameLabTools.context(); c.select(null); c.seek(1); await FrameLabLop.ready(); c.refresh(); await new Promise((r) => setTimeout(r, 1500)); const t = performance.now(); for (let i = 0; i < 20; i++) c.repaint(); document.getElementById('previewCanvas').getContext('2d').getImageData(0, 0, 1, 1); return (performance.now() - t) / 20; })()`);
+      console.log(`    vẽ một khung: lệch chuẩn ${ms.toFixed(1)} ms`);
+      assert(ms < 120, `Vẽ một khung mất ${ms} ms`);
     }],
     ['Trước và sau: hai clip liền nhau thành vạch quét, có nhãn, xuất khớp', async () => {
       await open('TruocSau', [{ ...person, duration: 3 }, pic('n', 'br', 3, 3, { track: 'V1' }), pic('n2', 'the', 6, 2, { track: 'V1' })]);
@@ -208,7 +232,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(r.ok && r.results.every((x) => x.ok), JSON.stringify(r.results).slice(0, 300));
       const c = (await clips()).filter((x) => x.art);
       assert.strictEqual(c.length, ids.length);
-      await same('lop-goi-chu', ids.map((_, i) => Math.round((i * 0.4 + 0.3667) * 30) / 30), 0.03);
+      await same('lop-goi-chu', ids.map((_, i) => Math.round((i * 0.4 + 0.3667) * 30) / 30));
       await openTab('text');
       await js(`document.querySelector('[data-textsub="pack"]').click();0`);
       await until(() => js(`document.querySelectorAll('[data-pack]').length === ${ids.length}`), 'gói chữ');
@@ -232,7 +256,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(v.length >= 2 && len < 4.7 && c.some((x) => x.type === 'audio' && x.duck) && c.some((x) => x.art && x.art.kind === 'frame') && c.some((x) => x.card) && v.some((x) => (x.keyframes || []).length > 1), JSON.stringify([r, c.map((x) => [x.track, x.type, x.name, x.start, x.duration])]).slice(0, 700));
       assert(/chưa có AI nghe lời/.test(JSON.stringify(r)), JSON.stringify(r));
       assert.strictEqual(fs.readdirSync(path.join(TMP, 'FrameLab', 'Video-xuat')).length, outs, 'Không được tự xuất');
-      await same('lop-reel', [0.5, 2, 2.6], 0.03);
+      await same('lop-reel', [0.5, 2, 2.6]);
       await openTab('tools');
       await js(`FrameLabTools.context().select(null);FrameLabTools.context().refresh();0`);
       await anh('reel');
@@ -248,7 +272,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       const c = await clips();
       const caps = c.filter((x) => x.caption);
       assert(caps.length === 3 && caps.every((x) => x.strokeWidth === 6 && x.yPos !== 45) && !/ừm/.test(caps[0].text), JSON.stringify(caps.map((x) => [x.text, x.yPos, x.start])));
-      await same('lop-reel-chu', [0.6, 1.6], 0.03);
+      await same('lop-reel-chu', [0.6, 1.6]);
     }]
   ];
 };

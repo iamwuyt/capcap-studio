@@ -178,17 +178,32 @@
     return out;
   }
   const holds = (m, c, a, b) => m.src === c.filePath && (c.type === 'image' || (m.from <= a + 0.02 && m.from + m.dur >= b - 0.05));
+  // Khoảng [x, y] giây nguồn: chỗ nào lấy được từ những lần tách trước, chỗ nào còn thiếu
+  function pieces(list, c, x, y) {
+    const mine = list.filter((m) => m.src === c.filePath);
+    const [have, lack] = [[], []];
+    let at = x;
+    while (at < y - 0.05) {
+      const m = mine.filter((q) => q.from <= at + 0.02 && q.from + q.dur > at + 0.05).sort((p, q) => q.from + q.dur - p.from - p.dur)[0];
+      if (m) { const to = m.from + m.dur >= y - 0.05 ? y : m.from + m.dur; have.push({ m, x: at, y: to }); at = to; continue; }
+      const next = Math.min(y, ...mine.map((q) => q.from).filter((f) => f > at));
+      lack.push([at, next]);
+      at = next;
+    }
+    return { have, lack };
+  }
   // Phần còn thiếu: [{ clip, from, dur }] theo giây của tệp nguồn
   function missing(clips, map, live = () => true) {
     const out = [];
     clips.filter((c) => c.track === 'V1' && isPic(c)).forEach((c) => {
       const need = spansOf(clips, c);
       if (!need.length) return;
-      const list = (c.matte || []).filter((m) => live(m.file));
+      const list = c.stabilize && c.type === 'video' ? [] : (c.matte || []).filter((m) => live(m.file));
       if (c.type === 'image') { if (!list.some((m) => holds(m, c))) out.push({ clip: c, from: 0, dur: 0 }); return; }
       const [s0, s1] = srcSpan(c, map);
       const rate = Number(c.speed) || 1;
-      (wholeOnly(c) ? [[s0, s1]] : need.map(([a, b]) => [s0 + (a - c.start) * rate, s0 + (b - c.start) * rate])).forEach(([a, b]) => { if (!list.some((m) => holds(m, c, a, b))) out.push({ clip: c, from: a, dur: b - a }); });
+      if (wholeOnly(c)) { if (!list.some((m) => holds(m, c, s0, s1))) out.push({ clip: c, from: s0, dur: s1 - s0 }); return; }
+      need.forEach(([a, b]) => pieces(list, c, s0 + (a - c.start) * rate, s0 + (b - c.start) * rate).lack.forEach(([x, y]) => out.push({ clip: c, from: x, dur: y - x })));
     });
     return out;
   }
@@ -197,14 +212,14 @@
     const out = [];
     clips.filter((c) => c.track === 'V1' && isPic(c)).forEach((c) => {
       const need = spansOf(clips, c);
-      if (!need.length || !(c.matte || []).length) return;
+      if (!need.length || !(c.matte || []).length || (c.stabilize && c.type === 'video')) return;
       const [s0, s1] = srcSpan(c, map);
       const rate = Number(c.speed) || 1;
       const whole = wholeOnly(c) || c.type === 'image';
-      (whole ? [[c.start, endOf(c)]] : need).forEach(([a, b], i) => {
-        const [x, y] = whole ? [s0, s1] : [s0 + (a - c.start) * rate, s0 + (b - c.start) * rate];
-        const m = c.matte.find((q) => holds(q, c, x, y) && live(q.file));
-        if (!m) return;
+      const list = c.matte.filter((q) => live(q.file));
+      const one = whole && list.find((q) => holds(q, c, s0, s1));
+      const parts = whole ? (one ? [{ m: one, x: s0, a: c.start, b: endOf(c) }] : []) : need.flatMap(([a, b]) => pieces(list, c, s0 + (a - c.start) * rate, s0 + (b - c.start) * rate).have).map(({ m, x, y }) => ({ m, x, a: c.start + (x - s0) / rate, b: c.start + (y - s0) / rate }));
+      parts.forEach(({ m, x, a, b }, i) => {
         out.push({
           ...c, id: `${c.id}~nguoi${i}`, person: c.id, track: 'V90', filePath: m.file, matte: null, start: r3(a), duration: r3(b - a), t0: r3(a - c.start), trimStart: c.type === 'image' ? 0 : Math.max(0, r3(x - m.from)),
           hasAudio: false, volume: 0, volumeDb: -60, audioBasicEnabled: false, transition: 'none', denoiseVideo: false, opticalFlow: false, stabilize: false, behindPerson: false, color: undefined
@@ -305,7 +320,7 @@
     for (let y = lo; y <= hi + 1e-6; y += 0.01) {
       const s = hit(y);
       // Ưu tiên phía dưới mặt: chữ gần miệng dễ đọc hơn chữ trên trán
-      const p = s * 60 + Math.abs(y - c) + (y < c ? 0.05 : 0);
+      const p = s * 60 + Math.abs(y - c) + (y < c ? 0.12 : 0);
       if (!best || p < best.p - 1e-9) best = { y, p };
     }
     return r3((best ? best.y : c) * 100);

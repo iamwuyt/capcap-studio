@@ -617,7 +617,8 @@ function buildExportCommand(job, srtPath = '') {
     if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', pic ? 'libvpx-vp9' : clip.alphaDecoder);
     if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', pic ? pic.filePath : clip.filePath);
     else if (pic) args.push('-ss', num(Math.max(0, pic.trimStart - 0.0005), 5), '-t', String(getSourceDuration(clip, dur)), '-i', pic.filePath);
-    else args.push('-ss', String(Math.max(0, Number(clip.trimStart) || 0)), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
+    // Lùi nửa mili giây: mốc cắt đã làm tròn không được bỏ mất đúng khung đang thấy ở bản xem trước
+    else args.push('-ss', num(Math.max(0, (Number(clip.trimStart) || 0) - (clip.type === 'audio' ? 0 : 0.0005)), 5), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
   const silence = (sec, label) => filterParts.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${sec.toFixed(3)},aformat=sample_fmts=fltp[${label}]`);
   const black = (sec, label) => filterParts.push(`color=c=black:s=${width}x${height}:r=${fps}:d=${sec.toFixed(3)},setsar=1,format=yuv420p,fps=${fps}[${label}]`);
