@@ -1203,7 +1203,9 @@
     const item = LibraryPanel.find(id);
     if (!item || !api) return;
     if (LibraryPanel.isMine(item)) {
-      const [m] = addMediaItems([{ name: item.name, filePath: item.filePath, type: 'audio', duration: item.duration }]);
+      const file = await mineFile(item);
+      if (!file) return;
+      const [m] = addMediaItems([{ name: item.name, filePath: file, type: 'audio', duration: item.duration }]);
       if (m) addMediaToTimeline(m.id, atSec === null ? state.currentTime : Math.max(0, atSec), track && getTrackFamily(track) === 'A' ? track : null);
       return;
     }
@@ -1231,16 +1233,40 @@
   // Nhạc của tôi: chỉ nhớ đường dẫn thư mục, mỗi lần mở app đọc lại nên thêm bài vào thư mục là thấy
   async function scanMusic() {
     const box = LibraryPanel.mine;
+    if (!api || box.busy) return;
     box.dir = state.settings.musicDir || '';
-    if (!box.dir || !api || box.busy) return;
-    const dir = box.dir;
+    box.ready = true;
     box.busy = true;
     box.note = '';
     renderMediaPanel();
-    const res = await api.scanMusic(dir).catch(() => null);
+    const show = () => { if (state.activeTab === 'audio' && LibraryPanel.view.audioTab === 'mine') renderMediaPanel(); };
+    const [res, had] = await Promise.all([box.dir ? api.scanMusic(box.dir).catch(() => null) : { ok: true, items: [] }, api.musicCloud.cached().catch(() => [])]);
     box.busy = false;
-    if (res && res.ok) LibraryPanel.setMine(res.items); else { LibraryPanel.setMine([]); box.note = (res && res.error) || 'Không đọc được thư mục nhạc'; }
+    LibraryPanel.setMine(res && res.ok ? res.items : [], had);
+    if (!res || !res.ok) box.note = (res && res.error) || 'Không đọc được thư mục nhạc';
+    show();
+    const far = await api.musicCloud.list().catch(() => null);
+    if (far && far.ok && !box.sync) { LibraryPanel.setMine(undefined, far.songs); show(); }
+  }
+  // Bài chỉ có trong kho riêng thì tải về rồi mới nghe hoặc thêm
+  async function mineFile(item) {
+    if (item.filePath) return item.filePath;
+    const res = await api.musicCloud.get(item.rel).catch(() => null);
+    if (!res || !res.ok) { showToast((res && res.error) || 'Không tải được bài này'); return ''; }
+    item.filePath = res.filePath;
+    return item.filePath;
+  }
+  async function syncMusic() {
+    const box = LibraryPanel.mine;
+    if (box.sync) { api.musicCloud.stop(); return showToast('Đang dừng sau gói hiện tại'); }
+    box.sync = { percent: 0 };
+    renderMediaPanel();
+    const res = await api.musicCloud.sync().catch((err) => ({ ok: false, error: err.message }));
+    box.sync = null;
+    if (res.ok) LibraryPanel.setMine(undefined, res.songs);
     if (state.activeTab === 'audio') renderMediaPanel();
+    if (res.needSetup) { openModal('aiModal'); $('khoRepoInput').scrollIntoView({ block: 'center' }); }
+    showToast(res.ok ? (res.stopped ? 'Đã dừng, bấm Sao lưu để đưa tiếp' : `Đã sao lưu ${res.songs.length} bài`) : res.error);
   }
   async function pickMusicDir() {
     if (!api) return;
@@ -1290,6 +1316,8 @@
       fileUrl: toFileUrl,
       onPickMusicDir: pickMusicDir,
       onScanMusic: scanMusic,
+      onSyncMusic: syncMusic,
+      mineFile,
       searchOnline: (q) => (api ? (q.kind === 'freesound' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchFreeAudio(q)).catch(() => null) : Promise.resolve(null)),
       onAddOnline: addOnlineAudio,
       onCopyCredit: (text) => navigator.clipboard.writeText(text).then(() => showToast('Đã chép dòng ghi nguồn')),
@@ -2491,7 +2519,7 @@
           ${audioTab === 'voice' ? voiceHtml() : '<div id="libraryMount" class="library-mount"></div>'}
         </div>
       `;
-      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); if (b.dataset.audiosub === 'mine' && LibraryPanel.mine.dir !== (state.settings.musicDir || '')) scanMusic(); }));
+      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); if (b.dataset.audiosub === 'mine' && (!LibraryPanel.mine.ready || LibraryPanel.mine.dir !== (state.settings.musicDir || ''))) scanMusic(); }));
       if (audioTab !== 'voice') return LibraryPanel.renderAudio($('libraryMount'), libraryContext());
       $('selFreeTtsVoice')?.addEventListener('change', (e) => { state.freeTtsVoice = e.target.value; });
       $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });
@@ -7870,6 +7898,12 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       openModal('aiModal');
     });
     $('btnCheckUpdate')?.addEventListener('click', () => checkAppUpdate(true));
+    if (api && api.musicCloud) api.musicCloud.onProgress((p) => {
+      if (!LibraryPanel.mine.sync) return;
+      LibraryPanel.mine.sync = p;
+      const b = document.querySelector('[data-up]');
+      if (b) b.textContent = `Đang đưa lên ${p.percent}%`;
+    });
     if (api && api.onUpdateProgress) api.onUpdateProgress((pct) => { appUpdate.percent = pct; paintUpdateButtons(); });
     const autoCheck = () => { if (state.settings.autoUpdate !== false) checkAppUpdate(); };
     setTimeout(autoCheck, 4000);

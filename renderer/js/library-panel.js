@@ -10,19 +10,27 @@
   const thumbUrl = (item) => assetUrl(item).replace(/\.webm$/, '.webp');
   const LISTS = { music: [...Library.MUSIC, ...Kho.MUSIC], sfx: [...Library.SFX, ...Kho.SFX], sticker: [...Library.STICKERS, ...Kho.STICKERS], animated: Kho.ANIMATED };
   // Nhạc của tôi: tệp nằm sẵn trên máy, nhóm theo thư mục con
-  const mine = { items: [], map: new Map(), busy: false, note: '', dir: '' };
+  const mine = { items: [], map: new Map(), busy: false, note: '', dir: '', local: [], cloud: [], sync: null };
   const NAMES = { 'danh sach phat': 'Danh sách phát', 'du lich': 'Du lịch', 'khieu vu': 'Khiêu vũ', 'khieu vu all styles': 'Khiêu vũ', 'unsorted parallel': 'Chưa phân loại', extra: 'Khác' };
   const tidy = (t) => String(t).normalize('NFC').replace(/[_\s]+/g, ' ').trim();
   const folderName = (t) => { const s = tidy(t.replace(/^_+/, '').replace(/(\p{L})-(?=\p{L})/gu, '$1 ')); return NAMES[plain(s)] || s; };
   const songName = (t) => tidy(t.replace(/\.[^.]+$/, '').replace(/([-\s]*剪辑版)+$/, ' (bản cắt)')) || t;
-  function setMine(items) {
+  const relKey = (r) => String(r).replace(/\\/g, '/').normalize('NFC');
+  function setMine(local = mine.local, cloud = mine.cloud) {
+    mine.local = local;
+    mine.cloud = cloud;
+    // Bài có trên máy thì dùng tệp trên máy; bài chỉ có trong kho riêng thì bấm mới tải
+    const here = new Set(local.map((x) => relKey(x.rel)));
+    const up = new Set(cloud.map((x) => relKey(x.rel)));
+    mine.left = local.filter((x) => !up.has(relKey(x.rel))).length;
+    const items = [...local, ...cloud.filter((x) => !here.has(relKey(x.rel)))];
     const n = {};
     mine.items = items.map((x) => {
       const parts = x.rel.split(/[\\/]/);
       const dirs = parts.slice(0, -1);
       const cat = dirs.map(folderName).join(' · ') || 'Chung';
       n[cat] = (n[cat] || 0) + 1;
-      return { id: `my:${x.filePath}`, name: songName(parts[parts.length - 1]), cat, kind: folderName(dirs[dirs.length - 1] || ''), filePath: x.filePath, duration: x.duration, at: n[cat] - 1 };
+      return { id: x.filePath ? `my:${x.filePath}` : `my:kho:${x.rel}`, rel: x.rel, name: songName(parts[parts.length - 1]), cat, kind: folderName(dirs[dirs.length - 1] || ''), filePath: x.filePath, duration: x.duration, at: n[cat] - 1 };
     });
     // Xếp theo tên tiếng Việt, thư mục và bài cạnh nhau dễ tìm
     const vi = new Intl.Collator('vi', { numeric: true });
@@ -165,7 +173,7 @@
     return exact.length ? exact : run(plain, want.map(plain));
   }
   function renderMine(box, ctx) {
-    if (!mine.dir) {
+    if (!mine.dir && !mine.items.length && !mine.busy) {
       box.innerHTML = '<div class="lib-empty"><button type="button" class="btn-primary" data-pick>Chọn thư mục nhạc</button></div>';
       box.querySelector('[data-pick]').addEventListener('click', ctx.onPickMusicDir);
       return;
@@ -174,16 +182,25 @@
     const list = searchMine(view.q.mine).filter((m) => view.mineCat === ALL || m.cat === view.mineCat);
     const draw = (l) => `<div class="lib-rows">${l.map((m) => row({ star: ctx.favStar('mine', m.id), id: m.id, title: m.name, cover: Covers.urlFor({ cat: LOOK[m.kind.toLowerCase()] || 'Nhạc nền video' }, m.at), sub: durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
     const note = mine.busy ? 'Đang đọc thư mục…' : mine.note || (mine.items.length ? (list.length ? '' : 'Không có kết quả') : 'Thư mục chưa có nhạc');
+    const up = mine.sync ? `Đang đưa lên ${mine.sync.percent}%` : mine.left ? 'Sao lưu' : 'Đã sao lưu';
     box.innerHTML = bar('mine', cats, view.mineCat)
-      + `<div class="mine-dir"><span title="${esc(mine.dir)}">${mine.items.length} bài · ${esc(tidy(mine.dir))}</span><button type="button" class="cc-icon-btn" data-again title="Đọc lại thư mục"><em class="ic ic-reset"></em></button><button type="button" class="btn-secondary" data-pick>Đổi</button></div>`
+      + `<div class="mine-dir"><span title="${esc(mine.dir)}">${mine.items.length} bài${mine.dir ? ` · ${esc(tidy(mine.dir))}` : ''}</span>${mine.dir && mine.local.length ? `<button type="button" class="btn-secondary" data-up title="${mine.sync ? 'Bấm để dừng' : 'Đưa lên kho GitHub riêng tư của bạn'}" ${!mine.sync && !mine.left ? 'disabled' : ''}>${up}</button>` : ''}<button type="button" class="cc-icon-btn" data-again title="Đọc lại thư mục"><em class="ic ic-reset"></em></button><button type="button" class="btn-secondary" data-pick>${mine.dir ? 'Đổi' : 'Chọn thư mục'}</button></div>`
       + (note ? `<div class="lib-empty">${esc(note)}</div>` : '')
       + `<div class="bgm-list">${grouped(ctx, 'mine', list, draw, cats, 10)}</div>`;
     bindBar(box, ctx, (c) => { view.mineCat = c; });
     box.querySelector('[data-pick]').addEventListener('click', ctx.onPickMusicDir);
     box.querySelector('[data-again]').addEventListener('click', ctx.onScanMusic);
+    box.querySelector('[data-up]')?.addEventListener('click', ctx.onSyncMusic);
+    const busy = async (b, fn) => { b.disabled = true; b.classList.add('ic-busy'); try { return await fn(); } finally { b.disabled = false; b.classList.remove('ic-busy'); } };
     box.querySelectorAll('[data-lib-more]').forEach((b) => b.addEventListener('click', () => { view.mineCat = b.dataset.libMore; ctx.rerender(); }));
-    box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => { ctx.onSynthStop(); togglePreview(b.dataset.play, ctx.fileUrl(find(b.dataset.play).filePath)); }));
-    box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => ctx.onAdd(b.dataset.add)));
+    box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => busy(b, async () => {
+      const id = b.dataset.play;
+      const file = await ctx.mineFile(find(id));
+      if (!file) return;
+      ctx.onSynthStop();
+      togglePreview(id, ctx.fileUrl(file));
+    })));
+    box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => busy(b, () => ctx.onAdd(b.dataset.add))));
     bindDrag(box, ctx);
   }
 

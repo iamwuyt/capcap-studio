@@ -27,6 +27,14 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     cancel: () => ipcRenderer.invoke('mau:cancel'),
     onProgress: (cb) => ipcRenderer.on('mau:progress', (_e, d) => cb(d))
   },
+  musicCloud: {
+    cached: () => ipcRenderer.invoke('nhac:cached'),
+    list: () => ipcRenderer.invoke('nhac:list'),
+    sync: () => ipcRenderer.invoke('nhac:sync'),
+    stop: () => ipcRenderer.invoke('nhac:stop'),
+    get: (rel) => ipcRenderer.invoke('nhac:get', rel),
+    onProgress: (cb) => ipcRenderer.on('nhac:progress', (_e, d) => cb(d))
+  },
   privateKho: {
     cached: () => ipcRenderer.invoke('rieng:cached'),
     refresh: () => ipcRenderer.invoke('rieng:refresh'),

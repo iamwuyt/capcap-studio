@@ -347,6 +347,31 @@ ipcMain.handle('rieng:motion', khoTry(async (e, id) => {
   return { ok: true, items: motionLocal.add(got, motionDir()) };
 }));
 
+// Nhạc của tôi: sao lưu lên kho riêng và tải lại từng bài
+const musicCloud = require('./music-cloud');
+let musicSync = null;
+ipcMain.handle('nhac:cached', () => { const a = khoAuth(); return a.repo && a.token ? musicCloud.cached(khoDir(), a.repo) : []; });
+ipcMain.handle('nhac:list', khoTry(async () => ({ ok: true, songs: await musicCloud.list(khoAuth(), khoDir()) })));
+ipcMain.handle('nhac:stop', () => { if (musicSync) musicSync.stop = true; });
+ipcMain.handle('nhac:sync', async (e) => {
+  if (musicSync) return { ok: false, error: 'Đang sao lưu' };
+  const job = { stop: false };
+  musicSync = job;
+  try {
+    const dir = (loadConfig().settings || {}).musicDir;
+    if (!dir || !fs.existsSync(dir)) throw new Error('Không thấy thư mục nhạc');
+    const items = await require('./music-folder').scan(dir, path.join(app.getPath('userData'), 'nhac-cua-toi.json'), ffmpegEngine.probeMedia);
+    const r = await musicCloud.sync(khoAuth(), items, khoDir(), (p) => { if (!e.sender.isDestroyed()) e.sender.send('nhac:progress', p); }, () => job.stop);
+    return { ok: true, songs: r.songs, stopped: Boolean(r.stopped) };
+  } catch (err) { return { ok: false, error: err.message, needSetup: Boolean(err.needSetup) }; } finally { musicSync = null; }
+});
+ipcMain.handle('nhac:get', khoTry(async (_e, rel) => {
+  const a = khoAuth();
+  const song = musicCloud.cached(khoDir(), a.repo).find((s) => s.rel === rel);
+  if (!song) throw new Error('Không còn trong kho');
+  return { ok: true, filePath: await musicCloud.get(a, song, khoDir()) };
+}));
+
 // ===== Tab Công cụ =====
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');
 const toolTmpDir = () => path.join(app.getPath('userData'), 'tool-tmp');

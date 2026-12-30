@@ -1139,7 +1139,7 @@ const tests = [
     mk('Đón xuân 100% #1.m4a'.normalize('NFD'), 2); mk('Indonesia.m4a', 1); mk('Bigbaby-剪辑版-剪辑版.wav', 1);
     fs.writeFileSync(path.join(sub, 'hỏng.m4a'), Buffer.alloc(400, 1));
     const before = fs.readdirSync(sub).join('|');
-    await js(`CapCapTools.context().state.settings.musicDir = ${JSON.stringify(dir)};0`);
+    await js(`CapCapTools.context().state.settings.musicDir = ${JSON.stringify(dir)}; capcapAPI.saveConfig({ settings: CapCapTools.context().state.settings });0`);
     await openTab('audio');
     await js(`document.querySelector('[data-audiosub="mine"]').click();0`);
     await until(() => js(`document.querySelectorAll('.bgm-row').length === 3`), 'đọc thư mục nhạc');
@@ -1150,6 +1150,24 @@ const tests = [
     await js(`[...document.querySelectorAll('.bgm-row')].find((x) => x.innerText.includes('Đón')).querySelector('[data-add]').click();0`);
     await until(() => js(`CapCapTools.context().state.clips.length === ${had} + 1`), 'thêm nhạc');
     assert.strictEqual(fs.readdirSync(sub).join('|'), before, 'Chỉ được đọc thư mục nhạc');
+    // Sao lưu lên kho riêng (máy chủ giả): xong thì nút báo đã sao lưu; bỏ thư mục thì vẫn thấy bài trong kho và tải về được
+    const Cloud = require('../../electron/music-cloud');
+    const keep = { ...Cloud };
+    const row = (x) => ({ rel: Cloud.relKey(x), duration: 2, size: 9, sha: 'a'.repeat(40), asset: 1, off: 0 });
+    let songs = [];
+    Cloud.list = async () => songs;
+    Cloud.cached = () => songs;
+    Cloud.sync = async (_a, items, _d, tell) => { tell({ percent: 40 }); await sleep(300); songs = items.map((x) => row(x.rel)); return { songs }; };
+    Cloud.get = async (_a, s) => path.join(sub, fs.readdirSync(sub).find((f) => s.rel.endsWith(f.normalize('NFC'))));
+    await js(`document.querySelector('[data-up]').click();0`);
+    await until(() => js(`document.querySelector('[data-up]').textContent === 'Đang đưa lên 40%'`), 'tiến độ sao lưu');
+    await until(() => js(`document.querySelector('[data-up]').textContent === 'Đã sao lưu'`), 'sao lưu xong');
+    await js(`CapCapTools.context().state.settings.musicDir = '';document.querySelector('[data-again]').click();0`);
+    await until(() => js(`CapCapLibraryPanel.mine.local.length === 0 && document.querySelectorAll('.bgm-row').length === 3`), 'nhạc từ kho riêng');
+    const have = await js(`CapCapTools.context().state.clips.length`);
+    await js(`[...document.querySelectorAll('.bgm-row')].find((x) => x.innerText.includes('Indonesia')).querySelector('[data-add]').click();0`);
+    await until(() => js(`CapCapTools.context().state.clips.length === ${have} + 1`), 'tải bài từ kho rồi thêm');
+    Object.assign(Cloud, keep);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
