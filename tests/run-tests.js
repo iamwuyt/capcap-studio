@@ -45,6 +45,7 @@ const jsFiles = [
   'renderer/js/bridge-scene.js',
   'renderer/canh/motion.js',
   'electron/scene-studio.js',
+  'electron/color709.js',
   'renderer/js/ext-panel.js',
   'electron/ext-tools.js',
   'renderer/js/gl-list.js',
@@ -230,10 +231,10 @@ for (const sym of [
 }
 console.log('  OK Source Preview + Smart Cut + Batch Translate + Transcript + GPU Playhead + SnapT');
 
-console.log('--- 4b. Kiem tra AI Editor v1.7.1 (20 mau lenh, xoay model mien phi, local actions) ---');
+console.log('--- 4b. Kiem tra AI Editor v1.7.1 (30 mau lenh, xoay model mien phi, local actions) ---');
 assert(AiEd, 'CapCapAIEditor phai ton tai');
 assert.strictEqual(AiEd.PROMPT_GUIDES.length, 30, 'Phai co dung 30 mau lenh AI Editor');
-assert.strictEqual(new Set(AiEd.PROMPT_GUIDES.map((x) => x.text)).size, 20, '20 mau lenh khong duoc trung nhau');
+assert.strictEqual(new Set(AiEd.PROMPT_GUIDES.map((x) => x.text)).size, 30, '30 mau lenh khong duoc trung nhau');
 for (const cat of ['cut', 'text', 'audio', 'fx']) {
   assert.strictEqual(AiEd.PROMPT_GUIDES.filter((x) => x.cat === cat).length, 5, `Nhom ${cat} phai co 5 mau lenh`);
 }
@@ -1239,6 +1240,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   console.log('  OK Chang 6 (15A-15D): .gitignore + Local/GitHub Auto-Updater + package.json GitHub Releases');
   await require('./tools-unit')();
   await require('./ext-unit')();
+  await require('./scene-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
 })().catch((err) => {

@@ -3,6 +3,7 @@
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const color709 = require('./color709');
 
 const APP = path.join(__dirname, '..');
 const PART = 'xuong-canh';
@@ -211,8 +212,8 @@ const bake = (electron, p, onProgress = () => {}) => queue(async () => {
     fs.mkdirSync(p.dir, { recursive: true });
     out = path.join(p.dir, `${String(p.name || 'Canh').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'Canh'}_${Date.now()}.${clear ? 'webm' : 'mp4'}`);
     ff = spawn(deps.ffmpeg(), ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', clear ? 'png' : 'mjpeg', '-i', '-', '-an', ...(clear
-      ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0']
-      : ['-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-movflags', '+faststart']), out], { windowsHide: true });
+      ? ['-vf', `${color709.FROM_RGB},format=yuva420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0']
+      : ['-vf', `scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-movflags', '+faststart']), out], { windowsHide: true });
     let log = '';
     ff.stderr.on('data', (d) => { log = (log + d).slice(-3000); });
     ff.stdin.on('error', () => {});

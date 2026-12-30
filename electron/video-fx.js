@@ -4,10 +4,11 @@ const { spawn } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
+const color709 = require('./color709');
 const Fx = require('../renderer/js/video-fx');
 const motionFx = require('../renderer/js/motion-fx-engine');
 
-const VERSION = 2;
+const VERSION = 3;
 const running = new Map();
 const DENOISE = { video: 'fftdnoiz=sigma=12:block=32,hqdn3d=1:1:7:7', image: 'fftdnoiz=sigma=12:block=32' };
 const num = (v) => String(Number(Number(v).toFixed(5)));
@@ -46,13 +47,13 @@ async function make(bin, req, info, rate, out, job, onProgress) {
     const at = [...dec, '-ss', num(req.from), '-t', num(Math.max(0.2, req.to - req.from)), '-i', req.filePath];
     // Mốc thật của khung đầu, để tệp mới khớp tệp gốc tới từng khung
     const first = req.from > 0 ? (await run(bin, [...at, '-frames:v', '1', '-vf', 'showinfo', '-f', 'null', '-'], job)).match(/pts_time:\s*(-?[\d.]+)/) : null;
-    const vf = ['setpts=PTS-STARTPTS'];
+    const vf = [color709.fix(info.color), 'setpts=PTS-STARTPTS'].filter(Boolean);
     if (rate) { const k = Math.min(1, 1920 / Math.max(info.width, info.height)); if (k < 1) vf.push(`scale=${Math.round((info.width * k) / 2) * 2}:${Math.round((info.height * k) / 2) * 2}`); }
     if (clean) vf.push(alpha ? split(clean) : clean);
     if (rate) vf.push('tpad=stop_mode=clone:stop=4', `minterpolate=fps=${num(rate)}:mi_mode=mci:mc_mode=obmc:me_mode=bilat`);
-    vf.push(alpha ? 'format=yuva420p' : 'format=yuv420p');
+    vf.push(alpha ? 'format=yuva420p' : 'format=yuv420p', color709.MARK);
     const code = alpha ? ['-c:v', 'libvpx-vp9', '-deadline', 'realtime', '-cpu-used', '7', '-row-mt', '1', '-crf', '20', '-b:v', '0', '-auto-alt-ref', '0', '-g', '15'] : ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '13', '-g', '15', '-bf', '0', '-video_track_timescale', '360000', '-movflags', '+faststart'];
-    await run(bin, [...at, '-an', '-sn', '-filter_complex', `[0:v]${vf.join(',')}[v]`, '-map', '[v]', '-fps_mode', 'passthrough', ...code, part], job, (s) => {
+    await run(bin, [...at, '-an', '-sn', '-filter_complex', color709.graph(`[0:v]${vf.join(',')}[v]`), '-map', '[v]', '-fps_mode', 'passthrough', ...color709.TAGS, ...code, part], job, (s) => {
       const m = s.match(/time=(\d+):(\d+):([\d.]+)/);
       if (m && onProgress) onProgress(Math.min(99, Math.round(((m[1] * 3600 + m[2] * 60 + Number(m[3])) / Math.max(0.1, Math.min(req.to, Number(info.duration) || req.to) - req.from)) * 100)));
     });

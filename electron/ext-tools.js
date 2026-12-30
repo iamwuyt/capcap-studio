@@ -4,6 +4,7 @@ const { spawn, execFile } = require('child_process');
 const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
+const color709 = require('./color709');
 const path = require('path');
 const zlib = require('zlib');
 const { Readable } = require('stream');
@@ -431,6 +432,7 @@ const gpuError = (err) => (/invalid gpu|vkCreateInstance|vkEnumerate|no vulkan|v
 const upscale = (p, onProgress = () => {}) => withJob('esrgan', onProgress, async (job) => {
   const bin = need('esrgan', 'Real-ESRGAN');
   const ff = deps.ffmpeg();
+  const color = deps.colorOf ? await deps.colorOf(p.filePath) : '';
   const tmp = fs.mkdtempSync(path.join(deps.tmp || os.tmpdir(), 'esr-'));
   const video = p.type === 'video';
   const x = [2, 3, 4].includes(Number(p.scale)) ? Number(p.scale) : 2;
@@ -447,7 +449,7 @@ const upscale = (p, onProgress = () => {}) => withJob('esrgan', onProgress, asyn
     const total = video ? Math.max(1, Math.round((Number(p.dur) || 1) * fps)) : 1;
     if (video) await roomFor(tmp, total * (Number(p.w) || 1080) * (Number(p.h) || 1920) * (1 + x * x) * 0.5);
     job.say('Tách khung hình');
-    await exec(ff, ['-y', '-v', 'error', ...range, '-i', p.filePath, ...(video ? ['-vf', `fps=${fps}`, '-qscale:v', '2'] : ['-frames:v', '1']), path.join(ina, video ? '%06d.jpg' : '000001.png')], { job });
+    await exec(ff, ['-y', '-v', 'error', ...range, '-i', p.filePath, ...(video ? ['-vf', color709.line(color, `fps=${fps},format=gbrp,scale=out_color_matrix=bt601:out_range=pc,format=yuvj420p`), '-qscale:v', '2'] : ['-frames:v', '1']), path.join(ina, video ? '%06d.jpg' : '000001.png')], { job });
     job.say('Đang làm nét', 0);
     const timer = video ? setInterval(() => { try { job.say('Đang làm nét', Math.min(1, fs.readdirSync(outa).length / total)); } catch (_) { /* đang ghi */ } }, 700) : null;
     try {
@@ -456,7 +458,7 @@ const upscale = (p, onProgress = () => {}) => withJob('esrgan', onProgress, asyn
     const made = fs.readdirSync(outa).length;
     if (!made) throw new Error('Máy không có card đồ họa hỗ trợ Vulkan, hoặc cần cập nhật driver card');
     job.say('Ghép lại');
-    if (video) await exec(ff, ['-y', '-v', 'error', '-framerate', String(fps), '-i', path.join(outa, '%06d.jpg'), ...range, '-i', p.filePath, '-map', '0:v', '-map', '1:a:0?', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { job });
+    if (video) await exec(ff, ['-y', '-v', 'error', '-framerate', String(fps), '-i', path.join(outa, '%06d.jpg'), ...range, '-i', p.filePath, '-map', '0:v', '-map', '1:a:0?', '-vf', color709.line('j601', `scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p,${color709.MARK}`), ...color709.TAGS, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', out], { job });
     else await exec(ff, ['-y', '-v', 'error', '-i', path.join(outa, '000001.png'), ...(own !== x ? ['-vf', `scale=iw*${x}/${own}:-1:flags=lanczos`] : []), '-frames:v', '1', out], { job });
     return { ok: true, filePath: out };
   } catch (err) { fs.rmSync(out, { force: true }); throw err; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -528,7 +530,7 @@ const manimScene = (p, onProgress = () => {}) => withJob('manim', onProgress, as
     job.say('Đang đóng gói');
     fs.mkdirSync(p.dir, { recursive: true });
     const out = path.join(p.dir, `Manim_${Date.now()}.webm`);
-    await exec(deps.ffmpeg(), ['-y', '-v', 'error', '-i', file, '-an', '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '20', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', out], { job });
+    await exec(deps.ffmpeg(), ['-y', '-v', 'error', '-i', file, '-an', '-vf', `${color709.FROM_RGB},format=yuva420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '20', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', out], { job });
     return { ok: true, filePath: out };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });

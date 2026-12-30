@@ -357,7 +357,7 @@
           candidatesCount: candidates.length,
           reason: best.exhausted
             ? 'Đã chạm hạn mức ngày — nên chờ làm mới'
-            : (best.provider === 'groq' ? 'Tự chọn Groq miễn phí tối ưu tốc độ' : 'Tự chọn Gemini miễn phí còn hạn mức')
+            : (best.provider === 'claude' ? 'Dùng Claude theo key của bạn' : best.provider === 'groq' ? 'Tự chọn Groq miễn phí tối ưu tốc độ' : 'Tự chọn Gemini miễn phí còn hạn mức')
         };
       } else {
         assignments[feat.id] = {

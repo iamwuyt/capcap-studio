@@ -364,11 +364,12 @@ ipcMain.handle('rieng:pic', khoTry(async (e, id) => {
 
 // ===== Tab Công cụ =====
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');
+const colorOf = async (file) => (await ffmpegEngine.probeMedia(String(file || '')).catch(() => ({}))).color || '';
 const toolTmpDir = () => path.join(app.getPath('userData'), 'tool-tmp');
 const toolOutDir = () => path.join(getDefaultProjectDir(), '_library', 'cong-cu');
 const sendTool = (data) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mt:progress', data); };
 const safely = (fn) => async (_e, ...args) => { try { return await fn(...args); } catch (err) { return { ok: false, error: err.message }; } };
-ipcMain.handle('mt:frames-open', safely((p) => mediaTools.framesOpen(ffmpegBin(), p || {})));
+ipcMain.handle('mt:frames-open', safely(async (p) => mediaTools.framesOpen(ffmpegBin(), { ...p, color: await colorOf(p && p.file) })));
 ipcMain.handle('mt:frames-next', (_e, id) => mediaTools.framesNext(id));
 ipcMain.handle('mt:close', (_e, id) => mediaTools.close(id));
 ipcMain.handle('mt:sink-open', safely((p) => mediaTools.sinkOpen(ffmpegBin(), toolTmpDir(), p || {})));
@@ -378,7 +379,7 @@ ipcMain.handle('mt:sink-end', safely((id) => mediaTools.sinkEnd(id)));
 ipcMain.handle('mt:pcm', safely((p) => mediaTools.pcm(ffmpegBin(), p || {})));
 ipcMain.handle('mt:cancel', (_e, token) => mediaTools.cancel(token));
 ipcMain.handle('mt:run', safely(async (p) => {
-  const res = await mediaTools.run(ffmpegBin(), toolOutDir(), p || {}, (v) => sendTool({ token: p.token, value: v }));
+  const res = await mediaTools.run(ffmpegBin(), toolOutDir(), { ...p, color: await colorOf(p && p.file) }, (v) => sendTool({ token: p.token, value: v }));
   return res.ok ? { ...res, probe: await ffmpegEngine.probeMedia(res.filePath).catch(() => null) } : res;
 }));
 ipcMain.handle('mt:model', safely(async (name) => ({ ok: true, filePath: await mediaTools.model(name, khoCatalog.BASE, path.join(app.getPath('userData'), 'models'), (v) => sendTool({ model: name, value: v })) })));
@@ -767,7 +768,7 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
 
 // ===== Mở rộng: công cụ mã nguồn mở tải về khi cần =====
 const extTools = require('./ext-tools');
-extTools.setup({ root: path.join(app.getPath('userData'), 'mo-rong'), ffmpeg: ffmpegBin, fetch: (u, o) => net.fetch(u, o), node: process.execPath });
+extTools.setup({ root: path.join(app.getPath('userData'), 'mo-rong'), ffmpeg: ffmpegBin, colorOf, fetch: (u, o) => net.fetch(u, o), node: process.execPath });
 const extOutDir = () => path.join(getDefaultProjectDir(), '_library', 'mo-rong');
 const sendExt = (d) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('ext:progress', d); };
 const extRun = (fn) => safely(async (p) => { const r = await fn({ ...(p || {}), dir: extOutDir() }, sendExt); return r.filePath ? { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) } : r; });

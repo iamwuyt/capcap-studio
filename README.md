@@ -13,6 +13,11 @@
 - **Màu phim:** mô phỏng Fujifilm, Kodak, CineStill, Agfa, Lomography, Polaroid, Ilford và nhiều loại khác, cùng nhóm điện ảnh và vintage. Đây là màu tự dựng theo đặc tính từng loại, không phải LUT của hãng; tên phim thuộc về chủ sở hữu.
 - **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
 - **Tab Mở rộng (mã nguồn mở tích hợp):** 499 chuyển tiếp GL Transitions, 244 hiệu ứng PixelFX, chữ và cảnh 3D bằng three.js, cắt khoảng lặng, phân tích nhạc, bộ lọc FFmpeg tự viết hoặc nhờ AI viết. Bấm mới tải: yt-dlp, Whisper, WhisperX, Real-ESRGAN, Manim. Mọi thứ tạo ra nằm ngay trong Tệp phương tiện của dự án.
+- **Dựng cả video:** chọn dạng video (40 dạng: tin tức, giảng bài, công thức nấu ăn, du lịch, giới thiệu sản phẩm, lyric, vlog...), phong cách (197 kiểu) và nhập ý tưởng hoặc thả clip, ảnh có sẵn; app chia cảnh, vẽ cảnh, ghép clip, đọc lời, phụ đề, nhạc. Không có key AI vẫn dựng được từ cảnh mẫu.
+- **Xưởng cảnh:** 24 cảnh mẫu và cảnh do AI viết bằng HTML (kiểu HyperFrames, GSAP, three.js), chụp từng khung thành clip. AI tự xem lại khung hình và tự sửa tối đa ba lượt; clip cảnh trên timeline mở lại sửa được. Mã cảnh chạy trong khung cách ly, không đọc được tệp trên máy và không ra mạng.
+- **Chỉ vào hình để sửa:** trong AI Editor bấm nút ngắm, chạm vào chỗ cần sửa rồi gõ yêu cầu.
+- **Claude API:** nhập key Claude trong Cài đặt để AI Editor và Xưởng cảnh dùng Claude. Agent (Gemini Task, Claude Desktop) gọi được toàn bộ Mở rộng: `list_extras`, `run_tool`, `create_scene`, `update_scene`, `review_scene`, `make_video`.
+- **Màu xuất đúng như xem trước:** mọi nguồn (ảnh, video SD, HD, HDR) đưa về BT.709 trước khi dựng và ghi nhãn màu vào tệp xuất.
 - Các công cụ AI về hình và tách giọng chạy ngay trên máy, không gửi tệp đi đâu. Lần đầu dùng sẽ tải mô hình (13–120 MB mỗi loại). Máy có card đồ họa chạy nhanh hơn nhiều.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **284 phông tiếng Việt** đủ dấu; nút **+ Phông** thêm tệp `.ttf`, `.otf`, `.zip` của bạn, phông thiếu dấu bị báo và bỏ qua.
@@ -48,5 +53,4 @@ File cài đặt `CapCap-Setup-<phiên bản>.exe` và bản chạy ngay `CapCap
 - Xóa vật thể hợp với vật nhỏ trên nền đơn giản; vật lớn hoặc nền phức tạp có thể để lại vệt, trong video có thể hơi nhấp nháy.
 - Xóa nền video chỉ nhận ra người. Máy không có card đồ họa mất khoảng 1 giây cho mỗi khung hình.
 - Tạo nhạc bằng AI dùng Gemini Lyria, Google tính phí theo lượt.
-- Hiệu ứng phủ như mưa, tuyết hiện chỉ có ở bản xem trước, chưa có trong video xuất ra.
 - Tua ngược clip dài tốn nhiều RAM. Nên cắt ngắn clip trước khi tua ngược.

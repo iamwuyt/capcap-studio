@@ -2,6 +2,7 @@ const { spawn, execFile } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
+const color709 = require('./color709');
 const catalog = require('../renderer/js/catalog');
 const motionFx = require('../renderer/js/motion-fx-engine');
 const colorVoiceTts = require('../renderer/js/color-voice-tts');
@@ -157,7 +158,8 @@ async function probeMedia(filePath) {
     alphaDecoder: webmAlpha ? `libvpx${vStream.codec_name === 'vp9' ? '-vp9' : ''}` : '',
     videoCodec: vStream ? vStream.codec_name : '',
     audioCodec: aStream ? aStream.codec_name : '',
-    mono: Boolean(aStream && Number(aStream.channels) === 1)
+    mono: Boolean(aStream && Number(aStream.channels) === 1),
+    color: vStream ? color709.kindOf(vStream, color709.isImage(filePath)) : ''
   };
 }
 
@@ -229,8 +231,6 @@ function buildSrtContent(captions = []) {
 
 // ===== Lớp clip dùng chung cho V1 và V2+: mọi công thức bám theo renderPreview() trong app.js =====
 const PREVIEW_SIZES = [[540, 960], [960, 540], [720, 720], [640, 800]];
-// Hiệu ứng hình học được tính bằng biểu thức biến đổi, không dùng chuỗi FFmpeg tĩnh trong catalog
-const TRANSFORM_EFFECTS = new Set(['shake_soft', 'shake_hard', 'zoom_in', 'zoom_out', 'mirror_h', 'flip_v']);
 
 const even = (v) => Math.max(2, Math.round(v / 2) * 2);
 const num = (v, d = 4) => String(Number((Number(v) || 0).toFixed(d)));
@@ -267,21 +267,7 @@ function buildTimeFilters(clip, dur, fps) {
   return out;
 }
 
-// Ma trận màu của bộ lọc CSS, đổi sang colorchannelmixer để bản xuất trùng xem trước
-function cssMatrix(kind, v) {
-  let m;
-  if (kind === 'sepia') {
-    const k = 1 - v;
-    m = [0.393 + 0.607 * k, 0.769 - 0.769 * k, 0.189 - 0.189 * k, 0.349 - 0.349 * k, 0.686 + 0.314 * k, 0.168 - 0.168 * k, 0.272 - 0.272 * k, 0.534 - 0.534 * k, 0.131 + 0.869 * k];
-  } else {
-    const [L, a, n] = [[0.213, 0.715, 0.072], kind === 'hue' ? Math.cos((v * Math.PI) / 180) : v, kind === 'hue' ? Math.sin((v * Math.PI) / 180) : 0];
-    const S = [-0.213, -0.715, 0.928, 0.143, 0.14, -0.283, -0.787, 0.715, 0.072];
-    m = S.map((q, i) => L[i % 3] + a * ((i % 4 === 0 ? 1 : 0) - L[i % 3]) + n * q);
-  }
-  return `colorchannelmixer=${['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'].map((k, i) => `${k}=${num(Math.max(-2, Math.min(2, m[i])))}`).join(':')}`;
-}
-
-function buildColorFilters(clip, w = 1080, h = 1920) {
+function buildColorFilters(clip, w = 1080, h = 1920, scale = 2) {
   const filters = [];
   // Bảng Điều chỉnh: cùng công thức với khung xem trước
   const grade = adjust.colorFfOf(clip);
@@ -292,11 +278,10 @@ function buildColorFilters(clip, w = 1080, h = 1920) {
     const foundFilter = catalog.COLOR_FILTERS.find((f) => f.id === clip.filterPreset);
     if (foundFilter && foundFilter.ffmpeg) filters.push(foundFilter.ffmpeg);
   }
-  if (clip.effect && clip.effect !== 'none' && !TRANSFORM_EFFECTS.has(clip.effect)) {
+  if (clip.effect && clip.effect !== 'none') {
     const foundEffect = catalog.VIDEO_EFFECTS.find((e) => e.id === clip.effect);
-    if (foundEffect && foundEffect.ffmpeg) filters.push(foundEffect.ffmpeg);
+    if (foundEffect && foundEffect.ffmpeg) filters.push(foundEffect.fx ? foundEffect.ffmpeg : fxPack.cssFf(foundEffect.css, scale));
   }
-  if (clip.effect === 'shake_hard') filters.push('eq=contrast=1.12');
   return filters;
 }
 
@@ -416,7 +401,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
 
   const steadyFf = view.stab && view.stab[clip.id];
   const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
-  const color = buildColorFilters(clip, srcW * fit * pre, srcH * fit * pre);
+  const color = buildColorFilters(clip, srcW * fit * pre, srcH * fit * pre, W / view.previewWidth);
   const vig = adjust.vignetteFf(clip);
   const applyVig = () => { if (vig) { parts.push(`[${cur}]${vig}[${key}vg]`); cur = `${key}vg`; } };
   let cur = `${key}c0`;
@@ -638,6 +623,9 @@ function buildExportCommand(job, srtPath = '') {
     return room >= 0.1 ? Math.min(own, room) : own;
   });
 
+  // Đưa mọi nguồn về BT.709 trước khi dựng, để hình xuất ra đúng màu như xem trước
+  const kindOf = (clip) => (clip.type === 'image' ? (clip.fxVideo ? '601' : clip.color || '601') : (clip.fxVideo ? '709' : clip.color || '709'));
+  const srcV = (clip, idx) => { const f = color709.fix(kindOf(clip)); if (!f) return `${idx}:v`; filterParts.push(`[${idx}:v]${f}[mau${idx}]`); return `mau${idx}`; };
   clips.forEach((clip, idx) => pushInput(clip, durs[idx]));
   let nextInputIdx = clips.length;
   view.fxFiles = job.fxFiles || {};
@@ -646,7 +634,7 @@ function buildExportCommand(job, srtPath = '') {
   const rawSound = (clip, dur) => { pushInput({ ...clip, type: 'audio' }, dur); return nextInputIdx++; };
   const soundOf = (clip, i, dur) => (clip.fxAudio ? view.addInput(['-i', clip.fxAudio]) : clip.fxVideo ? rawSound(clip, dur) : i);
   clips.forEach((clip, idx) => {
-    buildV1Segment(filterParts, `${idx}:v`, clip, `s${idx}`, durs[idx], view, `v${idx}`);
+    buildV1Segment(filterParts, srcV(clip, idx), clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
       filterParts.push(`[${soundOf(clip, idx, durs[idx])}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
     } else {
@@ -730,7 +718,7 @@ function buildExportCommand(job, srtPath = '') {
   if (job.joinScene) {
     const { from, n, out } = job.joinScene;
     filterParts.push(`[${curA}]anullsink`, `[${curV}]tpad=stop_mode=clone:stop=${n + 4},fps=${fps},settb=1/${fps},trim=start_frame=${from}:end_frame=${from + n + 1},setpts=PTS-STARTPTS,format=gbrp[vjoin]`);
-    args.push('-filter_complex', filterParts.join(';'), '-map', '[vjoin]', '-frames:v', String(n + 1), '-c:v', 'ffv1', '-level', '3', out);
+    args.push('-filter_complex', color709.graph(filterParts.join(';')), '-map', '[vjoin]', '-frames:v', String(n + 1), '-c:v', 'ffv1', '-level', '3', out);
     return args;
   }
   filterParts.push(`[${curV}]null[vbase]`, `[${curA}]anull[abase]`);
@@ -760,7 +748,7 @@ function buildExportCommand(job, srtPath = '') {
     const startSec = Math.max(0, Number(oc.start) || 0);
     pushInput(oc, dur);
     const key = `o${oIdx}`;
-    const layer = buildClipLayer(filterParts, `${inIdx}:v`, oc, key, dur, view, true);
+    const layer = buildClipLayer(filterParts, srcV(oc, inIdx), oc, key, dur, view, true);
     filterParts.push(`[${layer.label}]setpts=PTS-STARTPTS+${startSec.toFixed(3)}/TB[${key}s]`);
     compositeLayer(filterParts, finalVideoLabel, `${key}s`, oc, key, `vov${oIdx}`, { startSec, dur, view, isOverlay: true });
     finalVideoLabel = pushOverlayLoop(filterParts, `vov${oIdx}`, oc, `ob${oIdx}`, dur, startSec, view, `vow${oIdx}`);
@@ -801,7 +789,8 @@ function buildExportCommand(job, srtPath = '') {
   if (srtPath && fs.existsSync(srtPath)) {
     const esc = colorVoiceTts.escapeFfmpegPath;
     const fontsDir = job.fontsDir || getFontsDir();
-    filterParts.push(`[${finalVideoLabel}]format=yuv420p,ass=filename='${esc(srtPath)}'${fs.existsSync(fontsDir) ? `:fontsdir='${esc(fontsDir)}'` : ''}[vsub]`);
+    // libass tô màu chữ theo BT.601 khi gặp YUV nên cho nó vẽ trên RGB
+    filterParts.push(`[${finalVideoLabel}]format=rgb24,ass=filename='${esc(srtPath)}'${fs.existsSync(fontsDir) ? `:fontsdir='${esc(fontsDir)}'` : ''},format=yuv420p[vsub]`);
     finalVideoLabel = 'vsub';
   }
 
@@ -827,15 +816,16 @@ function buildExportCommand(job, srtPath = '') {
     finalAudioLabel = 'ainout';
   }
 
-  args.push('-filter_complex', filterParts.join(';'));
-  args.push('-map', `[${finalVideoLabel}]`, '-map', `[${finalAudioLabel}]`);
+  filterParts.push(`[${finalVideoLabel}]format=yuv420p,${color709.MARK}[vmau]`);
+  args.push('-filter_complex', color709.graph(filterParts.join(';')));
+  args.push('-map', '[vmau]', '-map', `[${finalAudioLabel}]`);
   args.push('-c:v', codec);
   if (codec === 'libx264' || codec === 'libx265') {
     args.push('-preset', job.preset || 'faster', '-crf', crf);
   } else if (codec.includes('amf') || codec.includes('nvenc') || codec.includes('qsv')) {
     args.push('-b:v', job.bitrate || '8M');
   }
-  args.push('-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', job.outputPath);
+  args.push('-pix_fmt', 'yuv420p', ...color709.TAGS, '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', job.outputPath);
 
   return args;
 }
@@ -926,7 +916,7 @@ async function attachMediaInfo(job) {
     if (!cache.has(c.filePath)) cache.set(c.filePath, probeMedia(c.filePath).catch(() => null));
     const info = await cache.get(c.filePath);
     if (!info) return c;
-    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, mono: info.mono, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder };
+    return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, mono: info.mono, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder, color: info.color };
   }));
   return {
     ...job,
@@ -1106,7 +1096,7 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   const safeBase = path.basename(sourcePath, path.extname(sourcePath)).replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 48);
   // Video nền trong suốt phải dựng bản xem trước giữ kênh alpha
   const ext = probe && probe.hasAlpha ? 'webm' : 'mp4';
-  const proxyName = `${safeBase}_${stat.size}_${ext === 'webm' ? '720p' : opts.lite ? '540s' : '1080s'}.${ext}`;
+  const proxyName = `${safeBase}_${stat.size}_${ext === 'webm' ? '720m' : opts.lite ? '540m' : '1080m'}.${ext}`;
   const proxyPath = path.join(proxyDir, proxyName);
   if (fs.existsSync(proxyPath) && fs.statSync(proxyPath).size > 1024) {
     return { ok: true, created: true, cached: true, proxyPath, width: w, height: h };
@@ -1114,13 +1104,15 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   const side = opts.lite ? 540 : 1080;
   const ffmpegBin = resolveBinary('ffmpeg');
   const partPath = proxyPath.replace(/\.(mp4|webm)$/, `.part${Date.now()}.$1`);
+  // Bản nhẹ nhỏ hơn 720p nên phải ghi rõ nhãn màu, không thì trình duyệt đoán sai chuẩn
+  const vfOf = (x) => ['-vf', `${color709.line(probe && probe.color, x)},${color709.MARK}`, ...color709.TAGS];
   await execText(ffmpegBin, [
     '-y', '-hide_banner', '-loglevel', 'error',
     ...(probe && probe.alphaDecoder ? ['-c:v', probe.alphaDecoder] : []),
     '-i', sourcePath,
     ...(ext === 'webm'
-      ? ['-vf', "scale='min(720,iw)':-2", '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
-      : ['-vf', `scale=${w > h ? `-2:'min(${side},ih)'` : `'min(${side},iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`, '-c:v', 'libx264', '-preset', opts.lite ? 'ultrafast' : 'veryfast', '-crf', '22', '-g', opts.lite ? '15' : '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
+      ? [...vfOf("scale='min(720,iw)':-2"), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
+      : [...vfOf(`scale=${w > h ? `-2:'min(${side},ih)'` : `'min(${side},iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`), '-c:v', 'libx264', '-preset', opts.lite ? 'ultrafast' : 'veryfast', '-crf', '22', '-g', opts.lite ? '15' : '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
     partPath
   ], 3600000).catch((err) => {
     try { fs.unlinkSync(partPath); } catch (_) {}

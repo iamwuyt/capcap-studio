@@ -4945,3 +4945,4 @@ img.motion-demo { object-fit: contain; display: block; }
 .ai-ed-point-btn svg { width: 16px; height: 16px; }
 .ai-ed-point-btn:is(:hover, .active) { color: var(--cyan); background: var(--cyan-soft); }
 .pointing #aiEditorFloat { opacity: 0; pointer-events: none; }
+[data-show-key] { min-width: 56px; justify-content: center; }

@@ -107,6 +107,27 @@
     });
   }
 
+  // Bộ lọc viết bằng CSS (mẫu gốc của app) đổi sang chuỗi FFmpeg cho ra đúng màu như khung xem trước.
+  // k: tỷ lệ khung xuất so với khung xem trước, chỉ độ nhòe cần tới
+  function cssFf(css, k = 1) {
+    const out = [];
+    const mix = (m) => out.push(`colorchannelmixer=${['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'].map((n, i) => `${n}=${num(Math.max(-2, Math.min(2, m[i])))}`).join(':')}`);
+    const L = [0.213, 0.715, 0.072];
+    const toGray = (a, n = 0) => [-0.213, -0.715, 0.928, 0.143, 0.14, -0.283, -0.787, 0.715, 0.072].map((q, i) => L[i % 3] + a * ((i % 4 === 0 ? 1 : 0) - L[i % 3]) + n * q);
+    const each = (f) => out.push(`lutrgb=r='${f}':g='${f}':b='${f}'`);
+    for (const [, name, raw] of String(css || '').matchAll(/([a-z-]+)\((-?[\d.]+)(?:px|deg)?\)/g)) {
+      const v = Number(raw);
+      if (name === 'sepia') { const d = 1 - v; mix([0.393 + 0.607 * d, 0.769 * v, 0.189 * v, 0.349 * v, 0.686 + 0.314 * d, 0.168 * v, 0.272 * v, 0.534 * v, 0.131 + 0.869 * d]); }
+      else if (name === 'saturate') mix(toGray(v));
+      else if (name === 'grayscale') mix(toGray(1 - v));
+      else if (name === 'hue-rotate') mix(toGray(Math.cos((v * Math.PI) / 180), Math.sin((v * Math.PI) / 180)));
+      else if (name === 'brightness') each(`clip(val*${num(v)}+0.5,0,255)`);
+      else if (name === 'contrast') each(`clip((val-127.5)*${num(v)}+128,0,255)`);
+      else if (name === 'invert') each(`val+(255-2*val)*${num(v)}`);
+      else if (name === 'blur') out.push(`gblur=sigma=${num(v * k, 2)}:steps=2`);
+    }
+    return out.length ? `format=gbrp,${out.join(',')},format=yuv420p` : '';
+  }
   const filterOf = (f) => ({ ...f, css: `url(#cf-${f.id})`, ffmpeg: colorFf(f.g) });
   const F = (id, name, s) => ({ id, name, g: s.tones ? toneMap(s.tones) : grade(s) });
   const COLOR_FILTERS = [
@@ -261,12 +282,29 @@
   const effectOf = ([id, name, fx, group]) => ({ id, group, name, css: fx.g ? `url(#cf-${id})` : '', ffmpeg: fx.g ? colorFf(fx.g) : '', anim: '', fx });
   const VIDEO_EFFECTS = EFFECT_DEFS.map(effectOf);
   const fxOf = new Map(VIDEO_EFFECTS.map((e) => [e.id, e.fx]));
-  // Các hiệu ứng cũ có hạt rơi trước đây chỉ có ở xem trước, nay xuất cùng một lớp phủ
-  for (const [id, ov] of [['rain_drop', 'rain'], ['snow_fall', 'snow'], ['bokeh_gold', 'gold'], ['sparkle_star', 'sparkle'], ['sun_flare', 'sun']]) fxOf.set(id, { ov });
+  // Phần hình của các hiệu ứng gốc: xem trước và bản xuất dùng chung. dt: tăng nét
+  for (const [id, fx] of Object.entries({
+    rain_drop: { ov: 'rain' }, snow_fall: { ov: 'snow' }, bokeh_gold: { ov: 'gold' }, sparkle_star: { ov: 'sparkle' }, sun_flare: { ov: 'sun' },
+    flash_white: { ov: 'flash' }, vignette_dark: { ov: 'corners' }, cinema_bars: { ov: 'bars' },
+    film_grain: { gr: { a: 12, size: 1.2, soft: 0.8 } }, old_tv: { ov: 'lines', gr: { a: 10, size: 1.2, soft: 0.8 } },
+    vhs_retro: { px: { t: 'shift', d: 0.0075 }, gr: { a: 8, size: 1.2, soft: 0.8, color: 1 } }, glitch_rgb: { px: { t: 'shift', d: 0.011 } },
+    sharpen: { dt: [{ a: 1, r: 0.0014 }] }, hd_clarity: { dt: [{ a: 0.35, r: 0.022 }, { a: 1.4, r: 0.0014 }] }
+  })) fxOf.set(id, fx);
   const effectFx = (id) => fxOf.get(id) || {};
 
   // Gói mở rộng đăng ký thêm mẫu, kiểu biến đổi hình và bộ lọc SVG phụ qua add()
-  const PX = {};
+  const PX = {
+    // Lệch kênh đỏ và lam sang hai bên, d theo chiều ngang khung
+    shift: {
+      draw(kind, c, src, w, h) {
+        const d = w * kind.d;
+        c.save(); c.fillStyle = '#000'; c.fillRect(0, 0, w, h); c.globalCompositeOperation = 'lighter';
+        [-d, 0, d].forEach((x, i) => { c.filter = `url(#ch-${i})`; c.drawImage(src, x, 0, w, h); if (x) c.drawImage(src, x - Math.sign(x) * w, 0, w, h); });
+        c.restore();
+      },
+      ff(kind, parts, inp, end, k, w) { const d = Math.max(1, Math.round(w * kind.d)); parts.push(`[${inp}]format=gbrp,rgbashift=rh=${-d}:bh=${d}:edge=wrap${end}`); }
+    }
+  };
   const EXTRA_DEFS = [];
   function add({ filters = [], effects = [], transitions = [], overlays = {}, px = {}, defs = [] }) {
     COLOR_FILTERS.push(...filters.map(filterOf));
@@ -394,6 +432,10 @@
   const glow = (c, x, y, r, stops) => { const g = c.createRadialGradient(x, y, 0, x, y, r); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
   const star = (c, n, r1, r2, rot = -Math.PI / 2) => { c.beginPath(); for (let i = 0; i < n * 2; i++) { const r = i % 2 ? r2 : r1; const a = rot + (i * Math.PI) / n; c.lineTo(r * Math.cos(a), r * Math.sin(a)); } c.closePath(); };
   const OVERLAYS = {
+    flash(c, W, H, t) { c.fillStyle = `rgba(255,255,255,${(0.9 * Math.exp(-7 * (t % 1))).toFixed(3)})`; c.fillRect(0, 0, W, H); },
+    corners(c, W, H) { const g = c.createRadialGradient(W / 2, H / 2, W * 0.25, W / 2, H / 2, Math.hypot(W, H) * 0.56); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.72)'); c.fillStyle = g; c.fillRect(0, 0, W, H); },
+    bars(c, W, H) { c.fillStyle = '#000'; c.fillRect(0, 0, W, H * 0.1); c.fillRect(0, H * 0.9, W, H * 0.1); },
+    lines(c, W, H, t, u) { c.fillStyle = 'rgba(0,0,0,0.24)'; for (let y = 0; y < H; y += 4 * u) c.fillRect(0, y, W, 1.6 * u); },
     confetti(c, W, H, t, u) {
       const col = ['#ff4d6d', '#ffd23f', '#3ddc97', '#4cc9f0', '#b57bff', '#ff9f1c'];
       particles(c, W, H, t, 60, (i) => { c.rotate(TAU * loop(t, 1 + (i % 3), rnd(i, 5))); c.scale(1, Math.cos(TAU * loop(t, 2 + (i % 3), rnd(i, 6)))); c.fillStyle = col[i % 6]; const s = (5 + rnd(i, 7) * 5) * u; if (i % 4) c.fillRect(-s / 2, -s, s, s * 1.7); else { c.beginPath(); c.arc(0, 0, s * 0.6, 0, TAU); c.fill(); } });
@@ -755,6 +797,6 @@
   }
 
   const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
-  const api = { kit, add, useGl: (fn) => { glDraw = fn; }, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, grainLoop, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  const api = { kit, add, cssFf, useGl: (fn) => { glDraw = fn; }, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, grainLoop, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
   return api;
 });

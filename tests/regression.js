@@ -32,7 +32,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert(r && r.ok !== false && fs.existsSync(outputPath), `Xuất lỗi: ${JSON.stringify(r).slice(0, 400)}`);
     return outputPath;
   };
-  const rgb = (f, t, x, y) => [...run(['-ss', String(t), '-i', f, '-frames:v', '1', '-vf', `format=rgb24,crop=1:1:${x}:${y}:exact=1`, '-f', 'rawvideo', '-'])];
+  const rgb = (f, t, x, y) => [...run(['-ss', String(t), '-i', f, '-frames:v', '1', '-vf', `scale=in_color_matrix=bt709,format=rgb24,crop=1:1:${x}:${y}:exact=1`, '-f', 'rawvideo', '-'])];
   const near = (got, want, msg, tol = 14) => assert(got.length === 3 && got.every((v, i) => Math.abs(v - want[i]) <= tol), `${msg}: ra ${got}, cần ${want}`);
   const volume = (f, ss, d) => Number(/mean_volume: ([-\d.]+)/.exec(spawnSync(ff, ['-ss', String(ss), '-t', String(d), '-i', f, '-vn', '-af', 'volumedetect', '-f', 'null', '-'], { encoding: 'utf8' }).stderr)[1]);
   const RED = [253, 0, 0];
@@ -115,7 +115,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const linesAt = (w) => new Set(CaptionAss.buildCaptionAss([cap({ text: 'Văn bản dài để thử xuống dòng', fontSize: 40, wrapWidth: w })], {}).split('\n').filter((l) => l.startsWith('Dialogue')).map((l) => /\\pos\([^,]+,([^)]+)\)/.exec(l)[1])).size;
     assert(linesAt(100) < linesAt(45) && linesAt(45) < linesAt(15), 'Thu hẹp chiều ngang thì phải thêm dòng');
     const count = (file2, test) => {
-      const buf = run(['-ss', '0.5', '-i', file2, '-frames:v', '1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      const buf = run(['-ss', '0.5', '-i', file2, '-frames:v', '1', '-vf', 'scale=in_color_matrix=bt709,format=rgb24', '-f', 'rawvideo', '-']);
       let c = 0;
       let sumY = 0;
       for (let i = 0; i < buf.length; i += 3) if (test(buf[i], buf[i + 1], buf[i + 2])) { c++; sumY += Math.floor(i / 3 / 180); }
@@ -251,7 +251,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
     const fire = rgb(path.join(tmp, 'thuvien.mp4'), 1, 90, 172);
     assert(fire[0] > 200 && fire[1] > 90, `Nhãn dán phải có trong video xuất, ra ${fire}`);
-    const pic = (args) => run([...args, '-frames:v', '1', '-vf', 'scale=90:160:flags=area,format=rgb24', '-f', 'rawvideo', '-']);
+    const pic = (args) => run([...args, '-frames:v', '1', '-vf', 'scale=90:160:flags=area:in_color_matrix=bt709,format=rgb24', '-f', 'rawvideo', '-']);
     [0.5, 1.2, 2.2, 3.1, 3.7].forEach((t, i) => {
       const a = pic(['-i', path.join(tmp, `goi${i}.jpg`)]);
       const b = pic(['-ss', String(t - 0.01), '-i', path.join(tmp, 'goi.mp4')]);

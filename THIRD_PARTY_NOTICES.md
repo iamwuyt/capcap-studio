@@ -19,7 +19,13 @@ Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành ph
 | PixelFX trong `renderer/vendor/pixelfx.js` | bản tháng 12/2026 | MIT, © 2026 Patch và Hugo Duprez | https://github.com/patch-gg/pixelfx |
 | three.js trong `renderer/vendor/three.js` | 0.188.0 | MIT, © 2010-2026 three.js authors | https://github.com/mrdoob/three.js |
 | opentype.js (gói trong `three.js`, đọc phông cho chữ 3D) | 1.3.4 | MIT, © Frederik De Bleser | https://github.com/opentypejs/opentype.js |
+| Phong cách hình `ev-*` trong `renderer/js/style-list.js` (tên và mô tả đã viết lại) | bản tháng 12/2026 | MIT, © 2026 Crazy Mei | https://github.com/doorlessai/explainer-video |
+| Phong cách hình `cv-*` trong `renderer/js/style-list.js` | bản tháng 12/2026 | MIT, © 2026 NiklasMVP | https://github.com/NiklasMVP/claude-video-skills |
+| Phong cách mỹ thuật `mt-*` trong `renderer/js/style-list.js` | bản tháng 12/2026 | MIT, © 2026 alchaincyf (花叔 · 花生) | https://github.com/alchaincyf/huashu-art-motion |
+| Danh sách cú máy trong `renderer/js/shot-list.js` (rút gọn, dịch sang tiếng Việt) | bản tháng 12/2026 | Apache-2.0, © 2026 Wei Yihao | https://github.com/Vincentwei1021/video-shotcraft |
 | ONNX Runtime Web trong `renderer/vendor` | 1.31.1 | MIT, © Microsoft Corporation | https://github.com/microsoft/onnxruntime |
+
+Bộ chạy cảnh `renderer/canh/motion.js` do CapCap Studio viết, hiểu cách viết của HyperFrames (Apache-2.0, https://github.com/heygen-com/hyperframes) và các lệnh hay dùng của GSAP; không chứa mã của hai thư viện này. Quy tắc chuyển động và cách tìm chỗ nói vấp tham khảo từ Claude Motion Design (howseen-ai), Ghost Editor (kurbaitaev), Herk Edit Kit (nateherkai) và MotionClone (blixvip), đều giấy phép MIT.
 
 Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/capcap-studio/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.
 

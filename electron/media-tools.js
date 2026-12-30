@@ -6,6 +6,7 @@ const path = require('path');
 const models = require('./models');
 const guard = require('../renderer/js/filter-guard');
 const online = require('./online-assets');
+const color709 = require('./color709');
 
 const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
 const even = (v) => Math.max(2, Math.round(v / 2) * 2);
@@ -30,7 +31,7 @@ function framesOpen(bin, p) {
   const vf = [`fps=${n(p.fps, 1, 120, 30)}`];
   if (c) vf.push(`crop=${Math.round(n(c.w, 2, 16384, 2))}:${Math.round(n(c.h, 2, 16384, 2))}:${Math.round(n(c.x, 0, 16384, 0))}:${Math.round(n(c.y, 0, 16384, 0))}`);
   vf.push(`scale=${w}:${h}:flags=bilinear`);
-  const args = ['-v', 'error', ...(p.image ? [] : ['-ss', String(n(p.start, 0, 1e6, 0)), '-t', String(n(p.dur, 0.01, 1e6, 1))]), '-i', String(p.file), '-an', '-vf', vf.join(','), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'];
+  const args = ['-v', 'error', ...(p.image ? [] : ['-ss', String(n(p.start, 0, 1e6, 0)), '-t', String(n(p.dur, 0.01, 1e6, 1))]), '-i', String(p.file), '-an', '-vf', color709.line(p.color, vf.join(',')), '-f', 'rawvideo', '-pix_fmt', 'rgba', '-'];
   const job = start(bin, args, { size: w * h * 4, it: null });
   job.it = job.proc.stdout[Symbol.asyncIterator]();
   job.rest = [];
@@ -95,39 +96,39 @@ function buildArgs(p, out) {
   const w = even(n(p.w, 2, 8192, 1080));
   const h = even(n(p.h, 2, 8192, 1920));
   const src = ['-ss', String(n(p.start, 0, 1e6, 0)), '-t', String(n(p.dur, 0.01, 1e6, 1)), '-i', String(p.file)];
-  const base = `[0:v]fps=${fps},scale=${w}:${h},setsar=1`;
+  const base = `[0:v]${color709.fix(p.color) ? `${color709.fix(p.color)},` : ''}fps=${fps},scale=${w}:${h},setsar=1`;
   const audio = p.hasAudio ? ['-map', '0:a:0?'] : ['-an'];
-  const h264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k'];
+  const h264 = ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '16', '-pix_fmt', 'yuv420p', ...color709.TAGS, '-movflags', '+faststart', '-c:a', 'aac', '-b:a', '192k'];
   if (p.kind === 'cutout') {
     // Cắt người: video trong suốt; có viền thì nở mặt nạ rồi đặt nền trắng phía dưới
     const line = Math.round(n(p.outline, 0, 60, 0));
     const color = /^#[0-9a-f]{6}$/i.test(p.color || '') ? `0x${p.color.slice(1)}` : 'white';
     const g = line
-      ? `${base},format=gbrp[v];[1:v]scale=${w}:${h},format=gray,split=2[m1][m2];[m2]gblur=sigma=${(line / 1.6).toFixed(2)}:steps=3,lut=c0='clip((val-14)*9,0,255)'[mo];color=c=${color}:s=${w}x${h}:r=${fps},format=gbrp[bg];[bg][v][m1]maskedmerge,format=yuva420p[c];[c][mo]alphamerge[o]`
+      ? `${base},format=gbrp[v];[1:v]scale=${w}:${h},format=gray,split=2[m1][m2];[m2]gblur=sigma=${(line / 1.6).toFixed(2)}:steps=3,lut=c0='clip((val-14)*9,0,255)'[mo];color=c=${color}:s=${w}x${h}:r=${fps},format=gbrp[bg];[bg][v][m1]maskedmerge,format=yuva420p[c];[c][mo]alphamerge,${color709.MARK}[o]`
         .replace('[bg][v][m1]maskedmerge', '[m1]format=gbrp[mg];[bg][v][mg]maskedmerge')
-      : `${base},format=yuva420p[v];[1:v]scale=${w}:${h},format=gray[m];[v][m]alphamerge[o]`;
-    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.mask), '-filter_complex', g, '-map', '[o]', ...audio, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '24', '-deadline', 'realtime', '-cpu-used', '7', '-row-mt', '1', '-auto-alt-ref', '0', '-g', '30', '-c:a', 'libopus', '-b:a', '160k', '-shortest', out];
+      : `${base},format=yuva420p[v];[1:v]scale=${w}:${h},format=gray[m];[v][m]alphamerge,${color709.MARK}[o]`;
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.mask), '-filter_complex', color709.graph(g), '-map', '[o]', ...audio, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '24', '-deadline', 'realtime', '-cpu-used', '7', '-row-mt', '1', '-auto-alt-ref', '0', '-g', '30', '-c:a', 'libopus', '-b:a', '160k', '-shortest', out];
   }
   if (p.kind === 'alpha') {
     // Khung vẽ sẵn nền trong suốt thành webm mà khung xem trước mở được
-    return ['-y', '-v', 'error', '-progress', 'pipe:1', '-i', String(p.file), ...(p.sound ? ['-i', String(p.sound), '-map', '0:v', '-map', '1:a', '-c:a', 'libopus', '-b:a', '160k', '-shortest'] : ['-an']), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', String(n(p.crf, 4, 40, 18)), '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0', out];
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', '-i', String(p.file), ...(p.sound ? ['-i', String(p.sound), '-map', '0:v', '-map', '1:a', '-c:a', 'libopus', '-b:a', '160k', '-shortest'] : ['-an']), '-vf', `${color709.FROM_RGB},format=yuva420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', String(n(p.crf, 4, 40, 18)), '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0', out];
   }
   if (p.kind === 'tu-do') {
     // Bộ lọc người dùng hoặc AI viết, đã qua kiểm ở filter-guard
     const { video, audio } = guard.clean(p);
     const pic = p.image;
-    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...(pic ? ['-loop', '1', '-framerate', String(fps), '-t', String(n(p.dur, 0.1, 600, 3))] : src.slice(0, 4)), '-i', String(p.file), ...(video ? ['-vf', `${video},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`] : ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p']), ...(p.hasAudio && !pic ? ['-map', '0:v:0', '-map', '0:a:0?', ...(audio ? ['-af', audio] : [])] : ['-an']), ...h264, out];
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...(pic ? ['-loop', '1', '-framerate', String(fps), '-t', String(n(p.dur, 0.1, 600, 3))] : src.slice(0, 4)), '-i', String(p.file), '-vf', color709.line(p.color || (pic ? '601' : ''), `${video ? `${video},` : ''}scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p,${color709.MARK}`), ...(p.hasAudio && !pic ? ['-map', '0:v:0', '-map', '0:a:0?', ...(audio ? ['-af', audio] : [])] : ['-an']), ...h264, out];
   }
   if (p.kind === 'blur') {
     const s = Math.max(6, Math.round(Math.min(w, h) / 26));
     const fx = p.style === 'pixel' ? `scale=${even(w / s)}:${even(h / s)}:flags=area,scale=${w}:${h}:flags=neighbor` : `gblur=sigma=${s}:steps=2`;
-    const g = `${base},format=gbrp,split=2[a][b];[b]${fx}[bb];[1:v]scale=${w}:${h},format=gray,format=gbrp[m];[a][bb][m]maskedmerge,format=yuv420p[o]`;
-    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.mask), '-filter_complex', g, '-map', '[o]', ...audio, ...h264, '-shortest', out];
+    const g = `${base},format=gbrp,split=2[a][b];[b]${fx}[bb];[1:v]scale=${w}:${h},format=gray,format=gbrp[m];[a][bb][m]maskedmerge,format=yuv420p,${color709.MARK}[o]`;
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.mask), '-filter_complex', color709.graph(g), '-map', '[o]', ...audio, ...h264, '-shortest', out];
   }
   if (p.kind === 'patch') {
     const c = p.crop || {};
-    const g = `${base}[v];[1:v]scale=${Math.round(n(c.w, 2, 8192, 2))}:${Math.round(n(c.h, 2, 8192, 2))},format=rgba[p];[v][p]overlay=${Math.round(n(c.x, 0, 8192, 0))}:${Math.round(n(c.y, 0, 8192, 0))}:eof_action=repeat,format=yuv420p[o]`;
-    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.patch), '-filter_complex', g, '-map', '[o]', ...audio, ...h264, '-shortest', out];
+    const g = `${base}[v];[1:v]scale=${Math.round(n(c.w, 2, 8192, 2))}:${Math.round(n(c.h, 2, 8192, 2))},format=rgba[p];[v][p]overlay=${Math.round(n(c.x, 0, 8192, 0))}:${Math.round(n(c.y, 0, 8192, 0))}:eof_action=repeat,format=yuv420p,${color709.MARK}[o]`;
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.patch), '-filter_complex', color709.graph(g), '-map', '[o]', ...audio, ...h264, '-shortest', out];
   }
   throw new Error('Không có công cụ này');
 }

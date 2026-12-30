@@ -4262,59 +4262,6 @@
     return parts.join(' ');
   }
 
-  function drawVideoEffectOverlay(ctx, canvas, overlay, t) {
-    if (!overlay) return;
-    ctx.save();
-    if (overlay === 'vignette') {
-      const g = ctx.createRadialGradient(canvas.width / 2, canvas.height / 2, canvas.width * 0.25, canvas.width / 2, canvas.height / 2, canvas.width * 0.78);
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(1, 'rgba(0,0,0,0.68)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    } else if (overlay === 'letterbox') {
-      ctx.fillStyle = '#000';
-      const barH = canvas.height * 0.1;
-      ctx.fillRect(0, 0, canvas.width, barH);
-      ctx.fillRect(0, canvas.height - barH, canvas.width, barH);
-    } else if (overlay === 'scanlines') {
-      ctx.fillStyle = 'rgba(0,0,0,0.22)';
-      for (let y = 0; y < canvas.height; y += 4) ctx.fillRect(0, y, canvas.width, 1.5);
-    } else if (overlay === 'sunflare') {
-      const g = ctx.createRadialGradient(canvas.width * 0.8, canvas.height * 0.18, 10, canvas.width * 0.8, canvas.height * 0.18, canvas.width * 0.55);
-      g.addColorStop(0, 'rgba(255,220,130,0.45)');
-      g.addColorStop(1, 'rgba(255,180,80,0)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    } else if (overlay === 'rain' || overlay === 'snow' || overlay === 'bokeh' || overlay === 'sparkle') {
-      for (let i = 0; i < 28; i++) {
-        const px = ((i * 73 + t * (overlay === 'rain' ? 90 : 28)) % canvas.width);
-        const py = ((i * 119 + t * (overlay === 'rain' ? 320 : 65)) % canvas.height);
-        if (overlay === 'rain') {
-          ctx.strokeStyle = 'rgba(200,230,255,0.45)';
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(px - 4, py + 16);
-          ctx.stroke();
-        } else if (overlay === 'snow') {
-          ctx.fillStyle = 'rgba(255,255,255,0.75)';
-          ctx.beginPath();
-          ctx.arc(px, py, 2.5 + (i % 3), 0, Math.PI * 2);
-          ctx.fill();
-        } else if (overlay === 'bokeh') {
-          ctx.fillStyle = 'rgba(255,215,100,0.22)';
-          ctx.beginPath();
-          ctx.arc(px, py, 8 + (i % 10), 0, Math.PI * 2);
-          ctx.fill();
-        } else {
-          ctx.fillStyle = `rgba(255,255,240,${0.35 + 0.5 * Math.abs(Math.sin(t * 5 + i))})`;
-          ctx.fillRect(px - 4, py - 1, 8, 2);
-          ctx.fillRect(px - 1, py - 4, 2, 8);
-        }
-      }
-    }
-    ctx.restore();
-  }
-
   // Dựng từng clip motion graphics đúng cỡ khung xuất; khung đứng yên chỉ vẽ một lần, clip không đổi thì dùng lại
   // Dựng lớp phủ và mặt nạ chuyển tiếp mà dự án dùng tới; tệp đã dựng được giữ lại cho lần sau
   async function renderFxAssets(job, onProgress, aborted) {
@@ -5438,9 +5385,6 @@
         });
 
         if (fx.ov || fx.gr) onPixels(ctx, (w, h) => FxPack.drawLoops(activeVideo.effect, ctx, w, h, localT));
-        else if (efObj && efObj.overlay) {
-          drawVideoEffectOverlay(ctx, canvas, efObj.overlay, localT);
-        }
         const gr = Adjust.grainOf(activeVideo);
         if (gr) onPixels(ctx, (w, h) => FxPack.drawGrain(gr, ctx, w, h, localT));
       }
@@ -9110,19 +9054,15 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       showToast('Đã đặt lại bộ đếm lượt dùng hôm nay về 0');
     });
 
-    $('btnToggleGeminiVis').addEventListener('click', () => {
-      const inp = $('geminiKeyInput');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    });
-    $('btnToggleGroqVis').addEventListener('click', () => {
-      const inp = $('groqKeyInput');
-      inp.type = inp.type === 'password' ? 'text' : 'password';
-    });
+    const showKey = (b, on) => { $(b.dataset.showKey).type = on ? 'text' : 'password'; b.textContent = on ? 'Ẩn' : 'Hiện'; };
+    const keyEyes = [...document.querySelectorAll('[data-show-key]')];
+    keyEyes.forEach((b) => b.addEventListener('click', () => showKey(b, $(b.dataset.showKey).type === 'password')));
+    // Đóng Cài đặt là che key lại, để lần sau mở hoặc quay màn hình không lộ
+    new MutationObserver(() => { if (!$('aiModal').classList.contains('open')) keyEyes.forEach((b) => showKey(b, false)); }).observe($('aiModal'), { attributes: true, attributeFilter: ['class'] });
     document.querySelectorAll('[data-get-key]').forEach((b) => b.addEventListener('click', () => api && api.openSourcePage(b.dataset.getKey)));
     $('btnTestGemini').addEventListener('click', () => testProvider('gemini'));
     $('btnTestGroq').addEventListener('click', () => testProvider('groq'));
     $('btnTestClaude').addEventListener('click', () => testProvider('claude'));
-    $('btnToggleClaudeVis').addEventListener('click', () => { const inp = $('claudeKeyInput'); inp.type = inp.type === 'password' ? 'text' : 'password'; });
     $('btnTestKhoRieng').addEventListener('click', async () => {
       const box = $('khoRiengStatus');
       box.textContent = 'Đang kết nối...';

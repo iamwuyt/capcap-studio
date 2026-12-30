@@ -1,6 +1,7 @@
 // Motion graphics người dùng tự tải về (.mov, .webm nền trong suốt): giữ tệp gốc để xuất, dựng bản nhẹ để xem trước vì Chromium không đọc được MOV
 const fs = require('fs');
 const path = require('path');
+const color709 = require('./color709');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
 
@@ -40,7 +41,7 @@ async function importFiles(bin, probe, files, dir, onProgress) {
       if (!fs.existsSync(out)) {
         const part = path.join(dir, `${id}.part.webm`);
         const dec = info.alphaDecoder ? ['-c:v', info.alphaDecoder] : [];
-        await run(bin, [...dec, '-i', src, '-an', '-t', '60', '-vf', "scale='min(720,iw)':-2", '-c:v', 'libvpx-vp9', '-pix_fmt', info.hasAlpha ? 'yuva420p' : 'yuv420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', part]);
+        await run(bin, [...dec, '-i', src, '-an', '-t', '60', '-vf', `${color709.line(info.color, "scale='min(720,iw)':-2")},${color709.MARK}`, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', info.hasAlpha ? 'yuva420p' : 'yuv420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', part]);
         await run(bin, [...dec, '-ss', String(Math.max(0, (info.duration || 1) * 0.55)), '-i', src, '-frames:v', '1', '-vf', 'scale=240:-2', '-c:v', 'libwebp', '-quality', '80', path.join(dir, `${id}.webp`)]);
         fs.renameSync(part, out);
       }
