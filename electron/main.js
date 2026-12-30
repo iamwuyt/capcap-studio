@@ -786,6 +786,7 @@ ipcMain.handle('ai:text-to-speech', async (_e, payload) => {
 let bridgeWatcher = null;
 let bridgePollTimer = null;
 let bridgeActive = false;
+let bridgePruneTimer = null;
 const bridgeProcessedFiles = new Set();
 
 function getGeminiBridgeDir() {
@@ -902,7 +903,8 @@ function scanAndDispatchBridgeCommands() {
       try { fs.unlinkSync(fullPath); } catch (__) {}
     }
     if (!fs.existsSync(fullPath)) bridgeProcessedFiles.delete(filename);
-    pruneBridgeFolders();
+    clearTimeout(bridgePruneTimer);
+    bridgePruneTimer = setTimeout(pruneBridgeFolders, 3000);
 
     mainWindow.webContents.send('bridge:command', {
       id: cmdId,
@@ -938,18 +940,24 @@ function startGeminiBridgeWatcher() {
   } catch (_) {}
 
   try {
+    const { ACTIONS, ALLOWED, guide } = require('./claude-bridge/actions.js');
+    writeJsonAtomic(path.join(dirs.root, 'lenh.json'), { version: app.getVersion(), text: ACTIONS, allowed: ALLOWED });
+    fs.writeFileSync(path.join(dirs.root, 'HUONG-DAN.md'), guide(app.getVersion()));
+  } catch (_) {}
+
+  try {
     let debounceTimer = null;
     bridgeWatcher = fs.watch(dirs.commands, { persistent: false }, (_eventType, filename) => {
       if (!filename || !String(filename).toLowerCase().endsWith('.json')) return;
       clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(scanAndDispatchBridgeCommands, 100);
+      debounceTimer = setTimeout(scanAndDispatchBridgeCommands, 15);
     });
     bridgeWatcher.on('error', () => {});
   } catch (err) {
     console.error('Gemini Bridge fs.watch fallback to polling:', err);
   }
 
-  bridgePollTimer = setInterval(scanAndDispatchBridgeCommands, 500);
+  bridgePollTimer = setInterval(scanAndDispatchBridgeCommands, 250);
   setTimeout(scanAndDispatchBridgeCommands, 250);
   return { ok: true, active: true, bridgeDir: dirs.root };
 }
@@ -1000,6 +1008,14 @@ ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
     publishedAt: Date.now()
   });
   return { ok: true, statePath };
+});
+
+// Danh mục tài nguyên để Agent tra: mỗi loại một tệp chữ
+ipcMain.handle('bridge:publish-assets', (_e, files) => {
+  const dir = path.join(ensureGeminiBridgeDirs().root, 'kho');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const [k, v] of Object.entries(files || {})) if (/^[a-z_]{2,20}$/.test(k)) fs.writeFileSync(path.join(dir, `${k}.txt`), String(v).slice(0, 8e6));
+  return { ok: true };
 });
 
 ipcMain.handle('bridge:write-result', (_e, { cmdId, resultObj }) => {

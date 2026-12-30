@@ -154,6 +154,7 @@
   const $ = (id) => document.getElementById(id);
 
   function showToast(msg) {
+    if (held()) return;
     const el = $('toastEl');
     el.textContent = msg;
     el.classList.add('show');
@@ -351,7 +352,20 @@
     }
   }
 
+  // Agent đang dựng cả loạt: chỉ một mốc hoàn tác, chưa vẽ lại cho tới khi cần
+  let agentBatch = null;
+  const held = () => Boolean(agentBatch && agentBatch.hold);
+  const batchCtl = {
+    begin: (label) => { agentBatch = { label, saved: Boolean(agentBatch && agentBatch.saved), hold: false }; },
+    hold: (on) => { if (agentBatch) agentBatch.hold = on; },
+    end: () => { agentBatch = null; }
+  };
   function pushHistory(label = 'Chỉnh sửa', source = 'user') {
+    if (agentBatch) {
+      if (agentBatch.saved) return;
+      agentBatch.saved = true;
+      label = agentBatch.label;
+    }
     state.history.push(JSON.stringify(state.clips));
     if (state.history.length > 50) state.history.shift();
     state.future = [];
@@ -1042,7 +1056,7 @@
   }
   async function loadPrivateKho(fresh) {
     const res = await (fresh ? api.privateKho.refresh() : api.privateKho.cached()).catch((err) => ({ ok: false, error: err.message }));
-    if (res.fonts) { remoteMotions = res.motion; Fonts.setRemote(res.fonts); if (state.activeTab === 'text') renderMediaPanel(); }
+    if (res.fonts) { remoteMotions = res.motion; Fonts.setRemote(res.fonts); if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets(); if (state.activeTab === 'text') renderMediaPanel(); }
     return res;
   }
 
@@ -1982,6 +1996,7 @@
   }
 
   function renderMediaPanel() {
+    if (held()) return;
     const v = LibraryPanel.view;
     const sub = {
       media: [state.mediaSubTab, state.sharedAssetCat, state.mediaFilter.type, state.mediaFilter.query],
@@ -2615,6 +2630,7 @@
   // ===== RENDER MIDDLE INSPECTOR / CHI TIẾT =====
   let _inspKey = '';
   function renderInspector() {
+    if (held()) return;
     const c = getSelectedClip();
     keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
     const key = c ? `${c.id}|${c.type === 'text' ? state.textInspectorTab : state.inspectorTab}` : '';
@@ -3447,6 +3463,7 @@
   let shownPx = 0;
   // Tách, xóa, dồn, hoàn tác: clip trượt từ chỗ cũ sang chỗ mới thay vì nhảy
   function renderTimeline() {
+    if (held()) return;
     const box = $('tracksContainer');
     const still = calm.matches || state.isPlaying || shownPx !== state.pxPerSec || box.classList.contains('is-dragging-clip');
     const was = new Map();
@@ -4965,6 +4982,7 @@
   }
 
   function renderPreview() {
+    if (held()) return;
     if (!state.previewMediaId) {
       if (!state.isPlaying) getPlayback().syncPaused(state.currentTime);
       if (getPlayback().shouldHold(state.currentTime)) return;
@@ -6863,6 +6881,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const res = await api.listSharedAssets().catch(() => ({ ok: false, items: [] }));
     state.sharedAssets = (res && res.items) || [];
     if (state.activeTab === 'media' && state.mediaSubTab === 'shared') renderMediaPanel();
+    if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
   }
 
   // Đang xuất riêng clip đã chọn: tạm coi timeline chỉ có các clip đó, bắt đầu từ giây 0
@@ -7707,8 +7726,21 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         runAutoCaptions, runBatchTranslateCaptions, runSpectralDenoiseClip,
         captureExportCover, renderTimeline, renderMediaPanel, renderInspector, renderPreview, showToast, addLook
       };
+      const agentAssets = window.CapCapBridgeAssets.create({
+        state, api, Catalog, LibraryPanel, Fonts, Motion, addMediaItems,
+        motions: () => ({ local: localMotions, remote: remoteMotions }),
+        setMotions: (l) => { localMotions = l; },
+        refreshShared: refreshSharedAssetsList,
+        parseLut: ColorVoiceTts.parseCubeLut
+      });
       geminiBridgeCtrl = window.CapCapGeminiBridge.init({
         captureFrame,
+        assets: agentAssets,
+        batch: batchCtl,
+        undo: () => { batchCtl.end(); $('btnUndo').click(); batchCtl.begin('Agent'); },
+        freeOverlayTrack,
+        findFreeTrack,
+        coverScale: (m) => coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height),
         ...aiBridgeCtx,
         addMediaItems,
         addMediaToTimeline,

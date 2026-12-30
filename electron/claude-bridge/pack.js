@@ -53,6 +53,7 @@ function buildManifest(bridgeDir, version) {
       { name: 'capcap_state', description: 'Xem dự án đang mở' },
       { name: 'capcap_edit', description: 'Chỉnh dòng thời gian' },
       { name: 'capcap_snapshot', description: 'Chụp khung hình xem trước' },
+      { name: 'capcap_search', description: 'Tìm nhạc, âm thanh, nhãn dán, phông, motion' },
       { name: 'capcap_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
       { name: 'capcap_result', description: 'Lấy kết quả lệnh chạy lâu' }
     ],
@@ -65,6 +66,7 @@ function buildMcpb(outFile, bridgeDir, version) {
   fs.writeFileSync(outFile, zip([
     ['manifest.json', Buffer.from(JSON.stringify(buildManifest(bridgeDir, version), null, 2))],
     ['server/index.js', fs.readFileSync(path.join(__dirname, 'server.js'))],
+    ['server/actions.js', fs.readFileSync(path.join(__dirname, 'actions.js'))],
     ['icon.png', fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'capcap.png'))]
   ]));
   return outFile;

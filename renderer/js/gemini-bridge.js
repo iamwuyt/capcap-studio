@@ -11,6 +11,17 @@
     return new Promise((resolve) => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
   }
 
+  // Chỉ báo thuộc tính khác mặc định để trạng thái gọn
+  function extraOf(c) {
+    const o = {};
+    const put = (k, v, d) => { if (v !== undefined && v !== null && v !== '' && v !== d) o[k] = v; };
+    put('scale', c.scale, 100); put('posX', c.posX, 0); put('posY', c.posY, 0); put('rotation', c.rotation, 0); put('opacity', c.opacity, 100);
+    put('blendMode', c.blendMode, 'normal'); put('strength', c.strength, 100); put('lut', c.lutName); put('motion', c.mg && c.mg.tpl); put('fadeIn', c.fadeIn, 0); put('fadeOut', c.fadeOut, 0);
+    if (c.keyframes && c.keyframes.length) o.keyframes = c.keyframes.length;
+    if (c.stabilize) o.stabilize = (c.stab && c.stab.mode) || 'mid';
+    return o;
+  }
+
   function buildStateSnapshot(ctx) {
     const { state, $, getTotalDuration } = ctx;
     const isHomeOpen = Boolean($ && $('homeScreen') && $('homeScreen').classList.contains('open'));
@@ -35,7 +46,8 @@
       yPos: c.yPos !== undefined ? Number(c.yPos) : undefined,
       filter: c.filter || c.filterPreset || undefined,
       effect: c.effect || undefined,
-      transition: c.transition || undefined
+      transition: c.transition || undefined,
+      ...extraOf(c)
     }));
     const mediaLibrary = (state.mediaLibrary || []).map((m) => ({
       id: m.id,
@@ -76,7 +88,7 @@
       open_project: `Mở dự án "${act.name || act.filePath || ''}"`,
       save_project: 'Lưu dự án hiện tại',
       import_media: `Nhập tệp "${String(act.filePath || '').split(/[\\/]/).pop() || 'media'}"`,
-      add_clip: `Chèn clip lên ${act.track || 'V1'}`,
+      add_clip: act.asset || act.effect || act.filter ? `Thêm "${String(act.asset || act.effect || act.filter).slice(0, 28)}"` : `Chèn clip lên ${act.track || 'V1'}`,
       update_clip: `Cập nhật clip ${act.clipId || act.track || ''}`,
       delete_clip: act.clearTrack ? `Xóa toàn bộ track ${act.clearTrack}` : `Xóa clip ${act.clipId || ''}`,
       batch_captions: `Chèn ${Array.isArray(act.captions) ? act.captions.length : 0} dòng phụ đề lên T1`,
@@ -97,7 +109,14 @@
       apply_transition: 'Gắn hiệu ứng chuyển tiếp V1',
       set_speed: `Chỉnh tốc độ ${act.speed || 1}x`,
       cut_range: `Cắt đoạn ${act.start || 0}s - ${act.end || 0}s`,
-      set_ratio: `Đổi tỷ lệ ${act.ratio || '9:16'}`
+      set_ratio: `Đổi tỷ lệ ${act.ratio || '9:16'}`,
+      search_assets: `Tìm "${String(act.query || '').slice(0, 24)}" trong kho`,
+      split_clip: 'Tách clip',
+      duplicate_clip: 'Nhân đôi clip',
+      replace_media: 'Thay nguồn clip',
+      remove_range: `Bỏ đoạn ${act.start || 0}s - ${act.end || 0}s`,
+      arrange: `Sắp xếp ${act.track || 'V1'}`,
+      undo: 'Hoàn tác'
     };
     return map[t] || `Thực thi ${t}`;
   }
@@ -127,7 +146,7 @@
     if (!Catalog) return true;
     const t = String(act.type).toLowerCase();
     const pairs = t === 'apply_transition' ? [['transition', 'transitionId', 'transitionName']] : t === 'apply_effect' ? [['effect', 'effectId', 'effectName']]
-      : t === 'apply_filter' ? [['filter', 'filterId', 'filterName']] : t === 'update_clip' ? [['transition', 'transition'], ['effect', 'effect'], ['filter', 'filter']] : [];
+      : t === 'apply_filter' ? [['filter', 'filterId', 'filterName']] : ['update_clip', 'duplicate_clip', 'replace_media', 'import_media'].includes(t) || (t === 'add_clip' && (act.mediaId || act.mediaName || act.asset)) ? [['transition', 'transition'], ['effect', 'effect'], ['filter', 'filter']] : [];
     let ok = true;
     for (const [kind, key, nameKey] of pairs) {
       const want = act[key] !== undefined ? act[key] : nameKey && act[nameKey];
@@ -145,6 +164,9 @@
     if (!Catalog) return undefined;
     const pick = (list, ids) => ids.map((id) => list.find((x) => x.id === id)).filter(Boolean).map((x) => `${x.id} = ${x.name}`).join('; ');
     return {
+      doc: 'Danh sách lệnh đầy đủ nằm trong HUONG-DAN.md, danh mục tài nguyên trong thư mục kho của cầu nối.',
+      nhanh: 'Gộp nhiều thao tác vào một lệnh. Đặt as: "ten" cho clip vừa tạo rồi dùng "$ten" ở các thao tác sau trong cùng lệnh. Mọi thuộc tính của update_clip dùng được ngay trong add_clip, add_text.',
+      taiNguyen: 'add_clip {asset: "tên hoặc từ khóa", kind} tìm trong mọi kho rồi tự tải và đặt lên timeline. Xem trước bằng search_assets {query, kind}. fontFamily, captionAnim, motion, lut cũng nhận tên hoặc từ khóa.',
       viec: 'Dựng và sửa video ngay trong CapCap bằng capcap_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài CapCap.',
       chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
       hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
@@ -161,26 +183,96 @@
       ? `Người dùng vừa thao tác trên timeline, Agent tự chạy tiếp sau ${sec} giây. Cứ gửi lệnh bình thường.`
       : 'Sẵn sàng nhận lệnh.');
 
-  function resolveTargetClips(state, act) {
-    if (act.clipId) {
-      const found = (state.clips || []).find((c) => c.id === act.clipId);
-      return found ? [found] : [];
-    }
-    if (act.track) {
-      const list = (state.clips || [])
-        .filter((c) => c.track === act.track)
-        .sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
-      if (act.index !== undefined && act.index !== null) {
-        const idx = Number(act.index);
-        return list[idx] ? [list[idx]] : [];
+  // Thao tác chỉ đổi dữ liệu: chưa cần vẽ ngay
+  const QUICK = new Set(['add_clip', 'update_clip', 'delete_clip', 'batch_captions', 'add_text', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'import_media', 'search_assets', 'ping', 'select_clip', 'apply_filter', 'apply_effect', 'apply_transition', 'update_audio', 'set_speed', 'style_all_text']);
+
+  // Tìm và tải trước tài nguyên của từng lệnh, chạy song song 4 luồng. Lỗi của lệnh nào chỉ dừng lệnh đó
+  async function prepareAssets(assets, list, logs, onStep) {
+    const out = list.map(() => ({ set: {} }));
+    if (!assets) return out;
+    const near = (q, kind) => { const l = kind ? assets.near(q, kind) : []; return l.length ? `. Gần nhất: ${l.join(', ')}` : ''; };
+    const jobs = [];
+    const job = (i, fn) => jobs.push(async () => { try { await fn(); } catch (err) { out[i].error = String((err && err.message) || err); } });
+    if (list.some((a) => a && (a.asset || a.lut))) await assets.refresh();
+    list.forEach((a, i) => {
+      if (!a || !a.type) return;
+      const t = String(a.type).toLowerCase();
+      if (a.asset !== undefined && ['add_clip', 'replace_media'].includes(t)) {
+        const kind = a.kind || (/^A/.test(a.track || '') ? ['music', 'sfx', 'media'] : ['media', 'sticker', 'overlay', 'bg', 'motion', 'music', 'sfx', 'effect', 'transition', 'photo', 'video']);
+        const row = assets.pick(a.asset, kind, a);
+        if (!row) { out[i].error = `Không có tài nguyên "${a.asset}"${near(a.asset, kind)}`; return; }
+        out[i].row = row;
+        // Hiệu ứng, bộ lọc có sẵn trong app thành một lớp riêng; chuyển tiếp thì phải gắn vào clip
+        if (row.preset && ['effect', 'filter'].includes(row.kind)) Object.assign(out[i].set, { [row.kind]: row.id });
+        else if (row.preset) out[i].error = `"${row.name}" là ${row.kind}, dùng update_clip {${row.kind === 'text_effect' ? 'captionAnim' : row.kind === 'text_motion' ? 'motion' : row.kind}: "${row.id}"}`;
+        else if (row.kind === 'font') out[i].error = `"${row.name}" là phông, dùng fontFamily`;
+        else if (row.type === 'lut') out[i].error = `"${row.name}" là bộ màu, dùng update_clip {lut: "${row.name}"}`;
+        else job(i, async () => { out[i].media = await assets.fetch(row); });
+      } else if (t === 'replace_media' && a.filePath && !a.mediaId) job(i, async () => { out[i].media = await assets.file(a.filePath); });
+      const from = (v, kind, key) => {
+        if (v === undefined || v === null || v === '' || v === false || plain(v) === 'none') return;
+        const row = assets.pick(v, kind);
+        if (!row) { logs.push(`Không có ${key} "${v}"${near(v, kind)}`); out[i].set[key] = undefined; return; }
+        return row;
+      };
+      const anim = from(a.captionAnim, 'text_effect', 'captionAnim');
+      if (anim) out[i].set.captionAnim = anim.id;
+      const mo = from(a.motion, 'text_motion', 'motion');
+      if (mo) out[i].set.motion = mo.id;
+      const font = from(a.fontFamily, 'font', 'fontFamily');
+      if (font) { out[i].set.fontFamily = font.id; job(i, () => assets.font(font)); }
+      if (Array.isArray(a.captions)) {
+        out[i].set.captions = a.captions.map((cap) => {
+          const c = { ...cap };
+          const f = from(cap && cap.fontFamily, 'font', 'fontFamily'); const e = from(cap && cap.captionAnim, 'text_effect', 'captionAnim');
+          if (f) { c.fontFamily = f.id; job(i, () => assets.font(f)); }
+          if (e) c.captionAnim = e.id;
+          return c;
+        });
       }
-      return list;
+      if (a.lut !== undefined) {
+        if (!a.lut || plain(a.lut) === 'none') Object.assign(out[i].set, { lutPath: '', lutName: '' });
+        else {
+          const row = assets.rows().filter((r) => r.type === 'lut').find((r) => plain(r.name) === plain(a.lut) || r.id === a.lut) || assets.rows().filter((r) => r.type === 'lut').find((r) => plain(r.name).includes(plain(a.lut)));
+          if (!row) logs.push(`Không có bộ màu .cube "${a.lut}" trong Kho chung`);
+          else job(i, async () => { Object.assign(out[i].set, await assets.lut(row)); });
+        }
+      }
+    });
+    if (jobs.length) {
+      if (jobs.length > 1) onStep(0, list.length, `Chuẩn bị ${jobs.length} tài nguyên`, {});
+      let n = 0;
+      await Promise.all(Array.from({ length: Math.min(4, jobs.length) }, async () => { while (n < jobs.length) await jobs[n++](); }));
     }
-    if (state.selectedClipId) {
-      const sel = (state.clips || []).find((c) => c.id === state.selectedClipId);
-      return sel ? [sel] : [];
+    return out;
+  }
+
+  // Đặt tệp lên timeline đúng kiểu của nó: nhãn dán nhỏ, hiệu ứng phủ kín và lọc nền đen, nhạc xuống lớp tiếng
+  function placeMedia(ctx, m, act, row, notes) {
+    const { state } = ctx;
+    const Edit = global.CapCapBridgeEdit;
+    const kind = row ? row.kind : '';
+    let at = Edit.when(state, act, m);
+    const over = ['sticker', 'overlay', 'effect', 'motion', 'transition'].includes(kind);
+    let track = act.track || null;
+    if (at === undefined && (over || kind === 'sfx' || kind === 'music')) at = kind === 'music' && !state.clips.some((c) => c.track === 'A1') ? 0 : state.currentTime;
+    if (kind === 'transition' && act.start === undefined) {
+      const cuts = state.clips.filter((c) => c.track === 'V1' && c.start > 0.05).map((c) => c.start);
+      if (cuts.length) at = Math.max(0, cuts.reduce((p, c) => (Math.abs(c - at) < Math.abs(p - at) ? c : p)) - m.duration / 2);
     }
-    return [];
+    const long = Number(act.duration) || (Number(act.end) ? Number(act.end) - (at || 0) : 0) || m.duration;
+    if (!track && over && ctx.freeOverlayTrack) track = ctx.freeOverlayTrack(at, long);
+    if (!track && m.type === 'audio' && ctx.findFreeTrack) track = ctx.findFreeTrack('A', at || 0, act.end === 'video' ? Edit.videoEnd(state) - (at || 0) : long);
+    if (!track && at === undefined) track = 'V1';
+    ctx.addMediaToTimeline(m.id, at === undefined ? null : at, track);
+    const c = (state.clips || []).find((x) => x.id === state.selectedClipId);
+    if (!c) return null;
+    const cover = ctx.coverScale && m.width && m.height && m.type !== 'audio' ? ctx.coverScale(m) : 100;
+    if (kind === 'sticker') c.scale = /^l_/.test(row.id) ? 55 : 30;
+    if (['effect', 'transition'].includes(kind)) { c.scale = cover; if (!m.hasAlpha) c.blendMode = 'screen'; }
+    if (act.fit === 'cover' || act.fit === true || (act.fit === undefined && kind === 'bg')) c.scale = cover; else if (act.fit === 'contain') c.scale = 100;
+    Edit.apply(state, c, { ...act, start: undefined, after: undefined, before: undefined, effect: row && row.kind === 'effect' ? undefined : act.effect }, notes, true);
+    return c;
   }
 
   async function executeBridgeActions(ctx, actions, options = {}) {
@@ -193,10 +285,15 @@
       aiEditorExecuteActions
     } = ctx;
 
+    const Edit = global.CapCapBridgeEdit;
+    const assets = ctx.assets || null;
     const list = Array.isArray(actions) ? actions : [];
     const logs = [];
+    const results = [];
     const artifacts = { snapshots: [], exports: [] };
-    const stepDelayMs = options.stepDelayMs !== undefined ? Number(options.stepDelayMs) : 160;
+    // Cả loạt lệnh chỉ dành khoảng 1,5 giây cho con trỏ và nhịp nghỉ, dù có bao nhiêu thao tác
+    const paced = options.stepDelayMs !== undefined && options.stepDelayMs !== null;
+    const stepDelayMs = paced ? Math.max(0, Number(options.stepDelayMs) || 0) : Math.min(220, Math.round(1500 / Math.max(1, list.length)));
     const onStep = typeof options.onStep === 'function' ? options.onStep : () => {};
 
     const beforeClipsSnapshot = JSON.parse(JSON.stringify(state.clips || []));
@@ -215,19 +312,42 @@
       if (typeof renderPreview === 'function') renderPreview();
     };
 
+    // Tên đặt bằng "as" dùng lại được ở các thao tác sau: "$ten", "$last" là clip vừa tạo
+    const refs = new Map();
+    const real = (v) => (typeof v === 'string' && v.startsWith('$') ? refs.get(v.slice(1)) || v : v);
+    const unref = (a) => { ['clipId', 'after', 'before'].forEach((k) => { if (a[k] !== undefined) a[k] = real(a[k]); }); ['clipIds', 'order'].forEach((k) => { if (Array.isArray(a[k])) a[k] = a[k].map(real); }); };
+
+    // Tra tên và tải mọi tài nguyên của cả loạt cùng lúc trước khi dựng
+    const ready = await prepareAssets(assets, list, logs, onStep);
+    const quiet = ctx.batch || null;
+    let drawn = Date.now();
+    if (quiet) quiet.begin(`${options.agent || 'Gemini'} Agent`);
+    try {
     for (let i = 0; i < list.length; i++) {
       if (!list[i] || !list[i].type) continue;
-      const act = { ...list[i] };
-      if (typeof options.beforeStep === 'function') {
-        await options.beforeStep(i + 1, list.length, act);
-      }
+      const act = { ...list[i], ...(ready[i] || {}).set };
       const t = String(act.type).toLowerCase();
+      unref(act);
+      if (quiet) quiet.hold(QUICK.has(t));
+      if (typeof options.beforeStep === 'function') {
+        await options.beforeStep(i + 1, list.length, act, stepDelayMs);
+      }
       onStep(i + 1, list.length, describeAction(act), act);
+      const result = { type: t, ok: true };
+      results.push(result);
+      const logAt = logs.length;
+      const had = new Set((state.clips || []).map((c) => c.id));
+      const fail = (msg) => { result.ok = false; logs.push(msg); };
+      const notes = [];
+      const bad = (ready[i] || {}).error;
 
-      const known = resolveLooks(ctx.Catalog, act, logs);
+      const known = !bad && resolveLooks(ctx.Catalog, act, logs);
+      const media = (ready[i] || {}).media;
 
-      if (!known) {
-        // đã ghi kiểu gần nhất vào nhật ký
+      if (bad) {
+        fail(bad);
+      } else if (!known) {
+        result.ok = false; // đã ghi kiểu gần nhất vào nhật ký
       } else if (t === 'ping') {
         logs.push('Pong: CapCap đang hoạt động và sẵn sàng nhận lệnh');
       } else if (t === 'create_project') {
@@ -257,10 +377,10 @@
             loadProjectIntoEditor(opened.data, opened.filePath);
             logs.push(`Đã mở dự án "${state.project.name}"`);
           } else {
-            logs.push(`Không thể mở dự án tại ${targetPath}`);
+            fail(`Không thể mở dự án tại ${targetPath}`);
           }
         } else {
-          logs.push('Không tìm thấy dự án khớp yêu cầu');
+          fail('Không tìm thấy dự án khớp yêu cầu');
         }
       } else if (t === 'save_project') {
         if (typeof saveCurrentProjectSilently === 'function') {
@@ -270,124 +390,118 @@
       } else if (t === 'import_media') {
         const fp = String(act.filePath || '').trim();
         if (!fp) {
-          logs.push('Bỏ qua import_media vì thiếu filePath');
+          fail('Bỏ qua import_media vì thiếu filePath');
         } else if (api && api.bridgeProbeFile) {
           const probed = await api.bridgeProbeFile(fp);
           if (!probed || !probed.ok) {
-            logs.push(`Không tìm thấy tệp media: ${fp}`);
+            fail(`Không tìm thấy tệp media: ${fp}`);
           } else {
             const addedItems = typeof addMediaItems === 'function' ? addMediaItems([probed]) : [];
             const item = addedItems[0];
             logs.push(`Đã nhập media "${probed.name}" vào Kho dự án`);
             if (item && act.addToTimeline !== false && typeof addMediaToTimeline === 'function') {
-              const dropStart = act.start !== undefined && act.start !== null ? Number(act.start) : null;
-              addMediaToTimeline(item.id, dropStart, act.track || null);
+              const at = Edit.when(state, act, item);
+              addMediaToTimeline(item.id, at === undefined ? null : at, act.track || null);
               const created = (state.clips || []).find((c) => c.id === state.selectedClipId);
-              if (created) {
-                if (act.duration !== undefined && Number(act.duration) > 0) created.duration = Number(act.duration);
-                if (act.volumeDb !== undefined) {
-                  const db = Math.max(-60, Math.min(20, Number(act.volumeDb)));
-                  created.volumeDb = db;
-                  created.volume = db <= -59.5 ? 0 : Math.round(Math.pow(10, db / 20) * 100);
-                }
-                if (act.speed !== undefined) created.speed = Math.max(0.2, Math.min(5, Number(act.speed) || 1));
-              }
+              if (created) Edit.apply(state, created, { ...act, start: undefined }, notes, true);
               logs.push(`Đã đặt "${probed.name}" lên dòng thời gian`);
             }
           }
         }
-      } else if (t === 'add_clip' && (act.effect || act.filter) && !act.mediaId && !act.mediaName) {
+      } else if (t === 'search_assets') {
+        if (!assets) fail('Chưa sẵn sàng tìm tài nguyên');
+        else {
+          const found = await assets.search(act);
+          if (found.error) fail(found.error);
+          else { Object.assign(result, found); logs.push(`Tìm "${act.query || ''}": ${found.total} mục`); }
+        }
+      } else if (t === 'add_clip' && (act.effect || act.filter) && !act.mediaId && !act.mediaName && !media) {
         // Lớp hiệu ứng hoặc bộ lọc riêng, chồng được nhiều lớp
         const kind = act.effect ? 'effect' : 'filter';
         const { hit, near } = findLook(ctx.Catalog, kind, act[kind]);
-        if (!hit || !ctx.addLook) logs.push(`Chưa thêm lớp vì không có "${act[kind]}". Kiểu gần nhất: ${near.map((q) => `${q.id} (${q.name})`).join(', ')}`);
+        if (!hit || !ctx.addLook) fail(`Chưa thêm lớp vì không có "${act[kind]}". Kiểu gần nhất: ${near.map((q) => `${q.id} (${q.name})`).join(', ')}`);
         else {
-          const c = ctx.addLook(kind, hit.id, act.start !== undefined ? { start: Number(act.start) || 0, duration: Number(act.duration) || 3 } : null);
-          if (c && act.strength !== undefined) c.strength = Math.max(0, Math.min(100, Number(act.strength)));
+          const c = ctx.addLook(kind, hit.id, (Edit.when(state, act, null) ?? null) !== null ? { start: Edit.when(state, act, null), duration: Number(act.duration) || (act.end === 'video' ? Edit.videoEnd(state) - Edit.when(state, act, null) : Number(act.end) - Edit.when(state, act, null)) || 3 } : null);
+          if (c) Edit.apply(state, c, { ...act, effect: undefined, filter: undefined, start: undefined, end: undefined, duration: undefined }, notes, true);
           logs.push(c ? `Đã thêm lớp ${kind === 'effect' ? 'hiệu ứng' : 'bộ lọc'} ${hit.name} trên ${c.track}, ${c.start}s dài ${c.duration}s` : 'Chưa có video để thêm lớp');
         }
       } else if (t === 'add_clip') {
-        let media = null;
-        if (act.mediaId) media = (state.mediaLibrary || []).find((m) => m.id === act.mediaId);
-        if (!media && act.mediaName) {
-          const q = String(act.mediaName).toLowerCase();
-          media = (state.mediaLibrary || []).find((m) => String(m.name || '').toLowerCase().includes(q));
+        const item = media || (act.mediaId && (state.mediaLibrary || []).find((m) => m.id === act.mediaId))
+          || (act.mediaName && (state.mediaLibrary || []).find((m) => String(m.name || '').toLowerCase().includes(String(act.mediaName).toLowerCase())));
+        if (item && typeof addMediaToTimeline === 'function') {
+          const c = placeMedia(ctx, item, act, (ready[i] || {}).row, notes);
+          logs.push(`Đã chèn "${item.name}" lên ${c ? c.track : (act.track || 'V1')}${c ? ` tại ${Edit.r3(c.start)}s, dài ${Edit.r3(c.duration)}s` : ''}`);
+        } else fail('Không tìm thấy media trong kho để chèn clip');
+      } else if (t === 'split_clip') {
+        const at = Edit.targets(state, act);
+        const cuts = Array.isArray(act.times) ? act.times.map(Number) : act.time !== undefined ? [Number(act.time)] : [];
+        ensureHistory();
+        let n = 0;
+        at.forEach((c) => {
+          const marks = act.every ? Array.from({ length: Math.min(500, Math.ceil(c.duration / Math.max(0.1, Number(act.every)))) }, (_, k) => c.start + (k + 1) * Math.max(0.1, Number(act.every))) : cuts;
+          [...marks].sort((x, y) => y - x).forEach((m) => { if (Edit.splitAt(state, c, m)) n += 1; });
+        });
+        if (n) logs.push(`Đã tách ${n} chỗ`); else fail(at.length ? 'Mốc tách không nằm trong clip' : 'Không tìm thấy clip cần tách');
+      } else if (t === 'duplicate_clip') {
+        const at = Edit.targets(state, act);
+        if (!at.length) fail('Không tìm thấy clip cần nhân đôi');
+        else {
+          ensureHistory();
+          at.forEach((c) => {
+            const copy = { ...JSON.parse(JSON.stringify(c)), id: Edit.newId(c) };
+            if (act.start === undefined && !act.after) copy.start = Edit.r3(Edit.end(c));
+            Edit.apply(state, copy, act, notes, false);
+            state.clips.push(copy);
+            state.selectedClipId = copy.id;
+          });
+          logs.push(`Đã nhân đôi ${at.length} clip`);
         }
-        if (media && typeof addMediaToTimeline === 'function') {
-          const dropStart = act.start !== undefined && act.start !== null ? Number(act.start) : null;
-          addMediaToTimeline(media.id, dropStart, act.track || null);
-          const created = (state.clips || []).find((c) => c.id === state.selectedClipId);
-          if (created) {
-            if (act.duration !== undefined && Number(act.duration) > 0) created.duration = Number(act.duration);
-            if (act.trimStart !== undefined) created.trimStart = Math.max(0, Number(act.trimStart) || 0);
-            if (act.volumeDb !== undefined) {
-              const db = Math.max(-60, Math.min(20, Number(act.volumeDb)));
-              created.volumeDb = db;
-              created.volume = db <= -59.5 ? 0 : Math.round(Math.pow(10, db / 20) * 100);
-            }
-            if (act.speed !== undefined) created.speed = Math.max(0.2, Math.min(5, Number(act.speed) || 1));
-          }
-          logs.push(`Đã chèn clip "${media.name}" lên ${created ? created.track : (act.track || 'V1')}`);
-        } else {
-          logs.push('Không tìm thấy media trong kho để chèn clip');
+      } else if (t === 'replace_media') {
+        const at = Edit.targets(state, act).filter((c) => c.mediaId);
+        const item = media || (state.mediaLibrary || []).find((m) => m.id === act.mediaId);
+        if (!at.length || !item) fail(item ? 'Không tìm thấy clip cần thay' : 'Không tìm thấy tệp thay thế');
+        else {
+          ensureHistory();
+          at.forEach((c) => {
+            if ((item.type === 'audio') !== (c.type === 'audio')) return notes.push(`Không thay ${c.type} bằng ${item.type}`);
+            Object.assign(c, { mediaId: item.id, name: item.name, filePath: item.filePath, type: item.type, hasAudio: item.hasAudio, sourceDuration: item.duration, trimStart: 0 });
+            delete c.stab;
+            Edit.apply(state, c, act, notes, false);
+          });
+          logs.push(`Đã thay nguồn ${at.length} clip bằng "${item.name}"`);
         }
+      } else if (t === 'remove_range') {
+        const from = Number(act.start) || 0;
+        const to = Number(act.end) || 0;
+        if (to <= from) fail('remove_range cần start nhỏ hơn end');
+        else { ensureHistory(); const n = Edit.removeRange(state, from, to, act); logs.push(`Đã bỏ đoạn ${from}s - ${to}s (${n} clip)${act.ripple === false ? '' : ' và dồn phần sau lên'}`); }
+      } else if (t === 'arrange') {
+        ensureHistory();
+        const n = Edit.closeGaps(state, act.track || 'V1', act.order, Number(act.gap) || 0);
+        if (n) logs.push(`Đã xếp sát ${n} clip trên ${act.track || 'V1'}`); else fail(`${act.track || 'V1'} chưa có clip`);
+      } else if (t === 'undo') {
+        if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
       } else if (t === 'update_clip') {
-        const targets = resolveTargetClips(state, act);
+        const targets = Edit.targets(state, act);
         if (targets.length > 0) {
           ensureHistory();
-          targets.forEach((c) => {
-            if (act.start !== undefined) c.start = Math.max(0, Number(act.start));
-            if (act.duration !== undefined) c.duration = Math.max(0.1, Number(act.duration));
-            if (act.trimStart !== undefined) c.trimStart = Math.max(0, Number(act.trimStart));
-            if (act.text !== undefined) { if (global.CapCapMotion) global.CapCapMotion.setText(c, String(act.text)); else c.text = String(act.text); }
-            if (act.fontFamily !== undefined) c.fontFamily = String(act.fontFamily);
-            if (act.fontSize !== undefined) c.fontSize = Number(act.fontSize);
-            if (act.color !== undefined) c.color = String(act.color);
-            if (act.strokeWidth !== undefined) c.strokeWidth = Number(act.strokeWidth);
-            if (act.strokeColor !== undefined) c.strokeColor = String(act.strokeColor);
-            if (act.yPos !== undefined) c.yPos = Number(act.yPos);
-            if (act.wrapWidth !== undefined) c.wrapWidth = Math.max(10, Math.min(100, Number(act.wrapWidth) || 90));
-            if (act.captionAnim !== undefined) { c.captionAnim = String(act.captionAnim); c.karaoke = c.captionAnim === 'karaoke' || Boolean(act.karaoke); }
-            if (act.motion !== undefined && global.CapCapMotion) c.mg = global.CapCapMotion.create(String(act.motion), c);
-            if (act.scale !== undefined) c.scale = Number(act.scale);
-            if (act.posX !== undefined) c.posX = Number(act.posX);
-            if (act.posY !== undefined) c.posY = Number(act.posY);
-            if (act.opacity !== undefined) c.opacity = Math.max(0, Math.min(100, Number(act.opacity)));
-            if (act.speed !== undefined) c.speed = Math.max(0.2, Math.min(5, Number(act.speed) || 1));
-            if (act.volumeDb !== undefined) {
-              const db = Math.max(-60, Math.min(20, Number(act.volumeDb)));
-              c.volumeDb = db;
-              c.volume = db <= -59.5 ? 0 : Math.round(Math.pow(10, db / 20) * 100);
-            }
-            if (act.fadeIn !== undefined) c.fadeIn = Math.max(0, Number(act.fadeIn));
-            if (act.fadeOut !== undefined) c.fadeOut = Math.max(0, Number(act.fadeOut));
-            if (act.denoise !== undefined) c.denoise = Boolean(act.denoise);
-            if (act.stabilize !== undefined) { const mode = { nhe: 'light', vua: 'mid', manh: 'strong', 'khoa may': 'lock' }[plain(act.stabilize)] || (['light', 'mid', 'strong', 'lock'].includes(act.stabilize) ? act.stabilize : 'mid'); c.stabilize = Boolean(act.stabilize) && !['none', 'off', 'false'].includes(String(act.stabilize)); c.stab = { crop: 15, ...(c.stab || {}), mode }; }
-            if (act.voiceEnhance !== undefined) c.voiceEnhance = Boolean(act.voiceEnhance);
-            if (act.filter !== undefined) c.filterPreset = String(act.filter);
-            if (act.effect !== undefined) c.effect = String(act.effect);
-            if (act.transition !== undefined) c.transition = String(act.transition);
-            if (act.disabled !== undefined) c.disabled = Boolean(act.disabled);
-          });
+          targets.forEach((c) => Edit.apply(state, c, act, notes, false));
           state.selectedClipId = targets[0].id;
           logs.push(`Đã cập nhật ${targets.length} clip`);
         } else {
-          logs.push('Không tìm thấy clip cần cập nhật');
+          fail('Không tìm thấy clip cần cập nhật');
         }
       } else if (t === 'delete_clip') {
         ensureHistory();
         const before = state.clips.length;
-        if (act.clearTrack) {
-          state.clips = state.clips.filter((c) => c.track !== act.clearTrack);
-        } else if (act.clipId) {
-          state.clips = state.clips.filter((c) => c.id !== act.clipId);
-        } else if (state.selectedClipId) {
-          state.clips = state.clips.filter((c) => c.id !== state.selectedClipId);
-        }
+        const goner = act.clearTrack ? state.clips.filter((c) => c.track === act.clearTrack) : Edit.targets(state, act);
+        state.clips = state.clips.filter((c) => !goner.includes(c));
+        // Xóa rồi dồn: phần sau trên cùng lớp lùi lên đúng bằng đoạn vừa bỏ
+        if (act.ripple) goner.sort((a, b) => b.start - a.start).forEach((x) => state.clips.forEach((c) => { if (c.track === x.track && c.start >= Edit.end(x) - 0.02) c.start = Math.max(0, Edit.r3(c.start - x.duration)); }));
         if (state.selectedClipId && !state.clips.some((c) => c.id === state.selectedClipId)) {
           state.selectedClipId = null;
         }
-        logs.push(`Đã xóa ${before - state.clips.length} clip`);
+        if (before === state.clips.length) fail('Không tìm thấy clip cần xóa'); else logs.push(`Đã xóa ${before - state.clips.length} clip`);
       } else if (t === 'batch_captions') {
         const captions = Array.isArray(act.captions) ? act.captions : [];
         if (captions.length > 0 && typeof addTextClip === 'function') {
@@ -407,6 +521,7 @@
             const added = (state.clips || []).find((c) => c.id === state.selectedClipId);
             if (added) {
               added.caption = true;
+              Edit.apply(state, added, { ...act, ...cap, text: undefined, start: undefined, duration: undefined, captions: undefined, clearExisting: undefined, captionAnim: undefined }, notes, true);
               if (cap.captionAnim || act.captionAnim || (preset && preset.captionAnim)) {
                 added.captionAnim = cap.captionAnim || act.captionAnim || preset.captionAnim;
                 added.karaoke = added.captionAnim === 'karaoke';
@@ -424,7 +539,7 @@
               }
             }
           }
-          logs.push(`Đã chèn ${captions.length} dòng phụ đề lên lớp T1`);
+          logs.push(`Đã chèn ${captions.length} dòng phụ đề`);
         }
       } else if (t === 'seek') {
         state.currentTime = Math.max(0, Number(act.time) || 0);
@@ -483,7 +598,7 @@
         if (api && api.exportTimeline) {
           if (typeof ctx.ensureCaptionFonts === 'function') await ctx.ensureCaptionFonts();
           if (ctx.collectExportClips().videoClips.length === 0) {
-            logs.push('Không thể xuất video vì chưa có clip đang bật trên V1');
+            fail('Không thể xuất video vì chưa có clip đang bật trên V1');
           } else {
             const dims = typeof getExportDimensions === 'function' ? getExportDimensions() : [1080, 1920];
             const baseName = String(act.filename || state.project.name || 'CapCap-Export').replace(/[\\/:*?"<>|]/g, '_');
@@ -505,21 +620,39 @@
               artifacts.exports.push(expRes.outputPath);
               logs.push(`Đã xuất video thành công: ${expRes.outputPath}`);
             } else {
-              logs.push(`Xuất video không thành công${expRes && expRes.error ? `: ${expRes.error}` : ''}`);
+              fail(`Xuất video không thành công${expRes && expRes.error ? `: ${expRes.error}` : ''}`);
             }
           }
         }
       } else if (typeof aiEditorExecuteActions === 'function') {
-        const subLogs = await aiEditorExecuteActions([act]);
+        // add_text dùng chung bộ thuộc tính với update_clip nên bộ dựng cũ chỉ cần tạo chữ
+        const subLogs = await aiEditorExecuteActions([t === 'add_text' ? { ...act, start: Edit.when(state, act, null), ...(Number(act.end) ? { duration: Number(act.end) - (Edit.when(state, act, null) ?? state.currentTime) } : {}) } : act]);
         if (Array.isArray(subLogs)) logs.push(...subLogs);
+        if (t === 'add_text') { const c = (state.clips || []).find((x) => !had.has(x.id)); if (c) Edit.apply(state, c, { ...act, text: undefined, start: undefined, end: undefined, after: undefined, before: undefined, preset: undefined }, notes, true); }
+        if (Array.isArray(subLogs) && !subLogs.length) fail(`${t} chưa làm gì, kiểm tra lại timeline`);
       } else {
-        logs.push(`Chưa hỗ trợ lệnh: ${t}`);
+        fail(`Chưa hỗ trợ lệnh: ${t}`);
       }
 
-      refreshAll();
-      if (stepDelayMs > 0 && i < list.length - 1) {
-        await waitMs(stepDelayMs);
+      const made = (state.clips || []).filter((c) => !had.has(c.id)).map((c) => c.id);
+      if (made.length) { result.created = made; refs.set('last', made[made.length - 1]); if (act.as) refs.set(String(act.as).replace(/^\$/, ''), made[0]); }
+      if (act.as) result.as = String(act.as).replace(/^\$/, '');
+      logs.push(...notes);
+      result.msg = logs.slice(logAt).join(' · ');
+      if (options.atomic && !result.ok) {
+        state.clips = JSON.parse(JSON.stringify(beforeClipsSnapshot));
+        logs.push('Đã trả lại như trước vì có thao tác lỗi');
+        results.forEach((r) => { delete r.created; });
+        break;
       }
+      // Vẽ theo nhịp thay vì sau từng thao tác
+      if (!quiet) refreshAll();
+      else if (!QUICK.has(t) || Date.now() - drawn > 140) { quiet.hold(false); refreshAll(); drawn = Date.now(); await waitMs(0); }
+      if (paced && stepDelayMs > 0 && i < list.length - 1) await waitMs(stepDelayMs);
+    }
+    } finally {
+      if (quiet) quiet.end();
+      if (quiet) refreshAll();
     }
 
     const AiAuto = global.CapCapAiAutomation || null;
@@ -533,7 +666,8 @@
       showToast(`Agent đã thực thi ${logs.length} thao tác`);
     }
 
-    return { logs, artifacts, diff };
+    const warnings = diff.changed && Edit ? Edit.check(state) : [];
+    return { logs, results, warnings, artifacts, diff, refs: Object.fromEntries(refs) };
   }
 
   function createAgentController(options = {}) {
@@ -740,15 +874,17 @@
       return centerOf($ && $('previewCanvas'));
     }
 
-    async function moveVirtualCursorTo(act, labelText) {
-      if (!virtualCursor || typeof document === 'undefined') return;
+    async function moveVirtualCursorTo(act, labelText, ms = 220) {
+      // Lệnh dày quá thì mắt không kịp nhìn, bỏ con trỏ cho nhanh
+      if (!virtualCursor || typeof document === 'undefined' || ms < 45) return;
       const pt = resolveCursorTarget(act);
       if (!pt) return;
       const tagEl = document.getElementById('geminiCursorTag');
       if (tagEl) tagEl.textContent = labelText ? String(labelText).slice(0, 26) : 'Agent';
       virtualCursor.classList.add('visible');
       virtualCursor.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
-      await waitMs(220);
+      virtualCursor.style.transitionDuration = `${ms}ms`;
+      await waitMs(ms);
       const ripple = document.createElement('div');
       ripple.className = 'gemini-cursor-ripple';
       ripple.style.left = `${pt.x}px`;
@@ -854,15 +990,18 @@
         lastStepText = (payload && payload.label) || 'Agent đang chỉnh trực tiếp...';
         showLiveBanner(lastStepText, false);
 
+        const from = Date.now();
         try {
           const res = await executeBridgeActions(ctx, actions, {
-            stepDelayMs: payload && payload.stepDelayMs !== undefined ? payload.stepDelayMs : 220,
+            stepDelayMs: payload && payload.stepDelayMs,
+            atomic: Boolean(payload && payload.atomic),
             bridgeDir: job.bridgeDir || bridgeDir,
             agent: payload && payload.agent === 'Claude' ? 'Claude' : 'Gemini',
-            beforeStep: async (_idx, _total, act) => {
-              await agentCtrl.waitIfPaused();
+            beforeStep: async (_idx, _total, act, ms) => {
+              // Người dùng chen vào giữa chừng thì trả lại giao diện và mốc hoàn tác riêng cho họ
+              if (agentCtrl.isPaused()) { if (ctx.batch) ctx.batch.end(); if (typeof ctx.renderTimeline === 'function') ctx.renderTimeline(); await agentCtrl.waitIfPaused(); if (ctx.batch) ctx.batch.begin('Agent'); }
               agentCtrl.setEditing(true);
-              await moveVirtualCursorTo(act, describeAction(act));
+              await moveVirtualCursorTo(act, describeAction(act), ms);
             },
             onStep: (idx, total, desc) => {
               lastStepText = `Agent đang edit · ${idx}/${total}: ${desc}`;
@@ -873,10 +1012,16 @@
           await api.bridgePublishState(stateSummary);
           await api.bridgeWriteResult(id, {
             ok: true,
+            failed: res.results.filter((r) => !r.ok).length,
             logs: res.logs,
+            results: res.results,
+            refs: res.refs,
+            warnings: res.warnings,
+            tookMs: Date.now() - from,
             artifacts: res.artifacts,
-            stateSummary
+            stateSummary: { ...stateSummary, guide: undefined }
           });
+          publishAssets();
         } catch (err) {
           await api.bridgeWriteResult(id, {
             ok: false,
@@ -894,11 +1039,27 @@
       }
     }
 
+    // Danh mục tài nguyên thành tệp chữ trong thư mục cầu nối; chỉ ghi phần thay đổi
+    const written = new Map();
+    let assetTimer = null;
+    function publishAssets(delay = 1500) {
+      if (!ctx.assets || !api.bridgePublishAssets) return;
+      clearTimeout(assetTimer);
+      assetTimer = setTimeout(async () => {
+        const all = ctx.assets.text();
+        const fresh = Object.fromEntries(Object.entries(all).filter(([k, v]) => written.get(k) !== v));
+        if (!Object.keys(fresh).length) return;
+        const res = await api.bridgePublishAssets(fresh).catch(() => null);
+        if (res && res.ok) Object.entries(fresh).forEach(([k, v]) => written.set(k, v));
+      }, delay);
+    }
+
     async function start() {
       const res = await api.bridgeStart();
       active = Boolean(res && res.active);
       bridgeDir = (res && res.bridgeDir) || '';
       await publishStateNow();
+      if (ctx.assets) ctx.assets.refresh(true).then(() => publishAssets());
       return res;
     }
 
@@ -966,6 +1127,7 @@
       start,
       stop,
       publishStateNow,
+      publishAssets,
       scheduleStatePublish,
       getBridgeDir: () => bridgeDir,
       isActive: () => active,

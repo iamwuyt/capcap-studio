@@ -271,5 +271,5 @@
     });
   }
 
-  return { find, isKho, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview, togglePreview: (id, url, onChange) => { onPlayChange = onChange; togglePreview(id, url); }, playingId: () => playingId };
+  return { find, isKho, VI, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview, togglePreview: (id, url, onChange) => { onPlayChange = onChange; togglePreview(id, url); }, playingId: () => playingId };
 });

@@ -714,7 +714,7 @@ const tests = [
     try {
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
       assert.strictEqual(init.result.protocolVersion, '2025-06-18');
-      assert.strictEqual((await rpc('tools/list')).result.tools.length, 5);
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 6);
       await sleep(600);
       assert(JSON.parse((await call('capcap_state', {})).content[0].text).clips.length === 1);
       const edit = await call('capcap_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
@@ -727,7 +727,8 @@ const tests = [
       const look = JSON.parse((await call('capcap_edit', { actions: [{ type: 'update_clip', track: 'V1', index: 0, transition: 'vẩy máy', filter: 'fj_10' }, { type: 'apply_transition', transitionId: 'xyz khong co' }] })).content[0].text);
       const v0 = look.clips.find((c) => c.track === 'V1');
       assert(v0.transition === 't2_whip' && v0.filter === 'fj_10', `Tên phải đổi đúng thành mã: ${v0.transition} ${v0.filter}`);
-      assert(look.logs.some((l) => l.includes('Kiểu gần nhất')), 'Kiểu lạ phải được gợi ý, không áp bừa');
+      assert(look.results.some((l) => l.ok === false && l.msg.includes('Kiểu gần nhất')), 'Kiểu lạ phải được gợi ý, không áp bừa');
+      assert((await call('capcap_search', { query: 'lửa', kind: 'sticker', limit: 3 })).content[0].text.includes('Lửa'), 'capcap_search');
       const shot = await call('capcap_snapshot', { time: 1.5 });
       assert.strictEqual(Buffer.from(shot.content[0].data, 'base64').subarray(0, 2).toString('hex'), 'ffd8');
       assert.strictEqual((await call('capcap_edit', { actions: [{ type: 'xoa_het' }] })).isError, true);
@@ -1192,6 +1193,57 @@ const tests = [
       fs.writeFileSync(path.join(TMP, 'khochung.png'), (await win.webContents.capturePage()).toPNG());
     } finally { dialog.showOpenDialog = openWas; shell.trashItem = trashWas; Object.assign(Kho, keep); }
     assert(!(await js(`Boolean(document.querySelector('[data-audiosub="mine"]'))`)), 'Đã bỏ mục Của tôi');
+  }],
+  ['Agent dựng cả video trong một lệnh: tên clip, tài nguyên mọi kho, một lần hoàn tác, nhanh', async () => {
+    await openProject(makeProject('AG', [], media));
+    await sleep(300);
+    const send = async (o) => { const id = `ag${++seq}`; const f = path.join(BRIDGE, 'commands', `${id}.json`); fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, ...o })); fs.renameSync(`${f}.tmp`, f); return until(() => { try { return readJson(path.join(BRIDGE, 'results', `res_${id}.json`)); } catch (_) { return null; } }, id, 60000); };
+    const name = media.find((m) => m.type === 'video' || !m.type).name;
+    const text = Array.from({ length: 40 }, (_, i) => ({ type: 'add_text', text: `Dòng ${i + 1}`, start: i * 0.1, duration: 0.5, yPos: 40 }));
+    const at = Date.now();
+    const r = await send({ actions: [
+      { type: 'add_clip', mediaName: name, as: 'a', start: 0, trimStart: 0, duration: 1.2, fit: 'cover' },
+      { type: 'add_clip', mediaName: name, as: 'b', after: '$a', trimStart: 0.5, duration: 1, speed: 1, transition: 'lia máy mờ', keyframes: [{ t: 0, scale: 100 }, { t: 1, scale: 130 }] },
+      { type: 'duplicate_clip', clipId: '$b', as: 'c', after: '$b', flipH: true, blendMode: 'screen' },
+      { type: 'add_clip', asset: 'e_1f525', start: 0.2, duration: 1, rotation: 15, as: 'lua' },
+      { type: 'add_clip', asset: 'gr_fine', start: 0, end: 'video', strength: 60 },
+      { type: 'add_clip', asset: 'vui tươi', kind: 'music', start: 0, end: 'video', volumeDb: -12, fadeOut: 0.5, as: 'nhac' },
+      { type: 'add_text', text: 'Mở đầu', as: 'chu', start: 0, end: 1.1, fontFamily: 'Pacifico', bold: true, letterSpacing: 2, captionAnim: 'karaoke' },
+      { type: 'update_clip', clipId: '$chu', color: '#ffcc00', xyz: 1 },
+      { type: 'split_clip', clipId: '$a', time: 0.6 },
+      { type: 'update_clip', clipId: 'khong-co', scale: 50 },
+      ...text
+    ] });
+    const took = Date.now() - at;
+    const st = await state();
+    const id = r.refs;
+    const c = (k) => st.clips.find((x) => x.id === id[k]);
+    const raw = JSON.parse(await js(`JSON.stringify(CapCapTools.context().state.clips)`));
+    const full = (k) => raw.find((x) => x.id === id[k]);
+    assert(r.ok && r.failed === 1 && r.results[9].ok === false, `Chỉ lệnh sai clip được báo lỗi: ${JSON.stringify(r.results.filter((x) => !x.ok))}`);
+    assert(c('b').start === 1.2 && c('c').start === 2.2 && full('c').flipH && full('c').blendMode === 'screen' && c('b').transition !== 'none', JSON.stringify([c('b'), c('c')]));
+    assert(full('b').keyframes.length === 2 && full('a').duration === 0.6 && full('lua').scale === 30 && full('lua').rotation === 15 && /^V[2-9]/.test(c('lua').track), JSON.stringify([full('a').duration, full('lua').scale, c('lua').track]));
+    assert(Math.abs(c('nhac').start + c('nhac').duration - 3.2) < 0.05 && c('nhac').volumeDb === -12 && c('nhac').track === 'A1', JSON.stringify(c('nhac')));
+    assert(full('chu').fontFamily === 'Pacifico' && full('chu').color === '#ffcc00' && full('chu').letterSpacing === 2 && full('chu').duration === 1.1 && full('chu').captionAnim === 'karaoke', JSON.stringify(full('chu')));
+    assert(r.logs.some((l) => l.includes('"xyz"')), 'Thuộc tính lạ phải được báo');
+    assert(st.clips.some((x) => x.track === 'F1' && x.strength === 60 && x.effect), 'Lớp hiệu ứng');
+    assert(took < 8000, `Lệnh 50 thao tác mất ${took} ms`);
+    console.log(`  50 thao tác: ${took} ms`);
+    assert(await js(`document.querySelectorAll('[data-clip-id]').length`) === st.clips.length, 'Timeline phải vẽ đủ sau khi xong');
+    await js(`document.getElementById('btnUndo').click();0`); await sleep(400);
+    assert.strictEqual((await state()).clips.length, 0, 'Một lần hoàn tác phải trả lại cả loạt');
+    // Tìm, sắp xếp, thay nguồn, bỏ đoạn, khôi phục khi lỗi
+    const s1 = await send({ stepDelayMs: 0, actions: [{ type: 'search_assets', query: 'vụt', kind: 'sfx', limit: 5 }, { type: 'search_assets', query: 'Pacifico' }, { type: 'search_assets', query: 'lửa', kind: 'sticker' },
+      { type: 'add_clip', mediaName: name, as: 'x', start: 0, duration: 1 }, { type: 'add_clip', mediaName: name, as: 'y', start: 3, duration: 1 }] });
+    assert(s1.results[0].items.length === 5 && s1.results[1].items[0].kind === 'font' && s1.results[2].items.length > 0, JSON.stringify(s1.results.slice(0, 3)).slice(0, 400));
+    assert(s1.warnings.some((w) => w.includes('hở')), JSON.stringify(s1.warnings));
+    const s2 = await send({ stepDelayMs: 0, actions: [{ type: 'arrange', track: 'V1', order: [s1.refs.y, s1.refs.x] }, { type: 'remove_range', start: 0.5, end: 1.5 }] });
+    const v = s2.stateSummary.clips.filter((x) => x.track === 'V1').sort((p, q) => p.start - q.start);
+    assert(v.length === 2 && v[0].id === s1.refs.y && v[0].duration === 0.5 && v[1].start === 0.5 && !s2.warnings.length, JSON.stringify([v, s2.warnings]));
+    const s3 = await send({ stepDelayMs: 0, atomic: true, actions: [{ type: 'delete_clip', where: { track: 'V' } }, { type: 'add_clip', asset: 'zzqqxx', kind: 'music' }] });
+    assert(s3.failed === 1 && s3.stateSummary.clips.length === 2, JSON.stringify(s3).slice(0, 300));
+    assert(fs.readFileSync(path.join(BRIDGE, 'HUONG-DAN.md'), 'utf8').includes('search_assets'), 'Phải có hướng dẫn cho Gemini');
+    await until(() => fs.existsSync(path.join(BRIDGE, 'kho', 'sfx.txt')) && fs.readFileSync(path.join(BRIDGE, 'kho', 'sfx.txt'), 'utf8').split('\n').length > 1000, 'danh mục tài nguyên');
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

@@ -1,0 +1,63 @@
+// Danh sách lệnh dùng chung: Claude Desktop đọc làm mô tả công cụ, Gemini đọc trong HUONG-DAN.md
+const ACTIONS = `Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (hình chồng), F1+ (lớp hiệu ứng, bộ lọc), T1+ (chữ), A1+ (âm thanh).
+
+GỘP LỆNH: gửi cả loạt thao tác trong một lần, app tải tài nguyên song song rồi dựng liền mạch, một lần Ctrl+Z hoàn tác cả loạt.
+- as: "ten" đặt tên cho clip vừa tạo, thao tác sau trong cùng loạt gọi lại bằng "$ten" ("$last" = clip vừa tạo) ở clipId, clipIds, after, before, order
+- after: "$a" (ngay sau clip a), before: "$a", gap: giây cách ra, end: giây kết thúc hoặc "video" (tới hết phần hình)
+
+TÀI NGUYÊN: tìm chung trong dự án, kho có sẵn (nhạc, âm thanh, nhãn dán), Kho chung của người dùng, kho GitHub riêng, phông, motion; thiếu trên máy thì tự tải.
+search_assets {query, kind, limit, offset, minDuration, maxDuration}: kind là media, music, sfx, sticker, font, motion, text_motion, text_effect, effect, transition, filter, overlay, bg; gõ tiếng Việt có dấu hoặc không dấu, hay tiếng Anh. Thêm online: true để tìm trên mạng với kind music, sfx, photo, video
+add_clip {asset: "mã, tên hoặc từ khóa", kind, pick (lấy kết quả thứ mấy), start | after, duration | end, track, + mọi thuộc tính bên dưới}: tự chọn lớp trống; nhãn dán tự thu nhỏ, hiệu ứng dạng video tự phủ kín và lọc nền đen
+add_clip {mediaId | mediaName, ...} · add_clip {effect | filter, start, duration, strength}: một lớp hiệu ứng hoặc bộ lọc phủ lên mọi hình bên dưới, thêm nhiều lớp để kết hợp
+import_media {filePath: đường dẫn đầy đủ trên máy người dùng, addToTimeline, + thuộc tính}
+
+CHỌN CLIP cho update_clip, delete_clip, split_clip, duplicate_clip, replace_media: clipId | clipIds: [] | track + index (số, mảng, âm là đếm từ cuối) | where {track ("V1", hoặc "T" cho mọi lớp chữ), type, name, text, from, to, index}
+update_clip {chọn clip, + thuộc tính, toTrack}
+split_clip {chọn clip, time | times: [] | every} (mốc theo dòng thời gian) · duplicate_clip {chọn clip, start | after, + thuộc tính} · replace_media {chọn clip, asset | mediaId | filePath, trimStart}: giữ nguyên vị trí và chỉnh sửa
+delete_clip {chọn clip | clearTrack, ripple: true để dồn phần sau} · remove_range {start, end, track, ripple}: bỏ một đoạn trên mọi lớp rồi dồn lên · arrange {track, order: [clipId...], gap}: xếp sát nhau, có order thì đổi thứ tự · undo
+
+THUỘC TÍNH (dùng ngay lúc tạo hoặc khi sửa):
+thời gian: start, duration, end, trimStart, speed (0.1-10, tự đổi độ dài nếu không ghi duration), speedRamp (montage, hero, bullet, jump_cut, flash_in, flash_out), reverse
+hình: scale (100 = vừa khung), fit ("cover" phủ kín, "contain"), posX, posY (điểm ảnh khung xem trước), rotation, opacity, flipH, flipV, blendMode (normal, screen, multiply, overlay), mask (circle, rect, split_h, split_v, heart), crop {w, h từ 0 đến 1}, keyframes [{t tính từ đầu clip, scale, posX, posY, opacity}], strength, disabled
+màu: filter, effect, transition (gắn ở clip đứng sau chỗ nối), lut (bộ màu .cube trong Kho chung), lutIntensity, adjust {temp, tint, saturation, exposure, contrast, highlights, shadows, whites, blacks, brilliance, sharpen, clarity, grain, fade, vignette: -100 đến 100}, stabilize ("light", "mid", "strong", "lock", false)
+chữ: text, fontFamily, fontSize, color, strokeWidth, strokeColor, bgColor, bold, italic, underline, letterSpacing, wrapWidth (10-100), yPos (0-100), captionAnim (hiệu ứng chữ), motion (mẫu chữ chuyển động, "none" để bỏ)
+tiếng: volumeDb, fadeIn, fadeOut, denoise (true, "deep"), dnLevel, voiceEnhance, voiceFx, normalizeLoudness
+filter, effect, transition, captionAnim, motion, fontFamily đều nhận mã, tên tiếng Việt hoặc từ khóa
+
+CHỮ: add_text {text, start, duration, + thuộc tính} · batch_captions {captions: [{text, start, duration, + thuộc tính}], + thuộc tính chung, clearExisting} · auto_captions · translate_captions
+CẢ LỚP: apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId} (cả V1) · set_speed {speed} · trim_silence {minSilenceSec} · update_audio {track: "V1"|"A1"|"all", volumeDb, denoise, voiceEnhance, normalizeLoudness} · cut_range {start, end} (chỉ tách ở hai mốc) · add_bgm {genre, volumeDb, fadeIn, fadeOut} · spectral_denoise
+DỰ ÁN: create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project · seek {time} · play · pause · select_clip {clipId}
+export_video {filename, width, height, fps}: tệp luôn nằm trong thư mục exports của cầu nối
+
+KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, items khi tìm), refs: tên đã đặt, warnings: khe hở, chồng nhau, tiếng dài hơn hình. Có warnings thì sửa tiếp.`;
+
+const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
+  'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
+  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo'];
+
+// Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
+const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư mục này
+
+1. Đọc \`state.json\` để biết dự án, clip, vị trí đầu phát.
+2. Ghi lệnh vào \`commands/<ten-bat-ky>.json\` (ghi ra tệp .tmp rồi đổi tên). App chạy ngay khi thấy tệp:
+\`\`\`json
+{"id": "mo_dau", "label": "Dựng đoạn mở đầu", "actions": [
+  {"type": "add_clip", "mediaName": "xe chay", "as": "a", "start": 0, "duration": 2.5, "fit": "cover"},
+  {"type": "add_clip", "mediaName": "can canh", "as": "b", "after": "$a", "duration": 2, "transition": "lia máy mờ"},
+  {"type": "add_clip", "asset": "whoosh", "kind": "sfx", "before": "$b", "duration": 0.4},
+  {"type": "add_clip", "asset": "vui tươi", "kind": "music", "start": 0, "end": "video", "volumeDb": -14, "fadeOut": 1.5},
+  {"type": "add_text", "text": "Chở 1 tấn nhẹ tênh", "start": 0.3, "end": 2.4, "fontFamily": "Bebas", "yPos": 30, "captionAnim": "nảy"}
+]}
+\`\`\`
+3. Đọc \`results/res_<id>.json\` khi tệp xuất hiện.
+Tùy chọn cạnh actions: \`"atomic": true\` trả lại như cũ nếu có thao tác lỗi; \`"stepDelayMs": 0\` chạy nhanh nhất, không có con trỏ.
+
+Danh mục tài nguyên nằm trong thư mục \`kho/\`, mỗi loại một tệp chữ, mỗi dòng một mục (Mã | Tên | Nhóm | Thời lượng). Tìm trong tệp hoặc dùng search_assets.
+Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Chỉ xuất video khi người dùng yêu cầu. Không dựng thay bằng ffmpeg.
+
+## Các lệnh
+
+${ACTIONS}
+`;
+
+module.exports = { ACTIONS, ALLOWED, guide };

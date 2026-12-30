@@ -11,6 +11,7 @@ const catalog = require('../renderer/js/catalog');
 const bgmSynth = require('../renderer/js/bgm-synth');
 require('../renderer/js/pro-engine');
 require('../renderer/js/ai-editor');
+globalThis.CapCapBridgeEdit = require('../renderer/js/bridge-edit');
 require('../renderer/js/gemini-bridge');
 const Pro = globalThis.CapCapProEngine;
 const AiEd = globalThis.CapCapAIEditor;
@@ -85,6 +86,9 @@ const jsFiles = [
   'renderer/js/ai-automation-engine.js',
   'renderer/js/ai-editor.js',
   'renderer/js/gemini-bridge.js',
+  'renderer/js/bridge-edit.js',
+  'renderer/js/bridge-assets.js',
+  'electron/claude-bridge/actions.js',
   'renderer/js/app.js'
 ];
 for (const rel of jsFiles) {

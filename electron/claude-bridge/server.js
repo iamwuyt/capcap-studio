@@ -9,27 +9,14 @@ const VERSION = process.env.CAPCAP_VERSION || '1.0.0';
 const WAIT_MS = Number(process.env.CAPCAP_WAIT_MS) || 50000;
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
-const ACTIONS = `Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (video/ảnh chồng), T1+ (chữ), A1+ (âm thanh).
-create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project
-import_media {filePath, addToTimeline, track, start, duration, speed, volumeDb}: filePath là đường dẫn đầy đủ trên máy người dùng
-add_clip {mediaId | mediaName, track, start, duration, trimStart, speed, volumeDb}
-add_clip {effect | filter, start, duration, strength (0-100)}: thêm một lớp hiệu ứng hoặc bộ lọc riêng phủ lên mọi hình bên dưới; thêm nhiều lớp để kết hợp
-update_clip {clipId | track, index, start, duration, trimStart, text, fontFamily, fontSize, color, strokeWidth, strokeColor, wrapWidth (10-100, % bề ngang), captionAnim, motion ("drop_shadow", "mg_headline", "mg_neon", "mg_quote"... hoặc "none"), yPos (0-100), posX, posY, scale, opacity, speed, volumeDb, fadeIn, fadeOut, denoise, voiceEnhance, stabilize ("light", "mid", "strong", "lock" hoặc false: chống rung điện tử cho clip video), filter, effect, transition, disabled}
-delete_clip {clipId | clearTrack} · cut_range {start, end} · trim_silence {minSilenceSec} · set_speed {speed}
-add_text {text, start, duration, fontFamily, fontSize, color, yPos, captionAnim} · batch_captions {captions: [{text, start, duration}], fontFamily, fontSize, color, yPos, captionAnim, clearExisting}
-captionAnim: none (mặc định, văn bản thuần), karaoke, word_glow_box, word_pop, two_word_punch, bounce_up, tilt_swing, shake_hype, rainbow_shift, typewriter, slide_up_fade, slide_left_snap, blur_focus_in, bounce_elastic, wave_flow, cinematic_wide, neon_pink_glow, gradient_fire, glitch_neon
-auto_captions · translate_captions
-add_bgm {genre: "Quảng cáo"|"Điện tử"|"Thư giãn", volumeDb, fadeIn, fadeOut} · update_audio {track: "V1"|"A1"|"all", volumeDb, denoise, voiceEnhance, normalizeLoudness} · spectral_denoise
-apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId}: áp cho cả V1. Muốn khác nhau từng chỗ nối thì update_clip {clipId của clip đứng sau, transition}
-CapCap có 300 chuyển tiếp, 300 hiệu ứng, 300 bộ lọc màu. filter/effect/transition nhận mã, tên tiếng Việt hoặc từ khóa ("lia máy mờ", "zoom hai nấc", "rò sáng", "Fuji"); "none" để bỏ. Xem danh sách bằng capcap_catalog
-seek {time} · play · pause · select_clip {clipId}
-export_video {filename, width, height, fps}: tệp luôn nằm trong thư mục exports của cầu nối`;
+// Lấy danh sách lệnh của đúng bản CapCap đang chạy, nên app cập nhật thì không phải cài lại tiện ích
+const own = require('./actions.js');
+function commands() {
+  try { const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'lenh.json'), 'utf8')); if (c.text && Array.isArray(c.allowed)) return c; } catch (_) { /* app bản cũ hoặc chưa mở */ }
+  return { text: own.ACTIONS, allowed: own.ALLOWED };
+}
 
-const ALLOWED = new Set(['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
-  'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
-  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video']);
-
-const TOOLS = [
+const tools = () => [
   {
     name: 'capcap_state',
     description: 'Xem dự án đang mở trong CapCap: các clip trên dòng thời gian, kho phương tiện, thời lượng, vị trí đầu phát. Gọi trước khi chỉnh sửa để biết clipId.',
@@ -38,12 +25,13 @@ const TOOLS = [
   },
   {
     name: 'capcap_edit',
-    description: `Dựng, sửa và xuất video ngay trong CapCap bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được. Dùng công cụ này cho mọi yêu cầu dựng video khi CapCap đang mở, thay vì tự dựng bằng ffmpeg.\n${ACTIONS}`,
+    description: `Dựng, sửa và xuất video ngay trong CapCap bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được. Dùng công cụ này cho mọi yêu cầu dựng video khi CapCap đang mở, thay vì tự dựng bằng ffmpeg.\n${commands().text}`,
     inputSchema: {
       type: 'object',
       properties: {
-        actions: { type: 'array', minItems: 1, maxItems: 60, items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] } },
-        label: { type: 'string', description: 'Câu ngắn hiện cho người dùng thấy đang làm gì' }
+        actions: { type: 'array', minItems: 1, maxItems: 300, items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] } },
+        label: { type: 'string', description: 'Câu ngắn hiện cho người dùng thấy đang làm gì' },
+        atomic: { type: 'boolean', description: 'true: có thao tác lỗi thì trả lại như trước' }
       },
       required: ['actions']
     }
@@ -52,6 +40,12 @@ const TOOLS = [
     name: 'capcap_snapshot',
     description: 'Chụp khung hình xem trước tại một mốc thời gian (giây) để kiểm tra bố cục.',
     inputSchema: { type: 'object', properties: { time: { type: 'number' } } },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'capcap_search',
+    description: 'Tìm tài nguyên dùng được ngay: nhạc, âm thanh, nhãn dán, phông, motion, hiệu ứng chữ, hiệu ứng, chuyển tiếp, bộ lọc, Kho chung của người dùng. Trả về mã để đưa vào add_clip {asset} hoặc thuộc tính tương ứng.',
+    inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Từ khóa tiếng Việt hoặc tiếng Anh' }, kind: { type: 'string', enum: ['media', 'music', 'sfx', 'sticker', 'font', 'motion', 'text_motion', 'text_effect', 'effect', 'transition', 'filter', 'overlay', 'bg', 'photo', 'video'] }, limit: { type: 'number' }, maxDuration: { type: 'number' }, minDuration: { type: 'number' }, online: { type: 'boolean' } }, required: ['query'] },
     annotations: { readOnlyHint: true }
   },
   {
@@ -79,11 +73,11 @@ function appRunning() {
 }
 const needApp = () => { if (!appRunning()) throw new Error('CapCap chưa mở. Nhờ người dùng mở CapCap rồi thử lại.'); };
 
-function send(actions, label) {
+function send(actions, label, more = {}) {
   needApp();
   const id = `claude_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const file = path.join(ROOT, 'commands', `${id}.json`);
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, agent: 'Claude', label: String(label || '').slice(0, 80), actions }));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, agent: 'Claude', label: String(label || '').slice(0, 80), actions, ...more }));
   fs.renameSync(`${file}.tmp`, file);
   return id;
 }
@@ -93,7 +87,7 @@ async function waitResult(id, ms) {
   for (;;) {
     const r = readJson(path.join('results', `res_${id}.json`));
     if (r || Date.now() > end) return r;
-    await sleep(150);
+    await sleep(50);
   }
 }
 
@@ -105,7 +99,7 @@ function describe(id, r) {
   }
   if (!r.ok) return text(r.error || 'CapCap báo lỗi', true);
   const s = r.stateSummary || {};
-  return text({ logs: r.logs, exports: (r.artifacts || {}).exports, totalDuration: s.totalDuration, clips: s.clips });
+  return text({ failed: r.failed, results: (r.results || []).map((x) => ({ ...x, ok: x.ok ? undefined : false })), logs: r.results ? undefined : r.logs, refs: r.refs, warnings: r.warnings, exports: (r.artifacts || {}).exports, totalDuration: s.totalDuration, clips: s.clips });
 }
 
 async function callTool(name, args = {}) {
@@ -117,9 +111,10 @@ async function callTool(name, args = {}) {
   if (name === 'capcap_edit') {
     const actions = Array.isArray(args.actions) ? args.actions : [];
     if (!actions.length) throw new Error('Thiếu actions');
-    const bad = actions.find((a) => !a || !ALLOWED.has(String(a.type)));
+    const { allowed } = commands();
+    const bad = actions.find((a) => !a || !allowed.includes(String(a.type)));
     if (bad) throw new Error(`Không có thao tác "${bad && bad.type}"`);
-    const id = send(actions, args.label);
+    const id = send(actions, args.label, args.atomic ? { atomic: true } : {});
     return describe(id, await waitResult(id, WAIT_MS));
   }
   if (name === 'capcap_snapshot') {
@@ -129,6 +124,14 @@ async function callTool(name, args = {}) {
     if (!shot) return describe(id, r);
     const file = path.join(ROOT, 'snapshots', path.basename(String(shot).replace(/\\/g, '/')));
     return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/jpeg' }] };
+  }
+  if (name === 'capcap_search') {
+    const id = send([{ type: 'search_assets', ...args }], 'Claude đang tìm tài nguyên', { stepDelayMs: 0 });
+    const r = await waitResult(id, WAIT_MS);
+    const hit = r && r.ok && r.results && r.results[0];
+    if (!hit) return describe(id, r);
+    if (!hit.ok) return text(hit.msg || 'Không tìm được', true);
+    return text(hit.items.length ? `${hit.total} mục\n${hit.items.map((x) => [x.id, x.name, x.group, x.duration ? `${x.duration}s` : '', x.from].filter(Boolean).join(' | ')).join('\n')}` : `Không có mục nào khớp. Các nhóm: ${(hit.groups || []).join(', ')}`);
   }
   if (name === 'capcap_catalog') {
     const cat = readJson('catalog.json');
@@ -154,11 +157,11 @@ async function handle(msg) {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'capcap', title: 'CapCap', version: VERSION },
-      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), chỉnh bằng capcap_edit, kiểm tra bằng capcap_snapshot. Chỉ xuất video khi người dùng yêu cầu.'
+      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), kiểm tra bằng capcap_snapshot. Chỉ xuất video khi người dùng yêu cầu.'
     };
   }
   if (method === 'ping') return {};
-  if (method === 'tools/list') return { tools: TOOLS };
+  if (method === 'tools/list') return { tools: tools() };
   if (method === 'tools/call') {
     try {
       return await callTool(params.name, params.arguments);
