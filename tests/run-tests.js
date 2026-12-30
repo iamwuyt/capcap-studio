@@ -30,6 +30,17 @@ const jsFiles = [
   'electron/boot.js',
   'renderer/js/ratios.js',
   'renderer/js/fx-pack.js',
+  'renderer/js/filter-guard.js',
+  'renderer/js/px-list.js',
+  'renderer/js/scene3d.js',
+  'renderer/js/ext-features.js',
+  'renderer/js/ext-panel.js',
+  'electron/ext-tools.js',
+  'renderer/js/gl-list.js',
+  'renderer/js/gl-transitions.js',
+  'renderer/vendor/gl-shaders.js',
+  'renderer/vendor/pixelfx.js',
+  'renderer/vendor/three.js',
   'renderer/js/text-fx.js',
   'renderer/js/text-fx-more.js',
   'renderer/js/posters.js',
@@ -301,7 +312,7 @@ for (const f of catalog.VIETNAMESE_FONTS) {
 }
 assert.strictEqual(new Set(catalog.VIETNAMESE_FONTS.map((f) => f.sample)).size, 30, '30 mau van ban phai khac nhau');
 assert.strictEqual(catalog.VIDEO_EFFECTS.length, 309);
-assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 301);
+assert.strictEqual(catalog.VIDEO_TRANSITIONS.length, 800);
 assert.strictEqual(catalog.COLOR_FILTERS.length, 301);
 assert.strictEqual(catalog.CAPTION_ANIMATIONS.length, 312);
 for (const ca of catalog.CAPTION_ANIMATIONS) {
@@ -1051,7 +1062,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert.strictEqual(new Set(Duo.map((t) => JSON.stringify([t.spec.lay, t.spec.fill, t.spec.in]))).size, Duo.length, 'Moi mau chu phoi phai co cach ghep rieng');
   const uniq = (list, key) => new Set(list.map((x) => String(typeof key === 'function' ? key(x) : x[key]).toLowerCase())).size === list.length;
   for (const [ten, list] of Object.entries({ hieuUng: catalog.VIDEO_EFFECTS, chuyenTiep: catalog.VIDEO_TRANSITIONS, boLoc: catalog.COLOR_FILTERS, chu: catalog.TEXT_EFFECTS, motion: MotionList })) assert(uniq(list, 'id') && uniq(list, 'name'), `${ten} khong duoc trung ma hoac ten`);
-  for (const list of [catalog.VIDEO_TRANSITIONS, catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 301, 'Moi loai du 300 mau, chua ke muc Khong');
+  for (const list of [catalog.VIDEO_TRANSITIONS.filter((x) => !(x.tr && x.tr.gl)), catalog.COLOR_FILTERS, catalog.TEXT_EFFECTS]) assert.strictEqual(list.length, 301, 'Moi loai du 300 mau, chua ke muc Khong');
   for (const [k, list] of [['filter', catalog.COLOR_FILTERS], ['effect', catalog.VIDEO_EFFECTS], ['transition', catalog.VIDEO_TRANSITIONS], ['textfx', catalog.TEXT_EFFECTS]]) assert(list.slice(1).every((x) => catalog.GROUPS[k].includes(x.group)), `${k}: mau nao cung phai thuoc mot nhom`);
   // So nhay: luon di mot chieu, khong bao gio la so tron chuc, dung lai dung so dich
   for (const [chu, giam] of [['0 → 1.258.370đ', 0], ['2.490.000 → 0đ', 1], ['0 → 100%', 0], ['0 → 99,5%', 0], ['1,000,000 → 250', 1], ['0 → 7', 0], ['5000', 0], ['-20 → 340', 0]]) {
@@ -1216,6 +1227,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert(html.includes('id="btnCheckUpdate"') && mainJs.includes('app:check-updates') && preloadJs.includes('checkForUpdates'), 'UI va IPC cap nhat phai duoc noi day du');
   console.log('  OK Chang 6 (15A-15D): .gitignore + Local/GitHub Auto-Updater + package.json GitHub Releases');
   await require('./tools-unit')();
+  await require('./ext-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
 })().catch((err) => {

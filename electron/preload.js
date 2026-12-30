@@ -46,6 +46,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     close: (id) => ipcRenderer.invoke('mt:close', id),
     sinkOpen: (p) => ipcRenderer.invoke('mt:sink-open', p),
     sinkFrame: (id, bytes) => ipcRenderer.invoke('mt:sink-frame', id, bytes),
+    drop: (file) => ipcRenderer.invoke('mt:drop', file),
     sinkEnd: (id) => ipcRenderer.invoke('mt:sink-end', id),
     pcm: (p) => ipcRenderer.invoke('mt:pcm', p),
     run: (p) => ipcRenderer.invoke('mt:run', p),
@@ -55,6 +56,20 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     pick: (kind) => ipcRenderer.invoke('mt:pick', kind),
     resolve: (p) => ipcRenderer.invoke('mt:resolve', p),
     onProgress: (cb) => ipcRenderer.on('mt:progress', (_e, d) => cb(d))
+  },
+
+  // Mở rộng
+  ext: {
+    status: () => ipcRenderer.invoke('ext:status'),
+    install: (id) => ipcRenderer.invoke('ext:install', id),
+    model: (name) => ipcRenderer.invoke('ext:model', name),
+    remove: (id, model) => ipcRenderer.invoke('ext:remove', id, model),
+    cancel: (id) => ipcRenderer.invoke('ext:cancel', id),
+    video: (p) => ipcRenderer.invoke('ext:video', p),
+    upscale: (p) => ipcRenderer.invoke('ext:upscale', p),
+    manim: (p) => ipcRenderer.invoke('ext:manim', p),
+    align: (p) => ipcRenderer.invoke('ext:align', p),
+    onProgress: (cb) => ipcRenderer.on('ext:progress', (_e, d) => cb(d))
   },
 
   // Ghi màn hình
@@ -111,6 +126,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   detectScenes: (payload) => ipcRenderer.invoke('ffmpeg:detect-scenes', payload),
   probeMedia: (filePath) => ipcRenderer.invoke('ffmpeg:probe', filePath),
   extractAudio: (payload) => ipcRenderer.invoke('ffmpeg:extract-audio', payload),
+  joinScene: (job, i, n) => ipcRenderer.invoke('ffmpeg:join-scene', job, i, n),
   exportTimeline: (job) => ipcRenderer.invoke('ffmpeg:export', job),
   cancelExport: () => ipcRenderer.invoke('ffmpeg:cancel-export'),
   onExportProgress: (cb) => ipcRenderer.on('ffmpeg:export-progress', (_e, data) => cb(data)),

@@ -117,12 +117,6 @@
 
     <div class="topbar-right">
       <button type="button" class="update-pill" data-update-btn hidden></button>
-      <button id="btnToggleLayout" class="topbar-btn icon-only" title="Chuyển bố cục dọc và ngang">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="2"/><line x1="15" y1="4" x2="15" y2="20"/></svg>
-      </button>
-      <button id="btnShortcutsTop" class="topbar-btn icon-only" title="Phím tắt">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
-      </button>
       <button id="btnToggleAiEditor" class="ai-status-pill ai-editor-top-btn" title="Mở hoặc thu gọn AI Editor">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
         <span>AI Editor</span>
@@ -198,6 +192,10 @@
             <button class="tool-tab" data-tab="tools">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7" height="7" rx="1.500"/><rect x="3" y="14" width="7" height="7" rx="1.500"/><rect x="14" y="14" width="7" height="7" rx="1.500"/><path d="M17.500 2.500l1.200 2.800 2.800 1.200-2.800 1.200-1.200 2.800-1.200-2.800L13.500 6.500l2.800-1.200z"/></svg>
               <span>Công cụ</span>
+            </button>
+            <button class="tool-tab" data-tab="ext">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4.500a2 2 0 1 1 4 0V6h4a1 1 0 0 1 1 1v4h1.500a2 2 0 1 1 0 4H18v4a1 1 0 0 1-1 1h-4v-1.500a2 2 0 1 0-4 0V20H5a1 1 0 0 1-1-1v-4h1.500a2 2 0 1 0 0-4H4V7a1 1 0 0 1 1-1h4z"/></svg>
+              <span>Mở rộng</span>
             </button>
           </nav>
 
@@ -1085,6 +1083,13 @@
             </select>
           </div>
           <div class="cc-row">
+            <span class="cc-label" style="min-width:140px;">Bố cục</span>
+            <select id="setLayoutSelect" class="select-input" style="max-width:200px;">
+              <option value="vertical">Dọc</option>
+              <option value="classic">Ngang</option>
+            </select>
+          </div>
+          <div class="cc-row">
             <span class="cc-label" style="min-width:140px;">Ngôn ngữ giao diện</span>
             <span style="color:var(--text-primary);">Tiếng Việt</span>
           </div>
@@ -1273,6 +1278,9 @@
   <script src="js/fx-filters.js"></script>
   <script src="js/fx-effects.js"></script>
   <script src="js/fx-film.js"></script>
+  <script src="js/gl-list.js"></script>
+  <script src="vendor/gl-shaders.js"></script>
+  <script src="js/gl-transitions.js"></script>
   <script src="js/adjust.js"></script>
   <script src="js/stabilize.js"></script>
   <script src="js/audio-fx.js"></script>
@@ -1318,6 +1326,11 @@
   <script src="js/gemini-bridge.js"></script>
   <script src="js/ml.js"></script>
   <script src="js/tools-panel.js"></script>
+  <script src="js/filter-guard.js"></script>
+  <script src="js/px-list.js"></script>
+  <script src="js/scene3d.js"></script>
+  <script src="js/ext-features.js"></script>
+  <script src="js/ext-panel.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

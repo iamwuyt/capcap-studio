@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const models = require('./models');
+const guard = require('../renderer/js/filter-guard');
 const online = require('./online-assets');
 
 const n = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
@@ -107,6 +108,16 @@ function buildArgs(p, out) {
       : `${base},format=yuva420p[v];[1:v]scale=${w}:${h},format=gray[m];[v][m]alphamerge[o]`;
     return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.mask), '-filter_complex', g, '-map', '[o]', ...audio, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '24', '-deadline', 'realtime', '-cpu-used', '7', '-row-mt', '1', '-auto-alt-ref', '0', '-g', '30', '-c:a', 'libopus', '-b:a', '160k', '-shortest', out];
   }
+  if (p.kind === 'alpha') {
+    // Khung vẽ sẵn nền trong suốt thành webm mà khung xem trước mở được
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', '-i', String(p.file), ...(p.sound ? ['-i', String(p.sound), '-map', '0:v', '-map', '1:a', '-c:a', 'libopus', '-b:a', '160k', '-shortest'] : ['-an']), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', String(n(p.crf, 4, 40, 18)), '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0', out];
+  }
+  if (p.kind === 'tu-do') {
+    // Bộ lọc người dùng hoặc AI viết, đã qua kiểm ở filter-guard
+    const { video, audio } = guard.clean(p);
+    const pic = p.image;
+    return ['-y', '-v', 'error', '-progress', 'pipe:1', ...(pic ? ['-loop', '1', '-framerate', String(fps), '-t', String(n(p.dur, 0.1, 600, 3))] : src.slice(0, 4)), '-i', String(p.file), ...(video ? ['-vf', `${video},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`] : ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p']), ...(p.hasAudio && !pic ? ['-map', '0:v:0', '-map', '0:a:0?', ...(audio ? ['-af', audio] : [])] : ['-an']), ...h264, out];
+  }
   if (p.kind === 'blur') {
     const s = Math.max(6, Math.round(Math.min(w, h) / 26));
     const fx = p.style === 'pixel' ? `scale=${even(w / s)}:${even(h / s)}:flags=area,scale=${w}:${h}:flags=neighbor` : `gblur=sigma=${s}:steps=2`;
@@ -123,7 +134,7 @@ function buildArgs(p, out) {
 
 async function run(bin, dir, p, onProgress = () => {}) {
   fs.mkdirSync(dir, { recursive: true });
-  const ext = p.kind === 'cutout' ? 'webm' : 'mp4';
+  const ext = p.kind === 'cutout' || p.kind === 'alpha' ? 'webm' : 'mp4';
   const out = path.join(dir, `${String(p.name || 'CongCu').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'CongCu'}_${Date.now()}.${ext}`);
   const job = start(bin, buildArgs(p, out), { tmp: out });
   const id = ++seq;
@@ -136,7 +147,7 @@ async function run(bin, dir, p, onProgress = () => {}) {
   const code = await job.done;
   jobs.delete(id);
   jobs.delete(`t${p.token}`);
-  for (const f of [p.mask, p.patch]) if (f && path.basename(f).startsWith('ct_')) fs.rmSync(f, { force: true });
+  for (const f of [p.mask, p.patch, p.kind === 'alpha' ? p.file : '']) if (f && path.basename(f).startsWith('ct_')) fs.rmSync(f, { force: true });
   if (code !== 0) { fs.rmSync(out, { force: true }); return { ok: false, error: lastLine(job, 'FFmpeg lỗi') }; }
   return { ok: true, filePath: out };
 }

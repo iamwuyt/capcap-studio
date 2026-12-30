@@ -248,7 +248,7 @@ const tests = [
       await sleep(500);
     };
     const open = () => js(`document.getElementById('settingsModal').classList.contains('open')`);
-    for (const [id, home] of [['btnSettingsTop', false], ['btnShortcutsTop', false], ['btnHomeSettings', true]]) {
+    for (const [id, home] of [['btnSettingsTop', false], ['btnHomeSettings', true]]) {
       if (home) { await menu('go-home'); await sleep(600); }
       await press(id);
       assert.strictEqual(await open(), true, `${id} không mở được Cài đặt`);
@@ -524,7 +524,7 @@ const tests = [
     const r = await cmd([{ type: 'export_video', filename: 'goi.mp4', width: 360, height: 640 }]);
     assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
     for (const f of ['goi.mp4', 'goi0.jpg', 'goi1.jpg', 'goi2.jpg', 'goi3.jpg', 'goi4.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
-    for (const [tab, n] of [['effects', 309], ['transitions', 301], ['filters', 301]]) {
+    for (const [tab, n] of [['effects', 309], ['transitions', 800], ['filters', 301]]) {
       await openTab(tab);
       assert.strictEqual(await js(`document.querySelectorAll('.preset-grid-compact .preset-card-rich').length`), n);
     }
@@ -1093,7 +1093,7 @@ const tests = [
   }],
   ['Đổi bố cục ngang dọc nhiều lần: trình phát còn đủ, nhãn tab không đè nhau', async () => {
     for (let i = 0; i < 4; i++) {
-      await js(`document.getElementById('btnToggleLayout').click();0`);
+      await js(`(()=>{const s=document.getElementById('setLayoutSelect');s.value=s.value==='classic'?'vertical':'classic';s.dispatchEvent(new Event('change'))})();0`);
       await sleep(350);
       const r = JSON.parse(await js(`JSON.stringify({ cao: [...document.getElementById('playerColumn').children].filter((e) => getComputedStyle(e).display !== 'none').map((e) => e.getBoundingClientRect().height), de: [...document.querySelectorAll('.tool-tab')].filter((e, k, a) => k && a[k - 1].getBoundingClientRect().right > e.getBoundingClientRect().left + 1).length })`));
       assert(r.cao.length >= 3 && r.cao.every((h) => h > 20) && r.de === 0, `lần ${i + 1}: ${JSON.stringify(r)}`);
@@ -1375,6 +1375,72 @@ const tests = [
     assert(Math.abs(after[0] - before[0] / 2) <= 2 && Math.abs(after[1] - before[1] * 2) <= 2, JSON.stringify([before, after]));
     await js(`document.getElementById('inspTextUniform').click();0`);
     assert.deepStrictEqual(await size(), before);
+  }],
+  ['Mở rộng: đứng cạnh Công cụ, thẻ nào cũng có mô tả, hai nút tiêu đề đã vào Cài đặt', async () => {
+    const tabs = await js(`[...document.querySelectorAll('.tool-tab')].map((b) => b.dataset.tab)`);
+    assert.strictEqual(tabs.indexOf('ext'), tabs.indexOf('tools') + 1);
+    assert(!(await js(`Boolean(document.querySelector('#btnToggleLayout, #btnShortcutsTop'))`)), 'Thanh tiêu đề còn nút cũ');
+    assert(await js(`Boolean(document.querySelector('[data-spane="general"] #setLayoutSelect')) && Boolean(document.querySelector('[data-stab="shortcuts"]'))`));
+    await openProject(makeProject('MR', [video], media));
+    await openTab('ext');
+    const ids = await js(`[...document.querySelectorAll('[data-ext]')].map((b) => b.dataset.ext)`);
+    assert(ids.length >= 14, String(ids.length));
+    for (const id of ids) {
+      await js(`document.querySelector('[data-ext="${id}"]').click();0`);
+      const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act]').length, link: document.querySelector('[data-repo]').title })`);
+      assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
+      await js(`document.querySelector('[data-back]').click();0`);
+    }
+    await js(`(()=>{const q=document.querySelector('[data-ext-q]');q.value='chu thich';q.dispatchEvent(new Event('input'))})();0`);
+    await until(() => js(`document.querySelectorAll('[data-ext]').length === 1`), 'tìm không dấu');
+    await js(`(()=>{const q=document.querySelector('[data-ext-q]');q.value='';q.dispatchEvent(new Event('input'))})();0`);
+    await sleep(300);
+  }],
+  ['Mở rộng: thứ vừa tạo nằm ngay trong Tệp phương tiện, còn nguyên khi mở lại dự án', async () => {
+    const before = await js(`CapCapTools.context().state.mediaLibrary.length`);
+    await js(`CapCapTools.run('px', { px: 'ui/exclamation', group: 'Tất cả', hue: 0, flip: false }).then(() => 0)`);
+    const made = await js(`(() => { const s = CapCapTools.context().state; const m = s.mediaLibrary.at(-1); return { n: s.mediaLibrary.length, made: m.made, type: m.type, clip: s.clips.some((c) => c.mediaId === m.id && c.track !== 'V1'), id: m.id }; })()`);
+    assert(made.n === before + 1 && made.made === 'px' && made.type === 'video' && made.clip, JSON.stringify(made));
+    await openTab('media');
+    assert(await js(`Boolean(document.querySelector('.media-card[data-mid="${made.id}"]'))`), 'Không thấy trong Tệp phương tiện');
+    await js(`(()=>{const s=document.getElementById('mediaTypeFilter');s.value='made';s.dispatchEvent(new Event('change'))})();0`);
+    assert.strictEqual(await js(`document.querySelectorAll('.media-card').length`), 1);
+    await js(`(()=>{const s=document.getElementById('mediaTypeFilter');s.value='all';s.dispatchEvent(new Event('change'))})();0`);
+    await js(`document.querySelector('[data-add-mid="${made.id}"]').click();0`);
+    assert.strictEqual(await js(`CapCapTools.context().state.clips.filter((c) => c.mediaId === '${made.id}').length`), 2, 'Bấm cộng phải chèn thêm');
+    await menu('save-project');
+    await sleep(900);
+    const saved = (readJson(path.join(DRAFT, 'MR', 'project.capcap')).mediaLibrary || []).some((m) => m.id === made.id && m.made === 'px');
+    assert(saved, 'Tệp dự án phải giữ mục vừa tạo');
+  }],
+  ['Mở rộng: tải hỏng, mất mạng, bấm dừng đều quay về như cũ, không để tệp rác', async () => {
+    const Ext = require(path.join(APP, 'electron', 'ext-tools.js'));
+    const root = path.join(userData, 'mo-rong');
+    const go = async (fetchFn, press) => {
+      Ext.setup({ fetch: fetchFn });
+      await js(`CapCapExt.open('ytdlp');0`);
+      await openTab('ext');
+      await js(`document.querySelector('[data-get="main"]').click();0`);
+      if (press) { await until(() => js(`Boolean(document.querySelector('[data-halt]'))`), 'thanh tải'); await sleep(300); await js(`document.querySelector('[data-halt]').click();0`); }
+      await until(() => js(`Boolean(document.querySelector('[data-get="main"]'))`), 'nút Tải trở lại', 25000);
+      return js(`document.getElementById('toast') ? document.getElementById('toast').textContent : (document.querySelector('.toast') || {}).textContent || ''`);
+    };
+    await go(async () => { throw new TypeError('fetch failed'); });
+    assert.strictEqual(Ext.status().ytdlp.busy, false);
+    await go(async () => new Response(Buffer.alloc(Ext.TOOLS.ytdlp.files.win32[0].size), { status: 200, headers: { 'content-length': String(Ext.TOOLS.ytdlp.files.win32[0].size) } }));
+    assert(!fs.existsSync(path.join(root, 'ytdlp', 'cai.json')) && !fs.readdirSync(path.join(root, 'ytdlp')).some((f) => /yt-dlp/.test(f) && !/tai$/.test(f) && process.platform === 'win32'), 'Tệp sai mã kiểm không được dùng');
+    await go(async (_u, o) => new Response(new ReadableStream({ start(c) { c.enqueue(new Uint8Array(1000)); o.signal.addEventListener('abort', () => c.error(Object.assign(new Error('aborted'), { name: 'AbortError' }))); } }), { status: 200 }), true);
+    assert.strictEqual(Ext.status().ytdlp.ready, false);
+    await js(`CapCapExt.open('');CapCapTools.context().rerender();0`);
+  }],
+  ['Mở rộng: cắt khoảng lặng, bộ lọc tự gõ bị chặn khi đọc tệp, chuyển tiếp GL xuất được', async () => {
+    await openProject(makeProject('GL', [video, { ...video, id: 'v2', start: video.duration, transition: 'gl_PaperTear' }], media));
+    const toast = (v) => js(`(async () => { const C = CapCapTools.context(); const k = C.toast; const got = []; C.toast = (m) => { got.push(m); k(m); }; C.select('${video.id}'); try { await CapCapTools.run('ffmpeg-tu-do', ${JSON.stringify(v)}); } finally { C.toast = k; } return got.join('|'); })()`);
+    assert.match(await toast({ vf: 'movie=c:/x.mp4', af: '' }), /Không dùng được bộ lọc "movie"/);
+    assert.match(await toast({ vf: 'eq=contrast=abc', af: '' }), /viết sai/);
+    const out = await js(`CapCapTools.context().exportVariant({ name: 'gl_thu' }, () => false)`);
+    assert(fs.existsSync(out) && fs.statSync(out).size > 5000);
+    assert.deepStrictEqual(fs.readdirSync(path.join(userData, 'tool-tmp')).filter((f) => f.startsWith('ct_')), [], 'Còn tệp tạm sau khi xuất');
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
