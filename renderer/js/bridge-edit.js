@@ -14,7 +14,7 @@
   const MASK = { none: 'none', khong: 'none', circle: 'circle', tron: 'circle', rect: 'rect', 'chu nhat': 'rect', split_h: 'split_h', split_v: 'split_v', heart: 'heart', 'trai tim': 'heart' };
   const STAB = { nhe: 'light', vua: 'mid', manh: 'strong', 'khoa may': 'lock', light: 'light', mid: 'mid', strong: 'strong', lock: 'lock' };
   const RAMP = ['none', 'montage', 'hero', 'bullet', 'jump_cut', 'flash_in', 'flash_out'];
-  const ADJ = ['temp', 'tint', 'saturation', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance', 'sharpen', 'clarity', 'grain', 'fade', 'vignette'];
+  const ADJ = ['brightness', 'temp', 'tint', 'saturation', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance', 'sharpen', 'clarity', 'grain', 'fade', 'vignette'];
 
   // ----- Chọn clip -----
   const has = (a) => ['clipId', 'clipIds', 'where', 'track'].some((k) => a[k] !== undefined);
@@ -54,7 +54,7 @@
       let last = { posX: Number(c.posX) || 0, posY: Number(c.posY) || 0, scale: Number(c.scale) || 100, opacity: c.opacity === undefined ? 100 : Number(c.opacity) };
       c.keyframes = [...v].filter((k) => k && Number.isFinite(Number(k.t))).sort((a, b) => a.t - b.t).map((k) => { last = Object.fromEntries(Object.keys(last).map((p) => [p, k[p] === undefined ? last[p] : Number(k[p])])); return { t: Math.max(0, r3(k.t)), ...last }; });
     },
-    adjust: (c, v) => { c.adjust = { ...(c.adjust || {}) }; Object.entries(v || {}).forEach(([k, x]) => { if (ADJ.includes(k)) c.adjust[k] = lim(x, -100, 100, 0); }); },
+    adjust: (c, v) => { c.adjust = { ...(c.adjust || {}) }; Object.entries(v || {}).forEach(([k, x]) => { if (ADJ.includes(k)) { const top = k === 'saturation' || ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 100 : 50; c.adjust[k] = lim(x, ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 0 : -top, top, 0); } }); },
     lutPath: str('lutPath'), lutName: str('lutName'), lutIntensity: num('lutIntensity', 0, 100),
     volumeDb: setVolume, fadeIn: num('fadeIn', 0, 60), fadeOut: num('fadeOut', 0, 60), normalizeLoudness: bool('normalizeLoudness'), voiceEnhance: bool('voiceEnhance'), voiceFx: str('voiceFx'), voiceMode: str('voiceMode'),
     denoise: (c, v) => { c.denoise = yes(v); c.denoiseMode = plain(v) === 'deep' || plain(v) === 'ky' ? 'deep' : 'fast'; }, dnLevel: num('dnLevel', 0, 100),

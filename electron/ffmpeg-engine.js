@@ -10,6 +10,7 @@ const fontTools = require('./font-tools');
 const stabilizer = require('./stabilizer');
 const audioFx = require('./audio-fx');
 const fxPack = require('../renderer/js/fx-pack');
+const adjust = require('../renderer/js/adjust');
 const toolsCore = require('../renderer/js/tools-core');
 
 let customFfmpegPath = '';
@@ -278,51 +279,14 @@ function cssMatrix(kind, v) {
   return `colorchannelmixer=${['rr', 'rg', 'rb', 'gr', 'gg', 'gb', 'br', 'bg', 'bb'].map((k, i) => `${k}=${num(Math.max(-2, Math.min(2, m[i])))}`).join(':')}`;
 }
 
-function buildColorFilters(clip) {
+function buildColorFilters(clip, w = 1080, h = 1920) {
   const filters = [];
   if (clip.enhance) filters.push('unsharp=5:5:0.8:5:5:0.0');
   if (clip.denoiseVideo) filters.push('hqdn3d=1.5:1.5:6:6');
-  // Điều chỉnh màu chuyên sâu 15 thông số
-  const adj = clip.adjust || {};
-  const temp = Number(adj.temp) || 0;
-  const tint = Number(adj.tint) || 0;
-  const exposure = Number(adj.exposure) || 0;
-  const highlights = Number(adj.highlights) || 0;
-  const shadows = Number(adj.shadows) || 0;
-  const whites = Number(adj.whites) || 0;
-  const blacks = Number(adj.blacks) || 0;
-  const brilliance = Number(adj.brilliance) || 0;
-  const sharpen = Number(adj.sharpen) || 0;
-  const clarity = Number(adj.clarity) || 0;
-  const grain = Number(adj.grain) || 0;
-  const fade = Number(adj.fade) || 0;
-  const vignette = Number(adj.vignette) || 0;
-
-  // Cùng công thức với cssFilterForClip: nhân sáng, tương phản quanh mức giữa, rồi các ma trận màu
-  const b = Math.max(20, 100 + (Number(adj.brightness) || 0) + exposure * 0.8 + highlights * 0.25 + shadows * 0.25 + whites * 0.2 + blacks * 0.2 + brilliance * 0.25 + fade * 0.2) / 100;
-  const c = Math.max(20, 100 + (Number(adj.contrast) || 0) + clarity * 0.35 - fade * 0.35 + (clip.enhance ? 6 : 0)) / 100;
-  const s = Math.max(0, 100 + (Number(adj.saturation) || 0) + brilliance * 0.25 + (clip.enhance ? 5 : 0)) / 100;
-  if (Math.abs(b - 1) > 0.004 || Math.abs(c - 1) > 0.004) {
-    const f = `'clip(clip(val*${num(b, 3)},0,255)*${num(c, 3)}+${num(127.5 * (1 - c), 2)},0,255)'`;
-    filters.push(`lutrgb=r=${f}:g=${f}:b=${f}`);
-  }
-  if (Math.abs(s - 1) > 0.004) filters.push(cssMatrix('saturate', s));
-  if (temp > 0) filters.push(cssMatrix('sepia', Math.min(60, temp) / 100));
-  if (temp < 0) filters.push(cssMatrix('hue', temp * 0.5));
-  if (tint !== 0) filters.push(cssMatrix('hue', tint * 0.6));
-
-  if (sharpen > 0 || clarity > 0) {
-    const amt = Math.min(2.0, (sharpen * 0.018 + clarity * 0.008)).toFixed(2);
-    filters.push(`unsharp=5:5:${amt}:5:5:0.0`);
-  }
-  if (grain > 0) {
-    const gStr = Math.max(1, Math.min(40, Math.round(grain * 0.35)));
-    filters.push(`noise=alls=${gStr}:allf=t+u`);
-  }
-  if (vignette !== 0) {
-    const angle = (Math.PI / 5) * (Math.abs(vignette) / 50 + 0.4);
-    filters.push(`vignette=angle=${angle.toFixed(3)}`);
-  }
+  // Bảng Điều chỉnh: cùng công thức với khung xem trước
+  const grade = adjust.colorFfOf(clip);
+  if (grade) filters.push(grade);
+  filters.push(...adjust.detailFf(clip, w, h));
 
   if (clip.filterPreset && clip.filterPreset !== 'none') {
     const foundFilter = catalog.COLOR_FILTERS.find((f) => f.id === clip.filterPreset);
@@ -452,7 +416,9 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const steadyFf = view.stab && view.stab[clip.id];
   const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
   if (clip.opticalFlow) head.push(`minterpolate=fps=${fps}:mi_mode=blend`);
-  const color = buildColorFilters(clip);
+  const color = buildColorFilters(clip, srcW * fit * pre, srcH * fit * pre);
+  const vig = adjust.vignetteFf(clip);
+  const applyVig = () => { if (vig) { parts.push(`[${cur}]${vig}[${key}vg]`); cur = `${key}vg`; } };
   let cur = `${key}c0`;
   const px = fxPack.effectFx(clip.effect).px;
   const applyPx = () => {
@@ -478,6 +444,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
     if (color.length) { parts.push(`[${cur}]${color.join(',')}[${key}c1]`); cur = `${key}c1`; }
     if (clip.lutPath) { pushLut(parts, cur, `${key}c2`, key, clip.lutPath, clip.lutIntensity); cur = `${key}c2`; }
     applyPx();
+    applyVig();
     parts.push(`[${cur}]format=yuva420p[${key}c3]`);
     parts.push(`[${key}c3][${al}]alphamerge[${key}a]`);
     cur = `${key}a`;
@@ -485,6 +452,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
     parts.push(`[${inLabel}]${[...head, ...color].join(',')}[${key}c0]`);
     if (clip.lutPath) { pushLut(parts, cur, `${key}c2`, key, clip.lutPath, clip.lutIntensity); cur = `${key}c2`; }
     applyPx();
+    applyVig();
   }
 
   const tail = [];
@@ -533,9 +501,10 @@ function compositeLayer(parts, base, layer, clip, key, out, opts) {
 }
 
 // Lớp phủ (hạt rơi, khung, ánh sáng) dựng sẵn thành đoạn lặp, nằm trên toàn khung hình
+const loopsFor = (clip) => { const gr = adjust.grainOf(clip); return [...fxPack.loopsOf(clip.effect), ...(gr ? [fxPack.grainLoop(gr)] : [])]; };
 function pushOverlayLoop(parts, inLabel, clip, key, dur, startSec, view, out) {
   if (!view.addInput) return inLabel;
-  const list = fxPack.loopsOf(clip.effect).map((x) => ({ ...x, file: view.fxFiles && view.fxFiles[x.key] })).filter((x) => x.file);
+  const list = loopsFor(clip).map((x) => ({ ...x, file: view.fxFiles && view.fxFiles[x.key] })).filter((x) => x.file);
   return list.reduce((cur, x, n) => pushLoop(parts, cur, x, `${key}${n || ''}`, dur, startSec, view, n === list.length - 1 ? out : `${key}lp${n}`), inLabel);
 }
 function pushLoop(parts, inLabel, { file, mode }, key, dur, startSec, view, out) {
@@ -555,7 +524,7 @@ function pushLoop(parts, inLabel, { file, mode }, key, dur, startSec, view, out)
 
 function buildV1Segment(parts, inLabel, clip, key, dur, view, out) {
   const target = out;
-  if (fxPack.loopsOf(clip.effect).length) out = `${key}raw`;
+  if (loopsFor(clip).length) out = `${key}raw`;
   const finish = () => {
     if (out === target) return;
     if (pushOverlayLoop(parts, out, clip, key, dur, 0, view, target) !== target) parts.push(`[${out}]null[${target}]`);

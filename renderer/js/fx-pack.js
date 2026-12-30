@@ -285,6 +285,8 @@
     if (fx.ov) out.push({ key: `ov:${fx.ov}`, secs: (OVERLAYS[fx.ov] || {}).secs || LOOP, mode: '', draw: (c, W, H, t) => drawOverlay(fx.ov, c, W, H, t) });
     return out;
   }
+  // Hạt nhỏ trong bảng Điều chỉnh đi cùng đường với hạt phim của hiệu ứng
+  const grainLoop = (gr) => ({ key: `gr:adj:${gr.a}`, secs: 1, mode: 'overlay', draw: (c, W, H, t) => api.grainFrame(gr, c, W, H, t) });
   const drawLoops = (id, c, W, H, t) => { const fx = effectFx(id); if (fx.gr) api.drawGrain(fx.gr, c, W, H, t); if (fx.ov) drawOverlay(fx.ov, c, W, H, t); };
 
   function svgDefs() {
@@ -743,6 +745,6 @@
   }
 
   const kit = { clamp01, num, rnd, fract, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, particles, heart, glow, star, solid, iris, cells, T, IO, OUT, IN, H1, H2 };
-  const api = { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
+  const api = { kit, add, RENDER_VERSION, LOOP, compile, ev, toFf, colorAt, COLOR_FILTERS, VIDEO_EFFECTS, VIDEO_TRANSITIONS, OVERLAYS, effectFx, loopsOf, grainLoop, drawLoops, transitionFx, transitionFrames, planTransitions, svgDefs, drawPx, pxFf, drawOverlay, drawTransition, transitionFf };
   return api;
 });

@@ -1294,6 +1294,37 @@ const tests = [
     await until(() => js(`document.getElementById('exportModal').classList.contains('open')`), 'mở xuất sau khi đồng ý');
     await js(`document.querySelector('[data-close-modal="exportModal"]').click(); document.getElementById('btnToggleAiEditor').click();0`);
   }],
+  ['Bảng Điều chỉnh: thanh nào cũng đổi hình, hoàn tác được, kim phát ngoài clip vẫn thấy', async () => {
+    fs.copyFileSync(path.join(__dirname, '../../assets/sample-portrait.jpg'), file('chan-dung.jpg'));
+    await js(`(() => { const C = CapCapTools.context(); const S = C.state; S.clips = [];
+      const m = C.addMediaItems([{ name: 'chan-dung.jpg', filePath: ${JSON.stringify(file('chan-dung.jpg'))}, type: 'image', duration: 3 }])[0];
+      S.clips.push({ id: 'dc', mediaId: m.id, name: m.name, filePath: m.filePath, type: 'image', track: 'V1', start: 0, trimStart: 0, duration: 3, speed: 1, scale: 200, opacity: 100, adjust: {}, transition: 'none', srcWidth: 500, srcHeight: 334 });
+      C.select(null); C.seek(1); document.getElementById('btnZoomIn').click(); })();0`);
+    await sleep(800);
+    await js(`document.querySelector('[data-clip-id="dc"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup'));0`);
+    await js(`document.querySelector('[data-itab="adjust"]').click();0`);
+    const res = JSON.parse(await js(`(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      const c = document.getElementById('previewCanvas');
+      const grab = () => c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      const diff = (a, b) => { let n = 0; for (let i = 0; i < a.length; i += 4) n += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return n / a.length; };
+      const base = grab(); const seen = {}; const out = {};
+      for (const inp of document.querySelectorAll('[data-adj-range]')) {
+        inp.value = inp.max; inp.dispatchEvent(new Event('input', { bubbles: true })); await wait(60);
+        const now = grab(); const k = inp.dataset.adjRange;
+        out[k] = [diff(now, base), Math.min(...Object.values(seen).map((o) => diff(now, o)), 99)]; seen[k] = now;
+        inp.value = 0; inp.dispatchEvent(new Event('input', { bubbles: true })); await wait(30);
+      }
+      return JSON.stringify(out);
+    })()`));
+    assert.strictEqual(Object.keys(res).length, 16, Object.keys(res).join());
+    for (const [k, [moved, other]] of Object.entries(res)) assert(moved > 0.2 && other > 0.2, `${k}: đổi ${moved}, khác thanh khác ${other}`);
+    const temp = `document.querySelector('[data-adj-range="temp"]')`;
+    await js(`${temp}.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); ${temp}.value = 40; ${temp}.dispatchEvent(new Event('input', { bubbles: true })); ${temp}.dispatchEvent(new Event('change', { bubbles: true }));0`);
+    assert.strictEqual(await js(`CapCapTools.context().state.clips[0].adjust.temp`), 40);
+    await js(`document.getElementById('btnUndo').click();0`);
+    assert.strictEqual(await js(`CapCapTools.context().state.clips[0].adjust.temp || 0`), 0, 'Hoàn tác phải trả lại màu cũ');
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

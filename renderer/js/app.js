@@ -7,6 +7,7 @@
   const Motion = window.CapCapMotion;
   const Count = window.CapCapMotionCount;
   const Stab = window.CapCapStabilize;
+  const Adjust = window.CapCapAdjust;
   const AudioFx = window.CapCapAudioFx;
   const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
@@ -3386,27 +3387,42 @@
       </div>
     `;
 
+    // Kim phát nằm ngoài clip thì đưa về trong clip, nếu không kéo thanh nào cũng không thấy đổi
+    const lookAt = () => {
+      if (state.currentTime >= clip.start && state.currentTime < clip.start + clip.duration) return;
+      state.currentTime = clip.start + Math.min(0.7, clip.duration / 2);
+      updatePlayheadUI();
+    };
     bodyEl.querySelectorAll('[data-adj-range]').forEach((inp) => {
+      inp.addEventListener('pointerdown', () => pushHistory('Điều chỉnh màu'));
+      inp.addEventListener('change', scheduleAutosave);
+      inp.addEventListener('dblclick', () => { inp.value = 0; inp.dispatchEvent(new Event('input')); scheduleAutosave(); });
       inp.addEventListener('input', (e) => {
         const k = inp.dataset.adjRange;
         clip.adjust[k] = Number(e.target.value) || 0;
         const numBox = bodyEl.querySelector(`[data-adj-num="${k}"]`);
         if (numBox) numBox.value = clip.adjust[k];
+        lookAt();
         renderPreview();
       });
     });
     bodyEl.querySelectorAll('[data-adj-num]').forEach((inp) => {
       inp.addEventListener('change', (e) => {
         const k = inp.dataset.adjNum;
-        clip.adjust[k] = Number(e.target.value) || 0;
+        pushHistory('Điều chỉnh màu');
+        clip.adjust[k] = Math.max(Number(inp.min), Math.min(Number(inp.max), Number(e.target.value) || 0));
+        inp.value = clip.adjust[k];
         const rng = bodyEl.querySelector(`[data-adj-range="${k}"]`);
         if (rng) rng.value = clip.adjust[k];
+        lookAt();
+        scheduleAutosave();
         renderPreview();
       });
     });
     if (isLook(clip)) showStrength(clip, bodyEl);
     $('btnResetAllAdj').addEventListener('click', () => {
-      clip.adjust = { temp: 0, tint: 0, saturation: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, brilliance: 0, sharpen: 0, clarity: 0, grain: 0, fade: 0, vignette: 0 };
+      pushHistory('Đặt lại Điều chỉnh');
+      clip.adjust = { brightness: 0, temp: 0, tint: 0, saturation: 0, exposure: 0, contrast: 0, highlights: 0, shadows: 0, whites: 0, blacks: 0, brilliance: 0, sharpen: 0, clarity: 0, grain: 0, fade: 0, vignette: 0 };
       renderInspector();
       renderPreview();
       showToast('Đã đặt lại toàn bộ thông số Điều chỉnh');
@@ -4107,28 +4123,7 @@
   }
 
   function cssFilterForClip(clip) {
-    const adj = clip.adjust || {};
-    const exp = Number(adj.exposure) || 0;
-    const hi = Number(adj.highlights) || 0;
-    const sh = Number(adj.shadows) || 0;
-    const wh = Number(adj.whites) || 0;
-    const bl = Number(adj.blacks) || 0;
-    const br = Number(adj.brilliance) || 0;
-    const cl = Number(adj.clarity) || 0;
-    const fd = Number(adj.fade) || 0;
-    const temp = Number(adj.temp) || 0;
-    const tint = Number(adj.tint) || 0;
-
-    const b = Math.max(20, 100 + (adj.brightness || 0) + exp * 0.8 + hi * 0.25 + sh * 0.25 + wh * 0.2 + bl * 0.2 + br * 0.25 + fd * 0.2);
-    const c = Math.max(20, 100 + (adj.contrast || 0) + cl * 0.35 - fd * 0.35 + (clip.enhance ? 6 : 0));
-    const s = Math.max(0, 100 + (adj.saturation || 0) + br * 0.25 + (clip.enhance ? 5 : 0));
-    // Mức mặc định thì bỏ hẳn, vì bộ lọc 100% vẫn tốn máy ở mọi khung hình
-    const parts = [['brightness', b], ['contrast', c], ['saturate', s]].filter(([, v]) => v.toFixed(0) !== '100').map(([k, v]) => `${k}(${v.toFixed(0)}%)`);
-
-    if (temp > 0) parts.push(`sepia(${Math.min(60, temp).toFixed(0)}%)`);
-    if (temp < 0) parts.push(`hue-rotate(${(temp * 0.5).toFixed(0)}deg)`);
-    if (tint !== 0) parts.push(`hue-rotate(${(tint * 0.6).toFixed(0)}deg)`);
-
+    const parts = [Adjust.css(clip)].filter(Boolean);
     if (clip.filterPreset && clip.filterPreset !== 'none') {
       const f = Catalog.COLOR_FILTERS.find((x) => x.id === clip.filterPreset);
       if (f && f.css) parts.push(f.css);
@@ -4202,7 +4197,8 @@
     const line = usable(job.videoClips);
     job.fxFiles = {};
     for (const c of [...line, ...usable(job.overlayClips), ...(job.adjustmentClips || [])]) {
-      FxPack.loopsOf(c.effect).forEach((l) => {
+      const gr = Adjust.grainOf(c);
+      [...FxPack.loopsOf(c.effect), ...(gr ? [FxPack.grainLoop(gr)] : [])].forEach((l) => {
         const n = Math.max(1, Math.round(l.secs * fps));
         todo.set(l.key, { n, set: (f) => { job.fxFiles[l.key] = f; }, draw: (x, k) => l.draw(x, W, H, (k * l.secs) / n) });
       });
@@ -5122,7 +5118,8 @@
         }
         const keyed = Boolean(MotionFx && activeVideo.chromaKey && activeVideo.chromaKey.enabled);
         const clipLut = ColorVoiceTts && activeVideo.lutPath ? state.lutCache.get(activeVideo.lutPath) : null;
-        if (keyed || clipLut || fx.px) {
+        const detail = Adjust.detailOf(activeVideo).length > 0;
+        if (keyed || clipLut || fx.px || detail) {
           // Cùng thứ tự với bản xuất: tách nền trên ảnh gốc, chỉnh màu, rồi LUT của riêng clip này
           const offW = Math.max(2, Math.round(Math.min(canvas.width * 2, Math.round(drawW)) * q));
           const offH = Math.max(2, Math.round(Math.min(canvas.height * 2, Math.round(drawH)) * q));
@@ -5135,12 +5132,23 @@
             octx.putImageData(idata, 0, 0);
           }
           let src = off;
+          if (detail && !clipLut) {
+            const crisp = getScratchCanvas(1, offW, offH);
+            const cctx = crisp.getContext('2d');
+            cctx.filter = baseCss || 'none';
+            cctx.drawImage(off, 0, 0);
+            cctx.filter = 'none';
+            Adjust.applyDetail(activeVideo, crisp, drawW, drawH, state.isPlaying);
+            ctx.filter = 'none';
+            src = crisp;
+          }
           if (clipLut) {
             const graded = getScratchCanvas(1, offW, offH);
             const gctx = graded.getContext('2d', { willReadFrequently: true });
             gctx.filter = baseCss || 'none';
             gctx.drawImage(off, 0, 0);
             gctx.filter = 'none';
+            if (detail) Adjust.applyDetail(activeVideo, graded, drawW, drawH, state.isPlaying);
             const gdata = gctx.getImageData(0, 0, offW, offH);
             ColorVoiceTts.applyLutToImageData(gdata, clipLut, (activeVideo.lutIntensity ?? 100) / 100);
             gctx.putImageData(gdata, 0, 0);
@@ -5151,7 +5159,7 @@
             const warped = getScratchCanvas(2, offW, offH);
             const wctx = warped.getContext('2d');
             let from = src;
-            if (!clipLut && baseCss) {
+            if (!clipLut && !detail && baseCss) {
               const tinted = getScratchCanvas(3, offW, offH);
               const tctx = tinted.getContext('2d');
               tctx.filter = baseCss || 'none';
@@ -5167,6 +5175,7 @@
         } else {
           drawClipFrame(ctx, activeVideo, el, -drawW / 2, -drawH / 2, drawW, drawH);
         }
+        { const cw = drawW * (activeVideo.crop ? activeVideo.crop.w : 1); const ch = drawH * (activeVideo.crop ? activeVideo.crop.h : 1); Adjust.drawVignette(activeVideo, ctx, -cw / 2, -ch / 2, cw, ch); }
         ctx.restore();
 
         if (!quiet) state.renderedLayers.push({
@@ -5182,9 +5191,8 @@
         else if (efObj && efObj.overlay) {
           drawVideoEffectOverlay(ctx, canvas, efObj.overlay, localT);
         }
-        if (activeVideo.adjust && Number(activeVideo.adjust.vignette)) {
-          drawVideoEffectOverlay(ctx, canvas, 'vignette', localT);
-        }
+        const gr = Adjust.grainOf(activeVideo);
+        if (gr) onPixels(ctx, (w, h) => FxPack.drawGrain(gr, ctx, w, h, localT));
       }
     };
     const textOn = (c) => getTrackFamily(c.track) === 'T' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration;

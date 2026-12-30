@@ -89,6 +89,7 @@ const jsFiles = [
   'renderer/js/bridge-edit.js',
   'renderer/js/bridge-assets.js',
   'renderer/js/review.js',
+  'renderer/js/adjust.js',
   'electron/claude-bridge/actions.js',
   'renderer/js/app.js'
 ];
@@ -331,7 +332,31 @@ const vFilter = ffmpegEngine.buildVideoFilterForClip({
   reverse: true,
   adjust: { temp: 20, tint: -10, saturation: 15, exposure: 12, contrast: 10, highlights: 5, shadows: 8, whites: 4, blacks: -4, brilliance: 6, sharpen: 25, clarity: 15, grain: 10, fade: 5, vignette: 20 }
 }, 1080, 1920, 30);
-assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=') && vFilter.includes('unsharp=') && vFilter.includes('noise=') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
+assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=') && vFilter.includes('gblur=') && vFilter.includes('mix=inputs=2') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
+
+// Bảng Điều chỉnh: mỗi thanh tác động đúng vùng sáng tối của nó, hạt đi bằng lớp dựng sẵn
+{
+  const adjust = require('../renderer/js/adjust');
+  const pack = require('../renderer/js/fx-pack');
+  const at = (adj, x) => pack.colorAt(adjust.gradeOf({ adjust: adj }), Array.isArray(x) ? x : [x, x, x]);
+  const move = (k, v) => [0.12, 0.3, 0.7, 0.95].map((x) => at({ [k]: v }, x)[1] - x);
+  const [hl, sh, wh, bl] = ['highlights', 'shadows', 'whites', 'blacks'].map((k) => move(k, 50));
+  assert(hl[2] > 0.08 && Math.abs(hl[0]) < 0.01 && Math.abs(hl[1]) < 0.02, 'Vùng sáng không được kéo vùng tối');
+  assert(sh[1] > 0.08 && Math.abs(sh[2]) < 0.01 && Math.abs(sh[3]) < 0.01, 'Bóng không được kéo vùng sáng');
+  assert(wh[2] > 0.01 && Math.abs(wh[0]) < 0.01 && bl[0] > 0.08 && Math.abs(bl[2]) < 0.01);
+  const warm = at({ temp: 50 }, 0.5); const cold = at({ temp: -50 }, 0.5); const pink = at({ tint: 50 }, 0.5);
+  assert(warm[0] > warm[2] + 0.1 && cold[2] > cold[0] + 0.1 && pink[0] > pink[1] + 0.05);
+  for (const [k, [lo, hi]] of Object.entries(adjust.LIMIT)) for (const v of [lo, hi]) {
+    const g = adjust.gradeOf({ adjust: { [k]: v } });
+    if (g) g.curves.forEach((c) => c.forEach((y, i) => assert(Number.isFinite(y) && y >= 0 && y <= 1 && (!i || y >= c[i - 1]), k)));
+  }
+  assert.strictEqual(adjust.gradeOf({ adjust: { temp: 0 } }), null);
+  assert.strictEqual(adjust.grainOf({ adjust: {} }), null);
+  assert(adjust.grainOf({ adjust: { grain: 40 } }).a > 5);
+  assert(adjust.vignetteFf({ adjust: { vignette: -20 } }).includes('mode=backward'));
+  const plain = ffmpegEngine.buildVideoFilterForClip({ type: 'video', adjust: { temp: 0, sharpen: 0, vignette: 0 } }, 1080, 1920, 30);
+  assert(!/lutrgb|gblur|vignette/.test(plain), 'Bảng Điều chỉnh ở mức 0 không được thêm bộ lọc');
+}
 
 const cmdXfade = ffmpegEngine.buildExportCommand({
   width: 1080, height: 1920, fps: 30, codec: 'libx264', crf: 20, outputPath: 'out.mp4',
@@ -896,7 +921,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     adjustmentClips: [{ type: 'adjustment', start: 1, duration: 2, filterPreset: 'fj_10', strength: 50 }, { type: 'adjustment', start: 0, duration: 5, adjust: { brightness: 20 } }, { type: 'adjustment', start: 0, duration: 5, effect: 'blur', disabled: true }] });
   const lopLoc = lopCmd[lopCmd.indexOf('-filter_complex') + 1];
   assert(lopLoc.includes('trim=start_frame=30:end_frame=90') && lopLoc.includes('concat=n=3') && lopLoc.includes('all_opacity=0.5'), 'Lop hieu ung phai cat dung doan va tron dung cuong do');
-  assert(lopLoc.includes('[j1x]') && !lopLoc.includes('[j2x]') && lopLoc.includes('val*1.2'), 'Cac lop phai chong tiep len nhau, lop tat bi bo qua, do sang phai nhan nhu xem truoc');
+  assert(lopLoc.includes('[j1x]') && !lopLoc.includes('[j2x]') && lopLoc.includes('lutrgb=r='), 'Cac lop phai chong tiep len nhau, lop tat bi bo qua, do sang phai nhan nhu xem truoc');
 
   // Hat phim: tron overlay dung thu tu truoc lop bui, co ca khi hieu ung nam tren lop rieng
   const hatCmd = ffmpegEngine.buildExportCommand({ width: 1080, height: 1920, fps: 30, codec: 'libx264', crf: 20, outputPath: 'hat.mp4', audioClips: [], fxFiles: { 'gr:gr_color400': 'g.mov', 'ov:film_dust': 'd.mov' },

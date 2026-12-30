@@ -26,7 +26,7 @@ delete_clip {chọn clip | clearTrack, ripple: true để dồn phần sau} · r
 THUỘC TÍNH (dùng ngay lúc tạo hoặc khi sửa):
 thời gian: start, duration, end, trimStart, speed (0.1-10, tự đổi độ dài nếu không ghi duration), speedRamp (montage, hero, bullet, jump_cut, flash_in, flash_out), reverse
 hình: scale (100 = vừa khung), fit ("cover" phủ kín, "contain"), posX, posY (điểm ảnh khung xem trước), rotation, opacity, flipH, flipV, blendMode (normal, screen, multiply, overlay), mask (circle, rect, split_h, split_v, heart), crop {w, h từ 0 đến 1}, keyframes [{t tính từ đầu clip, scale, posX, posY, opacity}], strength, disabled
-màu: filter, effect, transition (gắn ở clip đứng sau chỗ nối), lut (bộ màu .cube trong Kho chung), lutIntensity, adjust {temp, tint, saturation, exposure, contrast, highlights, shadows, whites, blacks, brilliance, sharpen, clarity, grain, fade, vignette: -100 đến 100}, stabilize ("light", "mid", "strong", "lock", false)
+màu: filter, effect, transition (gắn ở clip đứng sau chỗ nối), lut (bộ màu .cube trong Kho chung), lutIntensity, adjust {temp (dương là ấm), tint (dương là hồng), brightness, exposure, contrast, highlights, shadows, whites, blacks, brilliance, vignette: -50 đến 50; saturation: -100 đến 100; sharpen, clarity, grain, fade: 0 đến 100}, stabilize ("light", "mid", "strong", "lock", false)
 chữ: text, fontFamily, fontSize, color, strokeWidth, strokeColor, bgColor, bold, italic, underline, letterSpacing, wrapWidth (10-100), yPos (0-100), captionAnim (hiệu ứng chữ), motion (mẫu chữ chuyển động, "none" để bỏ)
 tiếng: volumeDb, fadeIn, fadeOut, denoise (true, "deep"), dnLevel, voiceEnhance, voiceFx, normalizeLoudness
 filter, effect, transition, captionAnim, motion, fontFamily đều nhận mã, tên tiếng Việt hoặc từ khóa
