@@ -8,7 +8,7 @@
 - Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; **kho trên GitHub thêm 8.615 tệp** (154 bài nhạc, 6.358 âm thanh, 1.357 nhãn dán tĩnh, 537 nhãn dán động, 209 phông), chỉ tải khi dùng tới. Tìm thêm nhạc qua Openverse, ảnh và video qua **Pixabay**, âm thanh qua **Freesound** (hai nơi sau cần gắn key miễn phí). Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
-- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dự án, đổi được trong **Cài đặt › Bản nháp**.
+- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dữ liệu, đổi được trong **Cài đặt › Bản nháp**. Thư mục dữ liệu gồm: `Du-an` (dự án), `Video-xuat`, `Kho-chung`, `Tai-nguyen` (tệp app tải về và tạo ra), `He-thong` (xem nhẹ, thùng rác, cập nhật, sao lưu), `_gemini_bridge`. Bản cũ được xếp lại một lần khi mở app, đường dẫn trong dự án được sửa theo.
 - **1.588 mẫu:** 308 hiệu ứng, 300 chuyển tiếp, 300 bộ lọc màu, 300 hiệu ứng chữ, 380 Motion Graphics; tìm theo tên hoặc lọc theo nhóm; rê chuột vào ô mẫu để xem chạy thử, xuất khớp bản xem trước.
 - **Màu phim:** mô phỏng Fujifilm, Kodak, CineStill, Agfa, Lomography, Polaroid, Ilford và nhiều loại khác, cùng nhóm điện ảnh và vintage. Đây là màu tự dựng theo đặc tính từng loại, không phải LUT của hãng; tên phim thuộc về chủ sở hữu.
 - **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
@@ -17,6 +17,10 @@
 - **Xưởng cảnh:** 24 cảnh mẫu và cảnh do AI viết bằng HTML (kiểu HyperFrames, GSAP, three.js), chụp từng khung thành clip. AI tự xem lại khung hình và tự sửa tối đa ba lượt; clip cảnh trên timeline mở lại sửa được. Mã cảnh chạy trong khung cách ly, không đọc được tệp trên máy và không ra mạng.
 - **Chỉ vào hình để sửa:** trong AI Editor bấm nút ngắm, chạm vào chỗ cần sửa rồi gõ yêu cầu.
 - **Claude API:** nhập key Claude trong Cài đặt để AI Editor và Xưởng cảnh dùng Claude. Agent (Gemini Task, Claude Desktop) gọi được toàn bộ Mở rộng: `list_extras`, `run_tool`, `create_scene`, `update_scene`, `review_scene`, `make_video`.
+- **Nền tảng tạo ảnh, video, giọng (tab Mở rộng › Nền tảng):** Google Gemini (Omni Flash, Nano Banana), fal.ai, Replicate, Kling, Runway, Seedance (BytePlus), Higgsfield, ElevenLabs, HeyGen; nền tảng khác thì dán lệnh cURL trong tài liệu của họ. Key do bạn tự tạo, mã hóa trên máy, chỉ gửi tới đúng nền tảng đó; nền tảng tính tiền trên tài khoản của bạn.
+- **Kết nối (tab Mở rộng › Kết nối):** Blender MCP, DaVinci Resolve MCP (cần bản Studio), OpenFilm, EffectCraft, Scarlet, OpenScreen và máy chủ MCP bất kỳ bằng địa chỉ, lệnh hoặc khối `mcpServers`.
+- **Ý tưởng:** 16 trang mẫu thiết kế và chuyển động; dán địa chỉ hoặc chọn ảnh để lấy bảng màu, phông, cách bày thành phong cách riêng.
+- Agent gọi được các phần trên bằng `gen_media`, `mcp_call`, `learn_style`; mỗi lần tốn tiền hoặc chạy lệnh máy chủ, app hỏi bạn trước.
 - **Màu xuất đúng như xem trước:** mọi nguồn (ảnh, video SD, HD, HDR) đưa về BT.709 trước khi dựng và ghi nhãn màu vào tệp xuất.
 - Các công cụ AI về hình và tách giọng chạy ngay trên máy, không gửi tệp đi đâu. Lần đầu dùng sẽ tải mô hình (13–120 MB mỗi loại). Máy có card đồ họa chạy nhanh hơn nhiều.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.

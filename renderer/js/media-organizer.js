@@ -21,7 +21,7 @@
   }
 
   // Tệp do công cụ hoặc mục Mở rộng của app tạo ra
-  const isMade = (m) => /[\\/]_library[\\/](cong-cu|mo-rong)[\\/]/.test(String((m && m.filePath) || ''));
+  const isMade = (m) => /[\\/](?:_library[\\/](?:cong-cu|mo-rong)|Tai-nguyen[\\/](?:Cong-cu|Mo-rong))[\\/]/.test(String((m && m.filePath) || ''));
   function filterMediaLibrary(list, opts = {}) {
     const arr = Array.isArray(list) ? list : [];
     const q = String(opts.query || '').trim().toLowerCase();

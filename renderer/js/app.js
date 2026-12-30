@@ -1240,7 +1240,7 @@
   }
 
   // Nhạc, âm thanh, nhãn dán có sẵn của CapCap không hiện trong kho phương tiện của người dùng
-  const isBuiltinMedia = (m) => Boolean(m.bgmTrackId) || /\/_library\/[^/]+$/.test(normalizeMediaPath(m.filePath));
+  const isBuiltinMedia = (m) => Boolean(m.bgmTrackId) || /\/(?:_library|Tai-nguyen\/Thu-vien)\/[^/]+$/i.test(normalizeMediaPath(m.filePath));
   // Bản cũ của cảnh đã sửa (cu) không hiện nữa, trừ khi hoàn tác đưa nó về dòng thời gian
   const userMedia = () => state.mediaLibrary.filter((m) => !isBuiltinMedia(m) && (!m.cu || state.clips.some((c) => c.mediaId === m.id)));
 
@@ -7511,10 +7511,11 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     state.smartCuts = [];
     state.audioDiagnosis = {};
     const now = new Date();
-    const stamp = `${String(now.getDate()).padStart(2, '0')}${String(now.getMonth() + 1).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+    const two = (v) => String(v).padStart(2, '0');
+    const name = `${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}`;
     state.project = {
-      name: `${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`,
-      path: `${state.settings.draftDir || 'D:\\CapCap'}\\DuAn_${stamp}`,
+      name,
+      path: `${state.settings.draftDir || 'D:\\CapCap'}\\Du-an\\${name}`,
       ratio: Ratios.valid(ratio || state.homeRatio),
       fps: Number(state.settings.defaultFps) || 30,
       proxy: Boolean(state.settings.proxyEnabled),
@@ -7881,7 +7882,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       $('previewQualSelect').value = String(state.previewQuality);
       document.documentElement.setAttribute('data-theme', state.settings.theme === 'light' ? 'light' : 'dark');
       if (!state.settings.draftDir && cfg.defaultProjectDir) state.settings.draftDir = cfg.defaultProjectDir;
-      if (cfg.defaultProjectDir) state.project.path = `${state.settings.draftDir}/${state.project.name}`;
+      if (cfg.defaultProjectDir) state.project.path = `${cfg.projectsDir || state.settings.draftDir}/${state.project.name}`;
+      if (cfg.homeNote) setTimeout(() => showToast(cfg.homeNote), 1500);
       $('geminiKeyInput').value = state.aiConfig.geminiKey;
       $('groqKeyInput').value = state.aiConfig.groqKey;
       $('claudeKeyInput').value = state.aiConfig.claudeKey;

@@ -533,7 +533,7 @@
       const before = new Map(state.clips.map((c) => [c.id, JSON.stringify(c)]));
       // Việc lâu (vẽ cảnh, dựng cả video, chạy công cụ) thì báo đang làm tới đâu ngay trong đoạn chat
       let wait = null;
-      if (edits.some((a) => ['create_scene', 'update_scene', 'make_video', 'run_tool'].includes(a.type))) { appendMessage('ai', 'Đang làm...'); wait = $('aiEdMessages').lastElementChild; }
+      if (edits.some((a) => ['create_scene', 'update_scene', 'make_video', 'run_tool', 'gen_media', 'mcp_call', 'learn_style'].includes(a.type))) { appendMessage('ai', 'Đang làm...'); wait = $('aiEdMessages').lastElementChild; }
       let logs = [];
       try {
         logs = !edits.length ? [] : bridge.run ? (await bridge.run(edits, wait ? (_i, _n, m) => { wait.lastElementChild.textContent = m; } : undefined)).logs : await executeActions(bridge, edits);
@@ -611,7 +611,15 @@
       const name = (k, t) => media.filter((m) => m.type === t).slice(0, 12).map((m, i) => `${k}${i + 1} = ${m.name}${t === 'video' ? ` (${Math.round(m.duration)}s)` : ''}`).join('; ');
       return `Cảnh mẫu: ${S.LIST.map((T) => `${T.id} {${T.f.map((x) => x.k + (x.t === 'lines' ? '[]' : '')).join(', ')}}`).join('; ')}.
 Phong cách hay dùng: ${F.STYLES.filter((s) => s.from === 'capcap').map((s) => `${s.id} (${s.name})`).join(', ')}.
-Tư liệu trong dự án: ${[name('v', 'video'), name('anh', 'image')].filter(Boolean).join('; ') || 'chưa có'}.`;
+Tư liệu trong dự án: ${[name('v', 'video'), name('anh', 'image')].filter(Boolean).join('; ') || 'chưa có'}.${outside()}`;
+    };
+    // Nền tảng đã có key và máy chủ đã nối: chỉ kể thứ dùng được ngay
+    const outside = () => {
+      if (!global.CapCapGen) return '';
+      const d = global.CapCapGen.describe();
+      const p = d.platforms.filter((x) => x.ready);
+      const s = d.servers.filter((x) => x.live);
+      return `${p.length ? `\nTạo hình, tiếng mới bằng gen_media (tính tiền, app sẽ hỏi người dùng; chỉ dùng khi họ muốn tạo bằng AI hoặc không còn cách khác): ${p.map((x) => `${x.id} (${x.kinds.join(', ')})`).join('; ')}.` : ''}${s.length ? `\nMáy chủ đã nối, gọi bằng mcp_call: ${s.map((x) => `${x.name}: ${x.tools.slice(0, 40).map((t) => `${t.name}(${Object.keys(t.args).join(', ')})`).join('; ')}`).join('. ')}.` : ''}`;
     };
 
     async function callWithAutoRotate(promptText) {

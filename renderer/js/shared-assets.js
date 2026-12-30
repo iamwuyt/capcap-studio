@@ -1,4 +1,4 @@
-/* CapCap Studio - Kho chung: tài nguyên của người dùng, dùng lại được ở mọi dự án (D:\CapCap\_shared_assets) */
+/* CapCap Studio - Kho chung: tài nguyên của người dùng, dùng lại được ở mọi dự án (D:\CapCap\Kho-chung) */
 (function initCapCapSharedAssets(root) {
   const CATEGORIES = [
     { id: 'all', label: 'Tất cả' },

@@ -1047,7 +1047,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     if (!job) return;
     job.stopped = true;
     if (job.token) ctx.api.tools.cancel(job.token);
-    if (job.ext === 'canh') ctx.api.scene.cancel(); else if (job.ext) ctx.api.ext.cancel(job.ext);
+    if (job.ext === 'canh') ctx.api.scene.cancel(); else if (job.ext === 'gen') ctx.api.gen.cancel(); else if (job.ext) ctx.api.ext.cancel(job.ext);
     if (job.abort) job.abort();
     if (job.onExport) ctx.api.cancelExport();
     ML.stop();
@@ -1080,7 +1080,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
   function renderForm(box, id) {
     const tool = byId.get(id);
     const v = valuesOf(tool);
-    box.innerHTML = `${formHtml(tool, v)}${actsHtml(actsOf(tool))}${jobHtml}`;
+    box.innerHTML = `${formHtml(tool, v)}${jobHtml}${actsHtml(actsOf(tool))}`;
     bind(box, tool, v);
     box.querySelector('[data-do="stop"]').addEventListener('click', halt);
     paintJob();

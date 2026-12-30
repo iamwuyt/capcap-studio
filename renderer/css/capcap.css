@@ -4905,6 +4905,7 @@ img.motion-demo { object-fit: contain; display: block; }
 .sc-left { flex: none; display: flex; flex-direction: column; gap: 8px; }
 .sc-right { flex: 1 1 210px; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .sc-right .tool-field > label:first-child:not(.tool-check) { flex-basis: 84px; }
+.ext-form .tool-job { position: sticky; bottom: 40px; z-index: 3; background: linear-gradient(rgba(127, 127, 140, 0.16), rgba(127, 127, 140, 0.16)), var(--bg-panel); }
 .ext-form .tool-go { position: sticky; bottom: -16px; z-index: 2; margin-bottom: -16px; padding: 8px 0 16px; background: var(--bg-panel); }
 .sc-setup summary { padding: 4px 0; color: var(--text-secondary); font-size: 12px; cursor: pointer; }
 .sc-setup[open] { display: flex; flex-direction: column; gap: 12px; }
@@ -4938,6 +4939,46 @@ img.motion-demo { object-fit: contain; display: block; }
 .sc-plan header em { overflow: hidden; color: var(--text-muted); font-size: 11px; font-style: normal; text-overflow: ellipsis; white-space: nowrap; }
 .sc-plan header time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .sc-body { display: flex; flex-direction: column; gap: 10px; padding: 4px 10px 10px; }
+
+/* Nền tảng, máy chủ MCP, lấy phong cách */
+.ext-form .tool-field .btn-secondary { flex: none; white-space: nowrap; }
+.gen-more { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.gen-more > textarea { align-self: stretch; }
+.gen-params { align-self: stretch; }
+.gen-line { display: flex; align-items: center; gap: 8px; }
+.gen-line span { flex: 1; }
+.gen-note { font-size: 11.5px; line-height: 1.5; color: var(--text-secondary); overflow-wrap: anywhere; }
+.gen-note:empty { display: none; }
+.gen-clip { max-height: 72px; overflow-y: auto; white-space: pre-line; }
+.gen-pics { display: grid; grid-template-columns: repeat(auto-fill, minmax(54px, 1fr)); gap: 5px; max-height: 128px; overflow-y: auto; }
+.gen-pics button { height: 54px; padding: 0; overflow: hidden; border: 2px solid transparent; border-radius: 6px; background: rgba(127, 127, 140, 0.16); color: var(--text-secondary); font-family: inherit; font-size: 10.5px; line-height: 1.25; cursor: pointer; }
+.gen-pics button:is(:hover, .active) { border-color: var(--cyan); }
+.gen-pics img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.gen-rows { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.gen-rows > div { align-self: stretch; display: flex; align-items: center; border: 1px solid transparent; border-radius: 6px; background: rgba(127, 127, 140, 0.12); }
+.gen-rows > div.active { border-color: var(--cyan); }
+.gen-rows > div > button:first-child { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 8px 10px; border: 0; background: none; color: var(--text-primary); font-family: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+.gen-rows .ext-dot:not(.on) { background: rgba(127, 127, 140, 0.45); }
+.gen-rows small { margin-left: auto; color: var(--text-muted); font-size: 11px; }
+.gen-params { display: flex; flex-direction: column; gap: 4px; max-height: 180px; overflow-y: auto; font-size: 11.5px; color: var(--text-secondary); }
+.gen-params:empty { display: none; }
+.gen-params div { display: flex; gap: 10px; }
+.gen-params b { flex: 0 0 40%; overflow: hidden; color: var(--text-primary); font-weight: 500; text-overflow: ellipsis; }
+.gen-params span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.gen-out { margin: 0; max-height: 200px; overflow: auto; padding: 9px 10px; border-radius: 6px; background: rgba(127, 127, 140, 0.12); font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.gen-mine { display: flex; flex-direction: column; gap: 5px; }
+.gen-mine > div { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 6px; background: rgba(127, 127, 140, 0.12); font-size: 12px; }
+.gen-mine span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gen-ideas h4 { margin: 0 0 6px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.gen-ideas > div { display: flex; flex-wrap: wrap; gap: 5px; }
+.gen-ideas button { padding: 6px 10px; border: 0; border-radius: 6px; background: rgba(127, 127, 140, 0.14); color: var(--text-primary); font-family: inherit; font-size: 11.5px; cursor: pointer; }
+.gen-ideas button:hover { color: var(--cyan); }
+.gen-ask .modal-card { width: 420px; display: flex; flex-direction: column; gap: 14px; padding: 18px; }
+.gen-ask h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.gen-ask dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; font-size: 12px; line-height: 1.5; }
+.gen-ask dt { color: var(--text-muted); }
+.gen-ask dd { margin: 0; max-height: 120px; overflow-y: auto; overflow-wrap: anywhere; }
+.gen-ask .modal-card > div { display: flex; justify-content: flex-end; gap: 8px; }
 
 .ai-ed-pointed { padding: 0 12px 6px; }
 .ai-ed-pointed[hidden] { display: none; }

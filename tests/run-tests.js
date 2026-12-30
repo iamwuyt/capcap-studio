@@ -46,6 +46,10 @@ const jsFiles = [
   'renderer/canh/motion.js',
   'electron/scene-studio.js',
   'electron/color709.js',
+  'electron/data-home.js',
+  'electron/gen-hub.js',
+  'electron/mcp-client.js',
+  'renderer/js/gen-panel.js',
   'renderer/js/ext-panel.js',
   'electron/ext-tools.js',
   'renderer/js/gl-list.js',
@@ -1241,6 +1245,8 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./tools-unit')();
   await require('./ext-unit')();
   await require('./scene-unit')();
+  await require('./home-unit')();
+  await require('./gen-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
 })().catch((err) => {

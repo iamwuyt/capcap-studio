@@ -72,6 +72,27 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     onProgress: (cb) => ipcRenderer.on('ext:progress', (_e, d) => cb(d))
   },
 
+  // Nền tảng tạo ảnh, video và máy chủ MCP
+  gen: {
+    run: (p) => ipcRenderer.invoke('gen:run', p),
+    cancel: (token) => ipcRenderer.invoke('gen:cancel', token),
+    test: (id, key) => ipcRenderer.invoke('gen:test', id, key),
+    voices: (id) => ipcRenderer.invoke('gen:voices', id),
+    params: (id, model) => ipcRenderer.invoke('gen:params', id, model),
+    recipe: (text) => ipcRenderer.invoke('gen:recipe', text),
+    look: (url) => ipcRenderer.invoke('gen:look', url)
+  },
+  mcp: {
+    list: () => ipcRenderer.invoke('mcp:list'),
+    add: (text, key) => ipcRenderer.invoke('mcp:add', text, key),
+    remove: (id) => ipcRenderer.invoke('mcp:remove', id),
+    connect: (id) => ipcRenderer.invoke('mcp:connect', id),
+    close: (id) => ipcRenderer.invoke('mcp:close', id),
+    call: (id, tool, args) => ipcRenderer.invoke('mcp:call', id, tool, args),
+    prep: (id) => ipcRenderer.invoke('mcp:prep', id),
+    uv: () => ipcRenderer.invoke('mcp:uv')
+  },
+
   // Xưởng cảnh
   scene: {
     open: (p) => ipcRenderer.invoke('canh:open', p),
@@ -139,7 +160,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   cancelExport: () => ipcRenderer.invoke('ffmpeg:cancel-export'),
   onExportProgress: (cb) => ipcRenderer.on('ffmpeg:export-progress', (_e, data) => cb(data)),
 
-  // Shared Assets Library (D:\CapCap\_shared_assets)
+  // Shared Assets Library (D:\CapCap\Kho-chung)
   listSharedAssets: () => ipcRenderer.invoke('shared-assets:list'),
   saveToSharedAssets: (payload) => ipcRenderer.invoke('shared-assets:save', payload),
   removeSharedAsset: (filePath) => ipcRenderer.invoke('shared-assets:remove', filePath),

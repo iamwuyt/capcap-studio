@@ -4,7 +4,7 @@
   const Scenes = root.CapCapScenes;
   const Studio = root.CapCapStudio;
   const Edit = root.CapCapBridgeEdit;
-  const TYPES = new Set(['create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool']);
+  const TYPES = new Set(['create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style']);
   const quiet = { say() {}, check() {} };
   const text = (v) => (v === undefined || v === null ? '' : String(v));
   const flag = (v) => v === true || v === 'true' || v === 1;
@@ -47,20 +47,77 @@
     return rep;
   }
 
+  // Đặt tệp vừa tạo lên dòng thời gian; quiet: các khóa đã dùng để tạo, không phải thuộc tính clip
+  const USED = ['html', 'template', 'values', 'v', 'brief', 'ask', 'style', 'secs', 'transparent', 'images', 'shot', 'name', 'times', 'addToTimeline', 'start', 'after', 'before', 'duration', 'track', 'platform', 'kind', 'model', 'prompt', 'ratio', 'extra', 'mode', 'voice', 'server', 'tool', 'args'];
+  function put(item, act, h, over, what) {
+    const { state } = h.ctx;
+    if (act.addToTimeline === false) { h.result.mediaId = item.id; h.logs.push(`Đã tạo ${what} "${item.name}", chưa đặt lên dòng thời gian`); return; }
+    const at = Edit.when(state, act, item);
+    const v1 = state.clips.filter((c) => c.track === 'V1' && !c.disabled);
+    const sound = item.type === 'audio';
+    const start = at !== undefined ? at : (over || sound ? state.currentTime : v1.reduce((m, c) => Math.max(m, c.start + c.duration), 0));
+    const busy = v1.some((c) => start < c.start + c.duration - 0.02 && start + item.duration > c.start + 0.02);
+    const track = act.track || (sound ? undefined : over || busy ? h.ctx.freeOverlayTrack(start, item.duration) : 'V1');
+    h.ctx.addMediaToTimeline(item.id, start, track);
+    const c = state.clips.find((x) => x.id === state.selectedClipId);
+    if (!c) return;
+    const skip = Object.fromEntries(USED.map((k) => [k, undefined]));
+    Edit.apply(state, c, { ...act, ...skip, start }, h.notes, true);
+    h.logs.push(`Đã thêm ${what} "${item.name}" lên ${c.track} tại ${Edit.r3(c.start)}s, dài ${Edit.r3(c.duration)}s`);
+  }
+
   async function run(t, act, h) {
     const { ctx, result, logs, notes, artifacts, fail, history, note } = h;
     const { state, api } = ctx;
     if (t === 'list_extras') {
       if (act.kind === 'guide') { result.text = guide(); logs.push('Hướng dẫn viết cảnh'); return; }
+      if (act.kind === 'platform') { const d = root.CapCapGen.describe(); Object.assign(result, { total: d.platforms.length + d.servers.length, items: [...d.platforms, ...d.servers.map((s) => ({ server: s.name, live: s.live, tools: s.tools }))] }); logs.push(`${result.total} mục`); return; }
       const got = act.kind === 'tool' ? (() => { const all = root.CapCapTools.describe(text(act.query)); return { total: all.length, items: all.slice(0, Number(act.limit) || 60) }; })()
         : act.kind === 'pixel' ? (() => { const w = Forms.plain(act.query).split(/\s+/).filter(Boolean); const all = root.CapCapPxList.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${x.group}`).includes(q))); return { total: all.length, items: all.slice(0, Number(act.limit) || 80).map((x) => ({ id: x.id, name: x.name, group: x.group })) }; })()
           : Forms.catalog(act.kind, act.query, Number(act.limit) || 60);
-      if (!got) { fail('kind phải là template, style, shot, form, tool, pixel hoặc guide'); return; }
+      if (!got) { fail('kind phải là template, style, shot, form, tool, pixel, platform hoặc guide'); return; }
       Object.assign(result, got);
       logs.push(`${got.total} mục`);
       return;
     }
+    if (t === 'gen_media' || t === 'mcp_call' || t === 'learn_style') {
+      const Gen = root.CapCapGen;
+      const files = (list) => { if (list.length) result.media = list.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration })); };
+      if (t === 'learn_style') {
+        const m = act.mediaId ? state.mediaLibrary.find((x) => x.id === act.mediaId && x.type === 'image') : null;
+        if (!act.url && !m) { fail('Cần url của trang web hoặc mediaId của một ảnh'); return; }
+        const st = await Gen.asJob(() => Gen.learnStyle({ url: act.url ? text(act.url) : '', file: m && m.filePath, name: text(act.name) }));
+        Object.assign(result, { style: st.id, pal: st.pal, look: st.look });
+        logs.push(`Đã lưu phong cách "${st.name}", dùng style: "${st.id}"`);
+        return;
+      }
+      const who = h.who || 'Agent';
+      if (t === 'gen_media') {
+        const platform = Gen.checkGen(act);
+        note('Chờ bạn cho phép trong CapCap');
+        if (!await Gen.askGen({ ...act, platform }, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
+        note('Đang tạo');
+        const list = await Gen.asJob(() => Gen.make({ ...act, platform, images: act.images, secs: Number(act.secs || act.duration) || 0 }));
+        files(list);
+        history();
+        put(list[0], act, h, false, { video: 'video', image: 'ảnh', audio: 'âm thanh' }[list[0].type]);
+        return;
+      }
+      const s = Gen.findSrv(act.server);
+      if (!act.tool) { fail('Cần tool: tên công cụ của máy chủ'); return; }
+      note('Chờ bạn cho phép trong CapCap');
+      if (!await Gen.askMcp(s, text(act.tool), act.args, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
+      const r = await Gen.asJob(() => Gen.callMcp(s.id, text(act.tool), act.args || {}));
+      files(r.items);
+      if (r.text) result.text = r.text.slice(0, 8000);
+      logs.push(r.items.length ? `${s.name}: nhận ${r.items.length} tệp` : `${s.name}: ${r.text.replace(/\s+/g, ' ').slice(0, 300) || 'đã chạy xong'}`);
+      if (r.items.length && (act.addToTimeline || act.start !== undefined || act.after !== undefined)) { history(); put(r.items[0], act, h, false, 'tệp'); }
+      return;
+    }
     if (t === 'run_tool') {
+      // Bảng do người dùng tự bấm (nền tảng tính tiền, máy chủ, xưởng cảnh) có lệnh riêng, không chạy vòng qua đây
+      const tool = root.CapCapTools.TOOLS.find((x) => x.id === text(act.tool));
+      if (tool && tool.hand) { fail(`Mục "${tool.name}" không chạy bằng run_tool. Dùng gen_media, mcp_call, learn_style, create_scene hoặc make_video`); return; }
       if (act.clipId) { const c = state.clips.find((x) => x.id === act.clipId); if (!c) { fail('Không tìm thấy clip'); return; } state.selectedClipId = c.id; if (state.currentTime < c.start || state.currentTime >= c.start + c.duration) state.currentTime = c.start + Math.min(0.2, c.duration / 2); }
       if (act.time !== undefined) state.currentTime = Math.max(0, Number(act.time) || 0);
       const had = new Set(state.mediaLibrary.map((m) => m.id));
@@ -120,20 +177,7 @@
       logs.push(`Đã cập nhật cảnh "${item.name}"`);
       return;
     }
-    if (act.addToTimeline === false) { result.mediaId = item.id; logs.push(`Đã tạo cảnh "${item.name}", chưa đặt lên dòng thời gian`); return; }
-    const at = Edit.when(state, act, item);
-    const v1 = state.clips.filter((c) => c.track === 'V1' && !c.disabled);
-    const start = at !== undefined ? at : (o.clear ? state.currentTime : v1.reduce((m, c) => Math.max(m, c.start + c.duration), 0));
-    const busy = v1.some((c) => start < c.start + c.duration - 0.02 && start + item.duration > c.start + 0.02);
-    const track = act.track || (o.clear || busy ? ctx.freeOverlayTrack(start, item.duration) : 'V1');
-    ctx.addMediaToTimeline(item.id, start, track);
-    const c = state.clips.find((x) => x.id === state.selectedClipId);
-    if (c) {
-      const skip = {};
-      ['html', 'template', 'values', 'v', 'brief', 'ask', 'style', 'secs', 'transparent', 'images', 'shot', 'name', 'times', 'addToTimeline', 'start', 'after', 'before', 'duration', 'track'].forEach((k) => { skip[k] = undefined; });
-      Edit.apply(state, c, { ...act, ...skip, start }, notes, true);
-      logs.push(`Đã thêm cảnh "${item.name}" lên ${c.track} tại ${Edit.r3(c.start)}s, dài ${Edit.r3(c.duration)}s`);
-    }
+    put(item, act, h, o.clear, 'cảnh');
   }
   const guide = () => {
     const [w, h] = Studio.size();

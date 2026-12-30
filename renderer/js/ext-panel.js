@@ -2,7 +2,7 @@
 (function (root) {
   const Tools = root.CapCapTools;
   const { esc, icon } = Tools.kit;
-  const GROUPS = [['', 'Tất cả'], ['dung', 'Dựng video'], ['san', 'Chạy sẵn'], ['tai', 'Tải về']];
+  const GROUPS = [['', 'Tất cả'], ['dung', 'Dựng video'], ['san', 'Chạy sẵn'], ['tai', 'Tải về'], ['nen', 'Nền tảng'], ['noi', 'Kết nối']];
   const Panel = root.CapCapScenePanel;
   const goTo = (id, scene) => () => { if (scene) Panel.set({ open: '', ...scene }); view.open = id; ctx.rerender(); };
   const GH = 'https://github.com/';
@@ -34,6 +34,21 @@
     { id: 'esrgan', name: 'Real-ESRGAN', g: 'tai', line: 'Làm nét bằng card', repo: 'xinntao/Real-ESRGAN', by: 'BSD-3', ic: '<path d="M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7"/>', desc: 'Phóng to và làm nét ảnh hoặc video bằng card đồ họa, nhanh hơn nhiều so với công cụ Làm nét ảnh. Máy cần card hỗ trợ Vulkan.', dl: 'esrgan', tool: 'esrgan' },
     { id: 'manim', name: 'Manim', g: 'tai', line: 'Hoạt hình toán, giải thích', repo: 'ManimCommunity/manim', by: 'MIT', ic: '<path d="M3 19L9 5l5 11 3-7 4 10"/><circle cx="9" cy="5" r="1.500"/>', desc: 'Vẽ đồ thị, biến hình, sơ đồ nét mảnh kiểu video giải thích. Có cảnh mẫu, hoặc tả bằng lời để AI viết cảnh. Mã AI viết chỉ được vẽ hình, không đụng tới tệp hay mạng.', dl: 'manim', tool: 'manim' }
   ];
+  // Nền tảng tạo ảnh, video, giọng và phần mềm nối thêm lấy từ danh sách chung
+  const Gen = root.CapCapGen;
+  const Lists = root.CapCapGenList;
+  const IC = {
+    google: '<path d="M12 3c.8 5 3.200 7.500 9 9-5.800 1.500-8.200 4-9 9-.8-5-3.200-7.500-9-9 5.800-1.500 8.200-4 9-9z"/>', fal: '<path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/><circle cx="12" cy="12" r="1.500"/>', replicate: '<path d="M5 20V5h14M9 20V9h10M13 20v-7h6"/>',
+    kling: '<circle cx="12" cy="12" r="8"/><path d="M8 15c3 1 6-1 8-6M8 9l3 2"/>', runway: '<path d="M4 19c4-9 8-13 16-14-1 8-5 12-14 16z"/><path d="M9 15l5-5"/>', seedance: '<path d="M5 19V9M10 19V5M15 19v-8M20 19V7"/>', higgsfield: '<path d="M4 17c5 0 5-10 8-10s3 10 8 10"/><circle cx="12" cy="7" r="1.600"/>',
+    elevenlabs: '<path d="M9 5v14M15 5v14"/>', heygen: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1-5 4-7 8-7s7 2 8 7"/><path d="M18 3l3 1.500L18 6z"/>',
+    blender: '<circle cx="14" cy="14" r="6"/><circle cx="14" cy="14" r="2"/><path d="M4 11h9M8 5l7 5"/>', resolve: '<circle cx="12" cy="7.500" r="3.500"/><circle cx="7.500" cy="15" r="3.500"/><circle cx="16.500" cy="15" r="3.500"/>', openfilm: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M10 9l5 3-5 3z"/>',
+    effectcraft: '<path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/>', scarlet: '<path d="M4 5h16v11H9l-5 4z"/><path d="M10 8l5 2.500-5 2.500z"/>', openscreen: '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/><circle cx="12" cy="10.500" r="2.500"/>'
+  };
+  Lists.PLATFORMS.forEach((p) => LIST.push({ id: `gen-${p.id}`, name: p.name, g: 'nen', line: p.line, desc: p.desc, ic: IC[p.id], tool: `gen-${p.id}`, on: () => Gen.has(p.id) }));
+  LIST.push({ id: 'gen-khac', name: 'Nền tảng khác', g: 'nen', line: 'Dán lệnh cURL là dùng', ic: '<rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2.500"/><path d="M12 8v8M8 12h8"/>', desc: 'Thêm bất kỳ nền tảng tạo ảnh, video, âm thanh nào có API: Luma, MiniMax, Pika, Ideogram, Vidu, PixVerse... Chép ví dụ cURL trong tài liệu của họ, app tự hiểu và dựng bảng nhập.', tool: 'gen-khac', on: () => Gen.customs().length > 0 });
+  LIST.push({ id: 'may-chu', name: 'Máy chủ MCP', g: 'noi', line: 'Nối nền tảng, phần mềm qua MCP', ic: '<path d="M8 4v5M16 4v5M6 9h12v3a6 6 0 0 1-12 0zM12 18v3"/>', desc: 'MCP là cổng nối chung cho AI. Dán địa chỉ, lệnh hoặc khối cấu hình của máy chủ, app đọc danh sách công cụ và cho chạy từng cái. Claude, Gemini cũng dùng được các máy chủ đã nối.', tool: 'may-chu', on: () => Gen.servers().some((s) => s.live) });
+  Lists.LINKS.forEach((x) => LIST.push({ id: `noi-${x.id}`, name: x.name, g: 'noi', line: x.line, repo: x.repo, by: x.by, desc: x.desc, ic: IC[x.id], tool: `noi-${x.id}`, on: () => Gen.servers().some((s) => s.live && s.name === x.name) }));
+  LIST.splice(2, 0, { id: 'phong-cach', name: 'Ý tưởng', g: 'dung', line: 'Lấy phong cách từ web, ảnh', ic: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.400 1 2.400h6c0-1 .3-1.800 1-2.400A6.500 6.500 0 0 0 12 3z"/>', desc: 'Các trang mẫu thiết kế và chuyển động để tìm ý. Thấy trang hoặc ảnh ưng ý thì dán vào đây, app rút ra bảng màu, phông và cách bày thành một phong cách dùng cho cảnh và video của bạn.', tool: 'lay-phong-cach' });
   const byId = new Map(LIST.map((x) => [x.id, x]));
   const MODELS = { tiny: 'Rất nhẹ', base: 'Nhẹ', small: 'Vừa', 'large-v3-turbo-q5_0': 'Lớn, nhanh', medium: 'Lớn' };
   const view = { open: '', q: '', g: '' };
@@ -46,6 +61,7 @@
   async function sync() { try { state = await ctx.api.ext.status(); } catch (_) { state = {}; } refresh(); }
 
   const mark = (x) => {
+    if (x.on) return x.on() ? '<i class="ext-dot on"></i>' : '';
     const s = x.dl && state[x.dl];
     if (!s) return '';
     return s.busy ? '<i class="ext-dot busy"></i>' : (s.ready ? '<i class="ext-dot on"></i>' : `<small>${size(s.mb)}</small>`);
@@ -129,6 +145,7 @@
         if (x && x.dl === d.id) paint(s);
       });
       sync();
+      Gen.sync().then(refresh).catch(() => {});
     },
     render(box) { const x = byId.get(view.open); if (x) detail(box, x); else cards(box); },
     open: (id) => { view.open = id; },

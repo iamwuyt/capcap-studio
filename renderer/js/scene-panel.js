@@ -24,11 +24,12 @@
   // ===== PHONG CÁCH =====
   const swatch = (s) => `<i class="sc-pal">${s.pal.slice(0, 5).map((c) => `<u style="background:${esc(c)}"></u>`).join('')}</i>`;
   const styleBtn = (id, key) => { const s = Forms.styleById.get(id); return `<div class="tool-field"><label>Phong cách</label><button type="button" class="sc-style" data-style-open="${key}">${s ? `${swatch(s)}<span>${esc(s.name)}</span>` : '<span>Theo dạng video</span>'}</button></div>`; };
-  const groupsOf = [...new Set(Forms.STYLES.map((s) => s.group))];
+  // Phong cách tự lấy (nhóm Của bạn) đứng đầu
+  const groupsOf = () => { const all = [...new Set(Forms.STYLES.map((s) => s.group))]; return all.includes('Của bạn') ? ['Của bạn', ...all.filter((g) => g !== 'Của bạn')] : all; };
   function styleList(cur) {
     const w = plain(S.q).split(/\s+/).filter(Boolean);
     const list = Forms.STYLES.filter((s) => (!S.grp || s.group === S.grp || s.from === S.grp) && w.every((x) => plain(`${s.name} ${s.group} ${s.look}`).includes(x)));
-    return `<div class="sc-styles"><div class="lib-bar"><input type="text" class="text-input" data-style-q placeholder="Tìm trong ${Forms.STYLES.length} phong cách" value="${esc(S.q)}" /><select class="select-input" data-style-g><option value="">Tất cả</option>${groupsOf.map((g) => `<option value="${esc(g)}" ${S.grp === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
+    return `<div class="sc-styles"><div class="lib-bar"><input type="text" class="text-input" data-style-q placeholder="Tìm trong ${Forms.STYLES.length} phong cách" value="${esc(S.q)}" /><select class="select-input" data-style-g><option value="">Tất cả</option>${groupsOf().map((g) => `<option value="${esc(g)}" ${S.grp === g ? 'selected' : ''}>${esc(g)}</option>`).join('')}</select></div>
       <div class="sc-list">${list.map((s) => `<button type="button" data-style="${s.id}" class="${s.id === cur ? 'active' : ''}" title="${esc(s.look)}">${swatch(s)}<span>${esc(s.name)}</span></button>`).join('') || '<div class="lib-empty">Không tìm thấy</div>'}</div></div>`;
   }
   function bindStyles(el, key, set, redo) {

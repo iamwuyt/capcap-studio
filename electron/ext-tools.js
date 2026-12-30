@@ -535,4 +535,19 @@ const manimScene = (p, onProgress = () => {}) => withJob('manim', onProgress, as
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
-module.exports = { TOOLS, setup, status, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
+// ===== uv: chạy các máy chủ MCP viết bằng Python (Blender...) =====
+const uvPath = () => [path.join(deps.root, 'uv', WIN ? 'uv.exe' : 'uv'), uvBin(dirOf('manim')), uvBin(dirOf('whisperx'))].find(has) || '';
+const installUv = (onProgress = () => {}) => withJob('uv', onProgress, async (job) => {
+  const f = UV[process.platform];
+  if (!f) throw new Error('Cài uv theo hướng dẫn tại docs.astral.sh/uv');
+  const dir = path.join(deps.root, 'uv');
+  fs.mkdirSync(dir, { recursive: true });
+  const target = path.join(dir, 'uv.zip');
+  await download(f, target, { signal: job.ctrl.signal, onBytes: (n) => job.say('Đang tải uv', Math.min(1, n / f.size)) });
+  unzip(target, dir);
+  fs.rmSync(target, { force: true });
+  if (!uvPath()) throw new Error('Thiếu tệp chạy sau khi tải, có thể phần mềm diệt virus đã xóa');
+  return { ok: true };
+});
+
+module.exports = { TOOLS, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };

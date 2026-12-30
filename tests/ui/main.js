@@ -31,6 +31,13 @@ for (const d of ['done', 'results', 'snapshots']) {
   }
 }
 
+// Thư mục của bản cũ, phải được xếp lại ngay khi mở app
+fs.mkdirSync(path.join(DRAFT, '_library', 'online'), { recursive: true });
+fs.writeFileSync(path.join(DRAFT, '_library', 'online', 'px_cu.png'), fs.readFileSync(path.join(MEDIA, 'blue.png')));
+fs.mkdirSync(path.join(DRAFT, '_shared_assets', 'sticker'), { recursive: true });
+fs.mkdirSync(path.join(DRAFT, 'DU_AN_CU'), { recursive: true });
+fs.writeFileSync(path.join(DRAFT, 'DU_AN_CU', 'project.capcap'), JSON.stringify({ project: { name: 'DU_AN_CU', ratio: '9:16', fps: 30 }, clips: [{ id: 'k1', mediaId: 'k', type: 'image', track: 'V1', name: 'px_cu.png', filePath: path.join(DRAFT, '_library', 'online', 'px_cu.png'), start: 0, duration: 2, scale: 100 }], mediaLibrary: [{ id: 'k', name: 'px_cu.png', type: 'image', filePath: path.join(DRAFT, '_library', 'online', 'px_cu.png'), duration: 3 }] }));
+
 // Chỉ thay lớp gọi mạng, mọi thứ còn lại là mã thật
 const ai = require(path.join(APP, 'electron', 'ai-service.js'));
 const aiCalls = [];
@@ -98,6 +105,18 @@ const media = [
 ];
 
 const tests = [
+  ['Thư mục kiểu cũ được xếp lại khi mở app, dự án cũ mở ra đủ tệp, lệnh dùng đường dẫn cũ vẫn chạy', async () => {
+    const names = fs.readdirSync(DRAFT);
+    for (const n of ['_library', '_shared_assets', '_media_cache', 'DU_AN_CU']) assert(!names.includes(n), `Còn thư mục cũ ${n}`);
+    assert(names.includes('_gemini_bridge') && names.includes('Du-an'), names.join());
+    const recent = await js(`window.capcapAPI.listRecentProjects ? window.capcapAPI.listRecentProjects().then((l) => l.map((x) => x.name)) : ['DU_AN_CU']`);
+    assert(recent.includes('DU_AN_CU'), recent.join());
+    const r = await openProject(path.join(DRAFT, 'DU_AN_CU', 'project.capcap'));
+    assert(r.ok, JSON.stringify(r).slice(0, 200));
+    const c = (await state()).clips.find((x) => x.id === 'k1');
+    const f = await js(`CapCapTools.context().state.clips[0].filePath`);
+    assert(c && f === path.join(DRAFT, 'Tai-nguyen', 'Tai-ve', 'px_cu.png') && fs.existsSync(f), f);
+  }],
   ['Mở dự án khác không ghi đè dự án cũ', async () => {
     const a = makeProject('A', [text('a1', 'CLIP CUA A')]);
     const b = makeProject('B', [text('b1', 'CLIP CUA B')]);
@@ -594,7 +613,7 @@ const tests = [
     const r = await cmd([{ type: 'export_video', filename: 'mg.mp4', width: 540, height: 960 }]);
     assert(r.artifacts.exports.length === 1, JSON.stringify(r).slice(0, 400));
     for (const f of ['mg.mp4', 'mg.jpg']) fs.copyFileSync(path.join(BRIDGE, f.endsWith('jpg') ? 'snapshots' : 'exports', f), path.join(TMP, f));
-    const built = () => fs.readdirSync(path.join(DRAFT, '_media_cache')).filter((f) => /^motion_/.test(f)).length;
+    const built = () => fs.readdirSync(path.join(DRAFT, 'Tai-nguyen', 'Giong-ghi-am')).filter((f) => /^motion_/.test(f)).length;
     const before = built();
     await cmd([{ type: 'export_video', filename: 'mg2.mp4', width: 540, height: 960 }]);
     assert.strictEqual(built(), before, 'Xuất lại phải dùng tệp đã dựng');
@@ -1387,8 +1406,8 @@ const tests = [
     assert(ids.length >= 14, String(ids.length));
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
-      const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (['film', 'xuong'].includes(id)) r.link = 'https://github.com/iamwuyt/capcap-studio'; // hai mục do CapCap viết
+      const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
+      if (/^(film|xuong|phong-cach|may-chu|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/capcap-studio'; // mục do CapCap viết hoặc nền tảng, không phải kho mã
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
     }
@@ -1454,6 +1473,149 @@ const tests = [
     await js(`document.getElementById('aiModal').classList.remove('open');0`);
     await sleep(80);
     assert.deepStrictEqual(await look(), ids.map(() => 'password:Hiện'));
+  }],
+  ['Nền tảng: gắn key, che key, tạo video vào thẳng dự án, sai key và bấm dừng đều báo gọn', async () => {
+    const hub = require(path.join(APP, 'electron', 'gen-hub.js'));
+    const pic = (f) => fs.readFileSync(path.join(MEDIA, f));
+    const mock = require(path.join(APP, 'tests', 'mock', 'platforms.js'))({ mp4: pic('red.mp4'), png: pic('blue.png'), mp3: pic('tone.wav') });
+    hub.setup({ fetch: mock.fetch, fast: 60 });
+    global.nenTang = mock;
+    await openProject(makeProject('NT', [video], media));
+    await openTab('ext');
+    const at = (id) => js(`CapCapExt.view.open = '${id}'; CapCapTools.context().rerender(); 0`);
+    const press = () => js(`document.querySelector('.ext-form [data-act]').click(); 0`);
+    const toast = (re, what) => until(() => js(`[...document.querySelectorAll('.toast')].map((x) => x.textContent).join('|')`).then((t) => re.test(t) && t), what);
+    await at('gen-fal');
+    await press();
+    await toast(/Chưa có key fal\.ai/, 'báo thiếu key');
+    assert.strictEqual(mock.log.length, 0);
+    const setKey = (v) => js(`(() => { const k = document.querySelector('[data-key]'); k.value = '${v}'; k.dispatchEvent(new Event('change')); document.querySelector('[data-test]').click(); })(); 0`);
+    await setKey('sai-khoa-bi-mat');
+    await until(() => js(`document.querySelector('[data-note]').textContent`).then((t) => /key không đúng/.test(t) && !/sai-khoa/.test(t)), 'báo sai key mà không nhắc lại key');
+    await setKey('GOODid:khoa-bi-mat');
+    await until(() => js(`document.querySelector('[data-note]').textContent`).then((t) => t === 'Key dùng được'), 'key đúng');
+    assert.deepStrictEqual(await js(`(() => { const k = document.querySelector('[data-key]'); const a = k.type; document.querySelector('[data-eye]').click(); return [a, k.type]; })()`), ['password', 'text']);
+    if (require('electron').safeStorage.isEncryptionAvailable()) assert(!fs.readFileSync(path.join(userData, 'capcap-config.json'), 'utf8').includes('khoa-bi-mat'), 'Key nền tảng còn nằm dạng chữ');
+    await js(`(() => { const p = document.querySelector('[data-i="prompt"]'); p.value = 'Xe chạy qua cầu'; p.dispatchEvent(new Event('input')); document.querySelectorAll('[data-pic]')[1].click(); })(); 0`);
+    await press();
+    const made = await until(() => js(`CapCapTools.context().state.mediaLibrary.find((m) => m.made === 'gen-fal')`), 'video về dự án');
+    assert(made.type === 'video' && made.filePath.includes('Mo-rong') && fs.existsSync(made.filePath), JSON.stringify(made));
+    const body = mock.log.find((x) => x.method === 'POST').body;
+    assert(body.prompt === 'Xe chạy qua cầu' && /^data:image\/png/.test(body.image_url) && body.aspect_ratio === '9:16', JSON.stringify(body).slice(0, 200));
+    await until(() => js(`!CapCapTools.busy() && CapCapTools.context().state.clips.some((c) => c.mediaId === '${made.id}')`), 'đặt lên dòng thời gian');
+    assert(await js(`Boolean(document.querySelector('[data-made="${made.id}"]'))`), 'Thẻ phải liệt kê thứ vừa tạo');
+    // Bấm dừng giữa chừng
+    mock.reset(); mock.S.slow = 1e9;
+    await press();
+    await until(() => mock.log.some((x) => /status/.test(x.path)), 'đang chờ');
+    assert(await js(`(() => { const j = document.querySelector('.ext-form .tool-job'); return !j.hidden && j.getBoundingClientRect().height > 10; })()`), 'Phải thấy tiến độ');
+    await js(`document.querySelector('.ext-form [data-do="stop"]').click(); 0`);
+    await until(() => js(`!CapCapTools.busy()`), 'dừng');
+    await until(() => mock.log.some((x) => x.method === 'PUT'), 'báo nền tảng hủy');
+    mock.S.slow = 2; mock.reset();
+    // Nền tảng tự thêm bằng cURL
+    await at('gen-khac');
+    await js(`(() => { const put = (k, v) => { const x = document.querySelector('[data-n="' + k + '"]'); x.value = v; x.dispatchEvent(new Event('input')); }; put('name', 'Nhà mới <b>'); put('key', 'GOOD-khoa-rieng'); put('curl', ${JSON.stringify('curl https://api.nha-moi.example/v1/videos -H "Authorization: Bearer sk-cu" -d \'{"prompt": "a cat", "duration": 5}\'')}); })(); 0`);
+    await press();
+    await until(() => js(`document.querySelector('.gen-rows [data-c]') && !document.querySelector('.gen-rows b')`), 'có nền tảng mới, tên lạ không thành thẻ HTML');
+    await js(`(() => { const p = document.querySelector('[data-i="prompt"]'); p.value = 'Một con mèo'; p.dispatchEvent(new Event('input')); })(); 0`);
+    await press();
+    await until(() => js(`CapCapTools.context().state.mediaLibrary.some((m) => m.made === 'gen-khac')`), 'tạo bằng nền tảng tự thêm');
+    const cfg = fs.readFileSync(path.join(userData, 'capcap-config.json'), 'utf8');
+    assert(!cfg.includes('sk-cu'), 'Key trong lệnh dán không được lưu');
+    // Trang lạ không mở được từ app
+    assert.deepStrictEqual(await js(`Promise.all(['https://fal.ai/dashboard/keys.evil.com', 'file:///c:/', 'https://fal.ai/dashboard/keys?x=1'].map((u) => capcapAPI.openSourcePage(u).then((r) => Boolean(r && r.ok !== false && r), () => false)))`), [false, false, false]);
+  }],
+  ['Máy chủ MCP: thêm, kết nối, điền bảng, chạy ra tệp, máy chủ chết giữa chừng, xóa', async () => {
+    const dir = path.join(TMP, 'may chu');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(path.join(MEDIA, 'blue.png'), path.join(dir, 'ket xuat.png'));
+    const conf = { mcpServers: { 'Dựng 3D': { command: process.execPath, args: [path.join(APP, 'tests', 'mock', 'mcp-server.js'), dir], env: { ELECTRON_RUN_AS_NODE: '1' } } } };
+    await js(`CapCapExt.view.open = 'may-chu'; CapCapTools.context().rerender(); 0`);
+    const act = (a) => js(`document.querySelector('.ext-form [data-act="${a}"]').click(); 0`);
+    const idle = (what) => until(() => js(`!CapCapTools.busy()`), what);
+    await js(`(() => { const x = document.querySelector('[data-m="text"]'); x.value = ${JSON.stringify(JSON.stringify(conf))}; x.dispatchEvent(new Event('input')); })(); 0`);
+    await act('them');
+    await until(() => js(`document.querySelector('.ext-form [data-act="noi"]')`).catch(() => false).then(() => js(`Boolean(document.querySelector('.ext-form [data-act="noi"]'))`)), 'thêm xong');
+    await act('noi');
+    await until(() => js(`Boolean(document.querySelector('[data-mt]'))`), 'kết nối, thấy công cụ');
+    assert.strictEqual(await js(`document.querySelectorAll('[data-mt] option').length`), 6);
+    await act('chay');
+    await idle('thiếu ô bắt buộc');
+    assert(await js(`[...document.querySelectorAll('.toast')].some((x) => /Còn thiếu: name/.test(x.textContent))`));
+    await js(`(() => { const x = document.querySelector('[data-a="name"]'); x.value = 'nhà'; x.dispatchEvent(new Event('input')); const y = document.querySelector('[data-a="samples"]'); y.value = '16'; y.dispatchEvent(new Event('input')); })(); 0`);
+    await act('chay');
+    await until(() => js(`CapCapTools.context().state.mediaLibrary.some((m) => m.made === 'may-chu' && m.type === 'image')`), 'ảnh về dự án');
+    await idle('chạy xong');
+    assert(/Xong nhà number/.test(await js(`document.querySelector('.gen-out').textContent`)));
+    await js(`(() => { const x = document.querySelector('[data-mt]'); x.value = 'die'; x.dispatchEvent(new Event('change')); })(); 0`);
+    await act('chay');
+    await idle('máy chủ chết');
+    assert(await js(`[...document.querySelectorAll('.toast')].some((x) => /đã dừng/.test(x.textContent))`), 'Máy chủ chết phải báo');
+    await js(`CapCapGen.sync().then(() => { CapCapTools.context().rerender(); return 0; })`);
+    assert(await js(`Boolean(document.querySelector('.ext-form [data-act="noi"]'))`), 'Chết rồi thì cho kết nối lại');
+    await act('noi');
+    await until(() => js(`Boolean(document.querySelector('[data-mt]'))`), 'kết nối lại');
+  }],
+  ['Agent dùng nền tảng và máy chủ: thiếu key báo ngay, tốn tiền phải được người dùng cho phép', async () => {
+    const mock = global.nenTang;
+    mock.reset();
+    await openProject(makeProject('AG_NT', [video], media));
+    const one = async (a) => (await cmd([a])).results[0];
+    const no = await one({ type: 'gen_media', platform: 'kling', prompt: 'x' });
+    assert(!no.ok && /Chưa có key Kling/.test(no.msg) && /Không hỏi key/.test(no.msg), JSON.stringify(no));
+    assert(!(await one({ type: 'run_tool', tool: 'gen-fal' })).ok, 'Không chạy vòng qua run_tool để khỏi hỏi');
+    assert(!(await one({ type: 'run_tool', tool: 'may-chu', action: 'them' })).ok);
+    const ask = async (yes, keep) => { await until(() => js(`Boolean(document.querySelector('.gen-ask'))`), 'hỏi người dùng'); const t = await js(`document.querySelector('.gen-ask').textContent`); await js(`${keep ? `document.querySelector('.gen-ask input').checked = true;` : ''}document.querySelector('.gen-ask [data-${yes ? 'yes' : 'no'}]').click(); 0`); return t; };
+    const act = { type: 'gen_media', platform: 'fal', kind: 'video', prompt: 'Thuyền trên sông <img src=x onerror=1>', images: ['anh1'], start: 1.5, name: 'Thuyền' };
+    let wait = one(act);
+    const said = await ask(false);
+    assert(/fal\.ai/.test(said) && /Thuyền trên sông <img/.test(said) && /tài khoản của bạn/.test(said), said);
+    assert(!(await wait).ok && !mock.log.some((x) => x.method === 'POST'), 'Từ chối thì không gửi gì đi');
+    wait = one(act);
+    await ask(true, true);
+    const r = await wait;
+    assert(r.ok && r.media.length === 1, JSON.stringify(r));
+    const c = (await state()).clips.find((x) => x.name === 'Thuyền');
+    assert(c && c.start === 1.5 && c.track !== 'V1', JSON.stringify(c));
+    const again = await one({ ...act, addToTimeline: false });
+    assert(again.ok && again.mediaId && !(await js(`Boolean(document.querySelector('.gen-ask'))`)), 'Đã chọn không hỏi lại thì chạy luôn');
+    const list = await one({ type: 'list_extras', kind: 'platform' });
+    assert(list.items.find((x) => x.id === 'fal').ready && !list.items.find((x) => x.id === 'kling').ready && list.items.some((x) => x.server === 'Dựng 3D' && x.tools.length === 6), JSON.stringify(list).slice(0, 300));
+    wait = one({ type: 'mcp_call', server: 'Dựng 3D', tool: 'render_scene', args: { name: 'cầu' }, start: 0 });
+    await ask(true);
+    const m = await wait;
+    assert(m.ok && /Xong cầu/.test(m.text) && m.media.length === 1, JSON.stringify(m));
+    assert(/không có máy chủ/i.test((await one({ type: 'mcp_call', server: 'lạ', tool: 'x' })).msg));
+    for (const f of fs.readdirSync(path.join(BRIDGE, 'results'))) assert(!/bi-mat|khoa-rieng/.test(fs.readFileSync(path.join(BRIDGE, 'results', f), 'utf8')), 'Key lọt ra cầu nối');
+    assert(!/bi-mat|khoa-rieng/.test(fs.readFileSync(path.join(BRIDGE, 'state.json'), 'utf8')));
+    await js(`CapCapExt.view.open = 'may-chu'; CapCapTools.context().openTab('ext'); CapCapTools.context().rerender(); document.querySelector('[data-sdel]').click(); 0`);
+    await until(() => js(`!document.querySelector('[data-sdel]') && Boolean(document.querySelector('[data-m="text"]'))`), 'xóa máy chủ');
+  }],
+  ['Ý tưởng: lấy phong cách từ trang web và ảnh, dùng được ngay cho cảnh, trang lạ không chạm được app', async () => {
+    const hits = [];
+    const web = require('http').createServer((q, s) => { hits.push(q.url); s.setHeader('content-type', 'text/html; charset=utf-8'); s.setHeader('set-cookie', 'a=1'); if (q.url === '/hong') s.statusCode = 403; s.end('<title>Studio Xanh | Trang chủ</title><style>body{margin:0;background:#102a43;color:#f0f4f8;font-family:"Be Vietnam Pro"}h1{font-family:"Playfair Display";font-size:90px}div{width:600px;height:300px;background:#f7b32b}</style><h1>Tiêu đề</h1><div></div><p>Chữ</p><script>window.open("https://a.example");alert(1);document.title+=typeof require+typeof capcapAPI</script>'); });
+    await new Promise((ok) => web.listen(0, '127.0.0.1', ok));
+    const at = `http://127.0.0.1:${web.address().port}`;
+    try {
+      await js(`CapCapExt.view.open = 'phong-cach'; CapCapTools.context().openTab('ext'); CapCapTools.context().rerender(); 0`);
+      const wins = BrowserWindow.getAllWindows().length;
+      await js(`(() => { const x = document.querySelector('[data-l="url"]'); x.value = '${at}/'; x.dispatchEvent(new Event('input')); document.querySelector('.ext-form [data-act]').click(); })(); 0`);
+      const st = await until(() => js(`(CapCapTools.context().state.settings.myStyles || [])[0]`), 'phong cách mới');
+      const near = (h, t) => [1, 3, 5].every((i) => Math.abs(parseInt(h.slice(i, i + 2), 16) - parseInt(t.slice(i, i + 2), 16)) < 14);
+      assert(near(st.pal[0], '#102a43') && near(st.pal[1], '#f7b32b') && /Playfair Display/.test(st.fonts) && st.name === 'Studio Xanh', JSON.stringify(st));
+      await until(() => BrowserWindow.getAllWindows().length === wins, 'đóng cửa sổ chụp trang');
+      const made = await cmd([{ type: 'create_scene', template: 'mo-dau', values: {}, style: st.id, secs: 1 }]);
+      assert(made.ok && made.results[0].ok, JSON.stringify(made.results));
+      const two = await cmd([{ type: 'learn_style', mediaId: 'mi', name: 'Từ ảnh' }]);
+      assert(two.results[0].ok && two.results[0].pal.length >= 1, JSON.stringify(two.results));
+      const bad = await cmd([{ type: 'learn_style', url: `${at}/hong` }]);
+      assert(!bad.results[0].ok && /chặn app mở/.test(bad.results[0].msg), JSON.stringify(bad.results));
+      assert(!(await cmd([{ type: 'learn_style', url: 'file:///etc/passwd' }])).results[0].ok);
+      assert.strictEqual(readJson(path.join(userData, 'capcap-config.json')).settings.myStyles.length, 2);
+      await js(`CapCapExt.view.open = 'phong-cach'; CapCapTools.context().rerender(); document.querySelector('[data-sx]').click(); 0`);
+      assert.strictEqual(await js(`document.querySelectorAll('[data-sx]').length`), 1);
+    } finally { web.close(); web.closeAllConnections(); }
   }],
   ['Xưởng cảnh: Agent vẽ cảnh, sửa lại, hoàn tác, mở lại dự án vẫn sửa được mã nguồn', async () => {
     const p = makeProject('CANH', [video], media);
@@ -1551,7 +1713,9 @@ app.whenReady().then(async () => {
     // Không cần mạng để kiểm thử
     session.defaultSession.webRequest.onBeforeRequest({ urls: ['https://*/*', 'http://*/*'] }, (_d, cb) => cb({ cancel: true }));
     await until(() => fs.existsSync(path.join(BRIDGE, 'state.json')), 'cầu nối tự bật khi khởi động');
+    const only = process.env.CAPCAP_ONLY;
     for (const [name, fn] of tests) {
+      if (only && !only.split('|').some((x) => name.startsWith(x))) continue;
       try {
         await fn();
         console.log(`UI_OK ${name}`);

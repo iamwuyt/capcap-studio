@@ -11,8 +11,10 @@ const motionLocal = require('./motion-local');
 const privateKho = require('./private-kho');
 const mediaTools = require('./media-tools');
 const khoCatalog = require('../renderer/js/kho-catalog');
+const { PAGES: genPages, LINKS: genLinks } = require('../renderer/js/gen-list');
 const { setupRecording } = require('./rec-windows');
 const xuong = require('./scene-studio');
+const dataHome = require('./data-home');
 
 protocol.registerSchemesAsPrivileged([xuong.scheme]);
 
@@ -40,6 +42,10 @@ function getDefaultProjectDir() {
   return candidates[candidates.length - 1];
 }
 
+// Từng loại dữ liệu một thư mục, xem data-home.js
+const homeDirs = () => dataHome.dirsOf(getDefaultProjectDir());
+const fixPaths = (v) => dataHome.fixer(getDefaultProjectDir())(v);
+
 function isInside(rootDir, target) {
   const rel = path.relative(path.resolve(rootDir), path.resolve(String(target || '')));
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
@@ -64,7 +70,7 @@ function getDirSizeBytes(dirPath) {
   return total;
 }
 
-const SECRET_KEYS = ['geminiKey', 'groqKey', 'claudeKey', 'pixabayKey', 'freesoundKey', 'githubToken'];
+const SECRET_KEYS = ['geminiKey', 'groqKey', 'claudeKey', 'pixabayKey', 'freesoundKey', 'githubToken', 'genKeys', 'mcpServers'];
 
 function canEncrypt() {
   try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
@@ -165,11 +171,26 @@ app.on('second-instance', () => {
   mainWindow.focus();
 });
 
+// Dọn cách xếp thư mục cũ trước khi mở cửa sổ, để mọi đường dẫn app đọc ra đã là chỗ mới
+const homeNote = [];
+function tidyHome() {
+  try {
+    const base = getDefaultProjectDir();
+    const log = dataHome.tidy(base);
+    if (!log.moved && !log.projects) return;
+    const raw = readRawConfig();
+    const { secureKeys, ...rest } = raw;
+    const next = dataHome.fixer(base)(rest);
+    if (JSON.stringify(next) !== JSON.stringify(rest)) writeJsonAtomic(getConfigPath(), { ...next, secureKeys });
+    homeNote.push(`Đã xếp lại thư mục dữ liệu${log.projects ? `, ${log.projects} dự án nằm trong Du-an` : ''}`);
+  } catch (err) { console.error('Không xếp lại được thư mục:', err.message); }
+}
 app.whenReady().then(async () => {
   if (!hasInstanceLock) return;
   // Bản mới đã tải từ lần trước: cài rồi mở lại, không hiện cửa sổ cũ
   if (await applyPendingUpdate()) return;
   finishPortableSwap();
+  tidyHome();
   // Chuyển khóa API đang lưu dạng chữ sang dạng mã hóa ngay lần mở đầu
   if (canEncrypt() && SECRET_KEYS.some((k) => readRawConfig()[k])) saveConfig({});
   const cfg = loadConfig();
@@ -208,6 +229,8 @@ ipcMain.handle('config:get', () => {
   return {
     ...loadConfig(),
     defaultProjectDir: getDefaultProjectDir(),
+    projectsDir: homeDirs().projects,
+    homeNote: homeNote.splice(0)[0] || '',
     platform: process.platform,
     appVersion: app.getVersion()
   };
@@ -236,7 +259,7 @@ ipcMain.handle('screen:list-sources', async () => {
   })).filter((s) => s.isScreen || !/^(CapCap|Đang ghi|Chọn vùng)$/.test(s.name));
 });
 
-const mediaCacheDir = () => path.join(getDefaultProjectDir(), '_media_cache');
+const mediaCacheDir = () => homeDirs().cache;
 
 // Tệp webm ghi trực tiếp không có thời lượng và mục lục, tua sẽ khựng: đóng gói lại không nén lại
 function remuxWebm(raw, target) {
@@ -261,7 +284,7 @@ ipcMain.handle('library:import', async (_e, relPath) => {
   const root = path.join(__dirname, '..', 'assets', 'library');
   const src = path.resolve(root, String(relPath || ''));
   if (!isInside(root, src) || !fs.existsSync(src)) return { ok: false };
-  const dir = path.join(getDefaultProjectDir(), '_library');
+  const dir = homeDirs().library;
   const filePath = path.join(dir, path.basename(src));
   if (!fs.existsSync(filePath)) {
     fs.mkdirSync(dir, { recursive: true });
@@ -273,7 +296,7 @@ ipcMain.handle('library:import', async (_e, relPath) => {
 ipcMain.handle('audio:search-free', (_e, params) => freeAudio.search(params || {}));
 ipcMain.handle('audio:download-free', async (_e, item) => {
   try {
-    const filePath = await freeAudio.download(item || {}, path.join(getDefaultProjectDir(), '_library', 'online'));
+    const filePath = await freeAudio.download(item || {}, homeDirs().online);
     return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
   } catch (err) {
     return { ok: false, error: err.message };
@@ -283,7 +306,7 @@ ipcMain.handle('audio:download-free', async (_e, item) => {
 const onlineCacheDir = () => path.join(app.getPath('userData'), 'online-cache');
 const libraryFile = async (load) => {
   try {
-    const filePath = await load(path.join(getDefaultProjectDir(), '_library'));
+    const filePath = await load(homeDirs().library, homeDirs().online);
     return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
   } catch (err) {
     return { ok: false, status: err.status || 0, error: err.message };
@@ -296,10 +319,10 @@ ipcMain.handle('online:search', (_e, params) => {
     ? online.searchFreesound({ ...p, key: cfg.freesoundKey }, onlineCacheDir())
     : online.searchPixabay({ ...p, key: cfg.pixabayKey }, onlineCacheDir());
 });
-ipcMain.handle('online:download', (_e, item) => libraryFile((dir) => online.download(item || {}, path.join(dir, 'online'))));
+ipcMain.handle('online:download', (_e, item) => libraryFile((_dir, down) => online.download(item || {}, down)));
 ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
 ipcMain.handle('online:open-page', (_e, url) => {
-  if (/^https:\/\/(aistudio\.google\.com\/|platform\.claude\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
+  if (genPages.has(String(url || '')) || /^https:\/\/(aistudio\.google\.com\/|platform\.claude\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
 });
 ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
   ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))
@@ -366,7 +389,7 @@ ipcMain.handle('rieng:pic', khoTry(async (e, id) => {
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');
 const colorOf = async (file) => (await ffmpegEngine.probeMedia(String(file || '')).catch(() => ({}))).color || '';
 const toolTmpDir = () => path.join(app.getPath('userData'), 'tool-tmp');
-const toolOutDir = () => path.join(getDefaultProjectDir(), '_library', 'cong-cu');
+const toolOutDir = () => homeDirs().tools;
 const sendTool = (data) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mt:progress', data); };
 const safely = (fn) => async (_e, ...args) => { try { return await fn(...args); } catch (err) { return { ok: false, error: err.message }; } };
 ipcMain.handle('mt:frames-open', safely(async (p) => mediaTools.framesOpen(ffmpegBin(), { ...p, color: await colorOf(p && p.file) })));
@@ -451,7 +474,7 @@ ipcMain.handle('dialog:pick-ffmpeg', async () => {
 // Thư mục xuất mặc định: theo Cài đặt, không ghi được thì về <thư mục dự án>/Video-xuat
 function getExportDir() {
   const cfg = loadConfig();
-  for (const dir of [cfg.settings && cfg.settings.exportDir, path.join(getDefaultProjectDir(), 'Video-xuat')].filter(Boolean)) {
+  for (const dir of [cfg.settings && cfg.settings.exportDir, homeDirs().exports].filter(Boolean)) {
     try {
       fs.mkdirSync(dir, { recursive: true });
       fs.accessSync(dir, fs.constants.W_OK);
@@ -494,7 +517,7 @@ ipcMain.handle('project:save', async (_e, projectData, targetPath) => {
   const projName = (projectData && projectData.project && projectData.project.name) || projectData.name || 'CapCap-Project';
   if (!filePath) {
     const safeName = projName.replace(/[\\/:*?"<>|]/g, '_').replace(/^[._]+|[. ]+$/g, '') || 'CapCap-Project';
-    const dir = path.join(getDefaultProjectDir(), safeName);
+    const dir = path.join(homeDirs().projects, safeName);
     fs.mkdirSync(dir, { recursive: true });
     filePath = path.join(dir, 'project.capcap');
   } else {
@@ -556,16 +579,16 @@ function scanProjectFolder(scanDir) {
 }
 
 ipcMain.handle('project:list-recent', () => {
-  return scanProjectFolder(getDefaultProjectDir());
+  return [homeDirs().projects, getDefaultProjectDir()].flatMap(scanProjectFolder).sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 });
 
 ipcMain.handle('project:list-trash', () => {
-  return scanProjectFolder(path.join(getDefaultProjectDir(), '_trash'));
+  return scanProjectFolder(homeDirs().trash);
 });
 
 ipcMain.handle('project:trash', (_e, dirPath) => {
   if (!isProjectDir(dirPath)) return { ok: false };
-  const trashDir = path.join(getDefaultProjectDir(), '_trash');
+  const trashDir = homeDirs().trash;
   fs.mkdirSync(trashDir, { recursive: true });
   const base = path.basename(dirPath);
   const dest = path.join(trashDir, `${base}_${Date.now()}`);
@@ -575,7 +598,8 @@ ipcMain.handle('project:trash', (_e, dirPath) => {
 
 ipcMain.handle('project:restore', (_e, trashItemDir) => {
   if (!isProjectDir(trashItemDir)) return { ok: false };
-  const baseDir = getDefaultProjectDir();
+  const baseDir = homeDirs().projects;
+  fs.mkdirSync(baseDir, { recursive: true });
   const rawBase = path.basename(trashItemDir).replace(/_\d{10,}$/, '');
   let dest = path.join(baseDir, rawBase);
   if (fs.existsSync(dest)) dest = path.join(baseDir, `${rawBase}_${Date.now().toString().slice(-4)}`);
@@ -584,7 +608,7 @@ ipcMain.handle('project:restore', (_e, trashItemDir) => {
 });
 
 ipcMain.handle('project:empty-trash', () => {
-  const trashDir = path.join(getDefaultProjectDir(), '_trash');
+  const trashDir = homeDirs().trash;
   if (fs.existsSync(trashDir)) {
     fs.rmSync(trashDir, { recursive: true, force: true });
     fs.mkdirSync(trashDir, { recursive: true });
@@ -593,9 +617,10 @@ ipcMain.handle('project:empty-trash', () => {
 });
 
 ipcMain.handle('project:open-path', (_e, filePath) => {
+  filePath = filePath ? fixPaths(String(filePath)) : '';
   if (!filePath || !fs.existsSync(filePath)) return null;
   const raw = fs.readFileSync(filePath, 'utf8');
-  return { filePath, data: JSON.parse(raw) };
+  return { filePath, data: fixPaths(JSON.parse(raw)) };
 });
 
 ipcMain.handle('project:delete', (_e, dirPath) => {
@@ -615,9 +640,7 @@ ipcMain.handle('dialog:pick-folder', async (_e, defaultPath) => {
 });
 
 ipcMain.handle('app:get-cache-info', () => {
-  const baseDir = getDefaultProjectDir();
-  const cacheDir = path.join(baseDir, '_media_cache');
-  const proxyDir = path.join(baseDir, '_proxy');
+  const { cache: cacheDir, proxy: proxyDir } = homeDirs();
   return {
     cacheBytes: getDirSizeBytes(cacheDir),
     proxyBytes: getDirSizeBytes(proxyDir),
@@ -626,9 +649,9 @@ ipcMain.handle('app:get-cache-info', () => {
   };
 });
 
-function collectProjectText(baseDir) {
+function collectProjectText() {
   let text = '';
-  for (const root of [baseDir, path.join(baseDir, '_trash')]) {
+  for (const root of [getDefaultProjectDir(), homeDirs().projects, homeDirs().trash]) {
     if (!fs.existsSync(root)) continue;
     for (const d of fs.readdirSync(root)) {
       const p = path.join(root, d, 'project.capcap');
@@ -639,12 +662,11 @@ function collectProjectText(baseDir) {
 }
 
 ipcMain.handle('app:clear-cache', (_e, target = 'cache') => {
-  const baseDir = getDefaultProjectDir();
-  const dir = target === 'proxy' ? path.join(baseDir, '_proxy') : path.join(baseDir, '_media_cache');
+  const dir = target === 'proxy' ? homeDirs().proxy : mediaCacheDir();
   const before = getDirSizeBytes(dir);
   if (fs.existsSync(dir)) {
-    // _media_cache chứa giọng đọc, ghi âm, B-Roll đang dùng: giữ tệp còn được dự án nhắc tới hoặc mới tạo trong 24 giờ
-    const refs = target === 'proxy' ? '' : collectProjectText(baseDir);
+    // Thư mục này chứa giọng đọc, ghi âm, B-Roll đang dùng: giữ tệp còn được dự án nhắc tới hoặc mới tạo trong 24 giờ
+    const refs = target === 'proxy' ? '' : collectProjectText();
     for (const f of fs.readdirSync(dir)) {
       const full = path.join(dir, f);
       try {
@@ -659,13 +681,13 @@ ipcMain.handle('app:clear-cache', (_e, target = 'cache') => {
 ipcMain.handle('project:open', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
     title: 'Mở dự án CapCap',
-    defaultPath: getDefaultProjectDir(),
+    defaultPath: fs.existsSync(homeDirs().projects) ? homeDirs().projects : getDefaultProjectDir(),
     properties: ['openFile'],
     filters: [{ name: 'Dự án CapCap', extensions: ['capcap', 'json'] }]
   });
   if (res.canceled || !res.filePaths[0]) return null;
   const raw = fs.readFileSync(res.filePaths[0], 'utf8');
-  return { filePath: res.filePaths[0], data: JSON.parse(raw) };
+  return { filePath: res.filePaths[0], data: fixPaths(JSON.parse(raw)) };
 });
 
 ipcMain.handle('shell:open-path', async (_e, targetPath) => {
@@ -680,7 +702,7 @@ ipcMain.handle('shell:open-path', async (_e, targetPath) => {
 });
 
 ipcMain.handle('media:save-buffer', async (_e, { filename, base64 }) => {
-  const dir = path.join(getDefaultProjectDir(), '_media_cache');
+  const dir = mediaCacheDir();
   fs.mkdirSync(dir, { recursive: true });
   const safeName = String(filename || 'media.bin').replace(/[\\/:*?"<>|]/g, '_');
   const filePath = path.join(dir, `${Date.now()}_${safeName}`);
@@ -769,7 +791,7 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
 // ===== Mở rộng: công cụ mã nguồn mở tải về khi cần =====
 const extTools = require('./ext-tools');
 extTools.setup({ root: path.join(app.getPath('userData'), 'mo-rong'), ffmpeg: ffmpegBin, colorOf, fetch: (u, o) => net.fetch(u, o), node: process.execPath });
-const extOutDir = () => path.join(getDefaultProjectDir(), '_library', 'mo-rong');
+const extOutDir = () => homeDirs().ext;
 const sendExt = (d) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('ext:progress', d); };
 const extRun = (fn) => safely(async (p) => { const r = await fn({ ...(p || {}), dir: extOutDir() }, sendExt); return r.filePath ? { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) } : r; });
 ipcMain.handle('ext:status', () => extTools.status());
@@ -803,6 +825,55 @@ ipcMain.handle('canh:look', safely((p) => xuong.look(electronKit, sceneReq(p))))
 ipcMain.handle('canh:bake', safely(async (p) => { const r = await xuong.bake(electronKit, { ...sceneReq(p), dir: extOutDir() }, (v) => sendExt({ id: 'canh', note: 'Đang quay cảnh', value: v })); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; }));
 ipcMain.handle('canh:cancel', () => xuong.cancel());
 app.on('before-quit', () => xuong.close());
+
+// ===== Nền tảng tạo ảnh, video, giọng và máy chủ MCP =====
+const genHub = require('./gen-hub');
+const mcp = require('./mcp-client');
+genHub.setup({ fetch: (u, o) => net.fetch(u, o) });
+mcp.setup({ fetch: (u, o) => net.fetch(u, o), uv: () => extTools.uvPath(), app: app.getVersion() });
+const genKeys = () => { const c = loadConfig(); let k = {}; try { k = JSON.parse(c.genKeys || '{}'); } catch (_) { /* chưa có */ } return { ...k, geminiKey: c.geminiKey || '' }; };
+const genCustom = (id) => (loadConfig().genCustom || []).find((x) => x && x.id === id);
+const keyFor = (id) => { const p = genHub.PROVIDERS[id]; return genKeys()[p ? p.keyName : `khac:${id}`] || ''; };
+const mcpList = () => { try { const l = JSON.parse(loadConfig().mcpServers || '[]'); return Array.isArray(l) ? l : []; } catch (_) { return []; } };
+const mcpSave = (list) => saveConfig({ mcpServers: list.length ? JSON.stringify(list) : '' });
+const withProbe = async (files) => Promise.all((files || []).map(async (f) => ({ ...f, probe: await ffmpegEngine.probeMedia(f.filePath).catch(() => null) })));
+const genNote = (note, value) => sendExt({ id: 'gen', note, value });
+ipcMain.handle('gen:run', safely(async (p) => {
+  const custom = genHub.PROVIDERS[p && p.provider] ? null : genCustom(p && p.provider);
+  const r = await genHub.run(p || {}, { key: keyFor(p && p.provider), custom, dir: extOutDir(), onProgress: genNote });
+  return { ok: true, files: await withProbe(r.files) };
+}));
+ipcMain.handle('gen:cancel', (_e, token) => { genHub.cancel(token ? String(token) : ''); mcp.stop(); });
+ipcMain.handle('gen:test', safely((id, key) => genHub.test(String(id), key)));
+ipcMain.handle('gen:voices', safely((id) => genHub.voices(String(id), keyFor(String(id)))));
+ipcMain.handle('gen:params', safely((id, model) => genHub.params(String(id), String(model || ''), keyFor(String(id)))));
+ipcMain.handle('gen:look', safely((url) => require('./page-look').look(electronKit, url, { allowLocal: !app.isPackaged })));
+ipcMain.handle('gen:recipe', safely((text) => ({ ok: true, recipe: genHub.recipe(text) })));
+// Lệnh chạy máy chủ chỉ lấy từ cấu hình người dùng đã lưu, lệnh của Agent không tự thêm được
+ipcMain.handle('mcp:list', () => { const live = mcp.status(); return mcpList().map((x) => ({ id: x.id, name: x.name, where: x.url || [x.command, ...(x.args || [])].join(' '), hasKey: Boolean(x.key), web: Boolean(x.url), live: Boolean(live[x.id]), tools: live[x.id] ? live[x.id].tools : [] })); });
+ipcMain.handle('mcp:add', safely((text, key) => {
+  const list = mcpList();
+  const added = mcp.parse(text).map((c, i) => ({ ...c, id: `m${Date.now().toString(36)}${i}`, key: String(key || '').trim() }));
+  for (const c of added) { const k = list.findIndex((x) => x.name === c.name); if (k >= 0) { mcp.close(list[k].id); list.splice(k, 1); } list.push(c); }
+  mcpSave(list.slice(-20));
+  return { ok: true, ids: added.map((x) => x.id) };
+}));
+ipcMain.handle('mcp:remove', safely((id) => { mcp.close(String(id)); mcpSave(mcpList().filter((x) => x.id !== id)); return { ok: true }; }));
+ipcMain.handle('mcp:connect', safely(async (id) => {
+  const c = mcpList().find((x) => x.id === id);
+  if (!c) throw new Error('Không có máy chủ này');
+  try { return await mcp.connect(c.id, c, { onProgress: genNote }); } catch (err) { return { ok: false, error: err.message, need: err.need || '' }; }
+}));
+ipcMain.handle('mcp:close', (_e, id) => mcp.close(String(id)));
+ipcMain.handle('mcp:call', safely(async (id, tool, args) => { const r = await mcp.call(String(id), String(tool), args || {}, { dir: extOutDir(), onProgress: genNote }); return { ...r, files: await withProbe(r.files) }; }));
+// Lệnh cài lấy từ danh sách của app, giao diện chỉ gửi mã phần mềm
+ipcMain.handle('mcp:prep', safely(async (id) => {
+  const x = genLinks.find((l) => l.id === id && l.prep);
+  if (!x) throw new Error('Phần mềm này không cần cài thêm');
+  try { return await mcp.prep(x.prep, { onProgress: genNote }); } catch (err) { return { ok: false, error: x.miss && new RegExp(x.miss[0], 'i').test(err.log || '') ? x.miss[1] : err.message, need: err.need || '' }; }
+}));
+ipcMain.handle('mcp:uv', safely(() => extTools.installUv(sendExt)));
+app.on('before-quit', () => { genHub.cancel(); mcp.closeAll(); });
 
 ipcMain.handle('ffmpeg:join-scene', safely((job, i, n) => ffmpegEngine.joinScenes({ ...job, stabDir: stabDir(), videoFxDir: videoFxDir() }, Number(i), Math.max(2, Math.min(240, Math.round(Number(n)))), toolTmpDir())));
 const motionCache = require('./motion-cache');
@@ -857,7 +928,7 @@ let bridgePruneTimer = null;
 const bridgeProcessedFiles = new Set();
 
 function getGeminiBridgeDir() {
-  return path.join(getDefaultProjectDir(), '_gemini_bridge');
+  return homeDirs().bridge;
 }
 
 function ensureGeminiBridgeDirs() {
@@ -1125,12 +1196,12 @@ ipcMain.handle('bridge:probe-file', async (_e, filePath) => {
   };
 });
 
-// ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\_shared_assets) =================
+// ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\Kho-chung) =================
 const SHARED_ASSET_CATS = ['audio', 'sfx', 'font', 'motion', 'effect', 'transition', 'filter', 'sticker', 'meme', 'overlay', 'bg'];
 const SHARED_TYPES = [['audio', /\.(mp3|wav|aac|m4a|flac|ogg)$/i], ['image', /\.(png|jpe?g|webp|gif|bmp)$/i], ['video', /\.(mp4|mov|webm|m4v|mkv|avi)$/i], ['lut', /\.cube$/i], ['font', /\.(ttf|otf|zip)$/i]];
 
 function getSharedAssetsDir() {
-  const root = path.join(getDefaultProjectDir(), '_shared_assets');
+  const root = homeDirs().shared;
   try {
     fs.mkdirSync(root, { recursive: true });
     SHARED_ASSET_CATS.forEach((c) => fs.mkdirSync(path.join(root, c), { recursive: true }));
@@ -1143,7 +1214,7 @@ ipcMain.handle('ffmpeg:benchmark-gpu', async () => {
 });
 
 ipcMain.handle('ffmpeg:generate-proxy', async (_e, { sourcePath, force, lite, audio }) => {
-  const proxyDir = path.join(getDefaultProjectDir(), '_proxy');
+  const proxyDir = homeDirs().proxy;
   return ffmpegEngine.generateProxyVideo(sourcePath, proxyDir, { force: Boolean(force), lite: Boolean(lite), audio: Boolean(audio) }).catch((err) => ({ ok: false, error: err.message }));
 });
 
@@ -1396,7 +1467,7 @@ ipcMain.handle('app:check-updates', async () => {
   // electron-builder xóa khóa "build" khỏi package.json khi đóng gói, nên đọc từ "updateRepo"
   const res = await updaterService.checkForUpdates({
     currentVersion: app.getVersion(),
-    localUpdatesDir: path.join(getDefaultProjectDir(), '_updates'),
+    localUpdatesDir: homeDirs().updates,
     githubRepo: String(require('../package.json').updateRepo || ''),
     portable: Boolean(portableExe()),
     shell: global.CAPCAP_SHELL || ''
@@ -1498,7 +1569,7 @@ ipcMain.handle('app:open-update', async (_e, target) => {
     await shell.openExternal(target);
     return { ok: true };
   }
-  const updatesDir = path.join(getDefaultProjectDir(), '_updates');
+  const updatesDir = homeDirs().updates;
   if (isInside(updatesDir, target) && /\.exe$/i.test(target) && fs.existsSync(target)
     && updaterService.verifyLocalInstaller(updatesDir, target)) {
     const ask = await dialog.showMessageBox(mainWindow, {

@@ -62,8 +62,8 @@ const tools = () => [
   },
   {
     name: 'capcap_extras',
-    description: 'Tra tab Mở rộng của CapCap trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
-    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'guide'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
+    description: 'Tra tab Mở rộng của CapCap trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {

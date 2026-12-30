@@ -245,7 +245,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     delete env.ELECTRON_RUN_AS_NODE;
     const args = [path.join(__dirname, 'ui')];
     if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');
-    const r = hasXvfb ? spawnSync('xvfb-run', ['-a', electronBin, ...args], { env, encoding: 'utf8', timeout: 400000 }) : spawnSync(electronBin, args, { env, encoding: 'utf8', timeout: 400000 });
+    const r = hasXvfb ? spawnSync('xvfb-run', ['-a', electronBin, ...args], { env, encoding: 'utf8', timeout: 900000 }) : spawnSync(electronBin, args, { env, encoding: 'utf8', timeout: 900000 });
     const lines = String(r.stdout || '').split(/\r?\n/).filter((l) => l.startsWith('UI_'));
     lines.forEach((l) => console.log(`  ${l.replace('UI_OK', 'OK').replace('UI_LOI', 'LOI')}`));
     assert.strictEqual(r.status, 0, `Kiểm thử giao diện lỗi (mã ${r.status}) ${String(r.stderr || '').slice(-600)}`);
