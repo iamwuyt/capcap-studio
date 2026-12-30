@@ -1232,6 +1232,11 @@ const tests = [
     assert(took < 8000, `Lệnh 50 thao tác mất ${took} ms`);
     console.log(`  50 thao tác: ${took} ms`);
     assert(await js(`document.querySelectorAll('[data-clip-id]').length`) === st.clips.length, 'Timeline phải vẽ đủ sau khi xong');
+    // Thông báo không được đè lên thanh Chấp nhận / Hoàn tác
+    await js(`document.getElementById('btnZoomIn').click();document.getElementById('toastEl').textContent = 'Thông báo thử';document.getElementById('toastEl').classList.add('show');0`); await sleep(300);
+    const gap = JSON.parse(await js(`(() => { const b = document.getElementById('geminiDiffBar').getBoundingClientRect(); const t = document.getElementById('toastEl').getBoundingClientRect(); return JSON.stringify([b.height, b.top - t.bottom]); })()`));
+    assert(gap[0] > 10 && gap[1] >= 4, `Thông báo đè lên thanh Agent: ${gap}`);
+    fs.writeFileSync(path.join(TMP, 'thanh.png'), (await win.webContents.capturePage()).toPNG());
     await js(`document.getElementById('btnUndo').click();0`); await sleep(400);
     assert.strictEqual((await state()).clips.length, 0, 'Một lần hoàn tác phải trả lại cả loạt');
     // Tìm, sắp xếp, thay nguồn, bỏ đoạn, khôi phục khi lỗi

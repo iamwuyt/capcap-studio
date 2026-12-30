@@ -688,7 +688,8 @@
       ctx.onGeminiDiffReady(beforeClipsSnapshot, diff, options.agent || 'Gemini');
     }
 
-    if (logs.length > 0 && typeof showToast === 'function' && options.silentToast !== true) {
+    // Thanh Chấp nhận / Hoàn tác đã báo có thay đổi thì không báo thêm lần nữa
+    if (!diff.changed && logs.length > 0 && typeof showToast === 'function' && options.silentToast !== true) {
       showToast(`Agent đã thực thi ${logs.length} thao tác`);
     }
 

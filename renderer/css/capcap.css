@@ -4843,3 +4843,9 @@ img.motion-demo { object-fit: contain; display: block; }
 .ai-ed-msg > div { white-space: pre-line; }
 .ai-ed-actions { flex-wrap: wrap; }
 .ai-ed-undo-btn.main { background: var(--cyan); border-color: var(--cyan); color: #04262a; font-weight: 600; }
+
+/* Thanh thay đổi của Agent đang mở thì thông báo nằm phía trên, không đè lên nhau */
+.gemini-diff-bar { max-width: calc(100vw - 32px); }
+.gemini-diff-bar > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gemini-diff-bar > button { flex-shrink: 0; }
+.gemini-diff-bar.open ~ .toast { bottom: 64px; }
