@@ -1960,6 +1960,7 @@ const tests = [
     const kv = (n) => readJson(path.join(userData, 'cong-cu-anh', `${n}.json`));
     assert(kv('icon').spotify && kv('nen').length === 1 && kv('slide').folder === 'Tự học');
   }],
+  ...require('./lop')({ js, cmd, until, sleep, anh, openTab, openProject, makeProject, TMP, MEDIA, click }),
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]
