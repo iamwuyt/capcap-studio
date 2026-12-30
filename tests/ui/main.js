@@ -1149,7 +1149,7 @@ const tests = [
     await openProject(makeProject('KC', [{ ...video, duration: 3 }], media));
     await openTab('media');
     await js(`document.querySelector('[data-msub="shared"]').click();0`);
-    await until(() => js(`document.querySelectorAll('[data-scat]').length === 11`), 'đủ mục kho chung');
+    await until(() => js(`document.querySelectorAll('[data-scat]').length === 12`), 'đủ mục kho chung');
     const cat = async (id) => { await js(`document.querySelector('[data-scat="${id}"]').click();0`); await sleep(120); };
     const openWas = dialog.showOpenDialog;
     const trashWas = shell.trashItem;

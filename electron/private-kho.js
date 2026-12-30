@@ -7,6 +7,7 @@ const online = require('./online-assets');
 const REPO = /^[\w.-]{1,39}\/[\w.-]{1,100}$/;
 const cleanRepo = (v) => String(v || '').trim().replace(/^https:\/\/github\.com\//i, '').replace(/\.git$/i, '').replace(/\/+$/, '');
 const text = (v, n = 60) => String(v || '').replace(/[\u0000-\u001f<>"'`\\]/g, '').trim().slice(0, n);
+const safeName = (v) => text(v).normalize('NFC').replace(/[\\/:*?|]/g, '').replace(/[. ]+$/, '');
 const num = (v, lo, hi, d) => { const x = Number(v); return Number.isFinite(x) ? Math.max(lo, Math.min(hi, x)) : d; };
 
 const WHY = { 401: 'Mã truy cập sai hoặc đã hết hạn', 403: 'Mã truy cập không có quyền đọc repo này', 404: 'Không thấy repo, hoặc mã chưa được cấp quyền cho repo này' };
@@ -45,12 +46,15 @@ function normalize(raw) {
   const motion = (Array.isArray(raw && raw.motion) ? raw.motion : []).slice(0, 3000)
     .filter((m) => m && /^[0-9a-f]{12}$/.test(m.id) && /^(mov|webm|mp4|m4v)$/.test(m.ext))
     .map((m) => ({ id: m.id, ext: m.ext, name: text(m.name) || 'Motion', duration: num(m.duration, 0.1, 3600, 4), width: num(m.width, 2, 8192, 1080), height: num(m.height, 2, 8192, 1920), hasAlpha: Boolean(m.hasAlpha), hasAudio: Boolean(m.hasAudio), size: num(m.size, 0, 1e9, 0), thumb: /^data:image\/webp;base64,[A-Za-z0-9+/=]{20,200000}$/.test(m.thumb) ? m.thumb : '' }));
-  return { fonts, motion };
+  const pics = (Array.isArray(raw && raw.pics) ? raw.pics : []).slice(0, 5000)
+    .filter((x) => x && /^[0-9a-f]{12}$/.test(x.id) && ['sticker', 'meme'].includes(x.kind) && /^(png|webp|jpg|mp4|webm)$/.test(x.ext) && text(x.name) && (!x.drive || /^[\w-]{20,80}$/.test(x.drive)))
+    .map((x) => ({ id: x.id, kind: x.kind, ext: x.ext, type: /^(mp4|webm)$/.test(x.ext) ? 'video' : 'image', name: safeName(x.name), cat: safeName(x.cat) || 'Khác', duration: num(x.duration, 0.1, 3600, 3), size: num(x.size, 0, 1e9, 0), ...(x.drive ? { drive: x.drive } : {}), ...(/^data:image\/webp;base64,[A-Za-z0-9+/=]{20,40000}$/.test(x.thumb) ? { thumb: x.thumb } : {}) }));
+  return { fonts, motion, pics };
 }
 
 const cacheFile = (dir) => path.join(dir, 'kho-rieng.json');
 function cached(dir, repo) {
-  try { const c = JSON.parse(fs.readFileSync(cacheFile(dir), 'utf8')); return c.repo === repo ? normalize(c.data) : { fonts: [], motion: [] }; } catch (_) { return { fonts: [], motion: [] }; }
+  try { const c = JSON.parse(fs.readFileSync(cacheFile(dir), 'utf8')); return c.repo === repo ? normalize(c.data) : { fonts: [], motion: [], pics: [] }; } catch (_) { return { fonts: [], motion: [], pics: [] }; }
 }
 
 async function refresh({ repo, token }, dir, make = module.exports.getter) {
@@ -81,4 +85,27 @@ async function getMotion({ repo, token }, item, motionDir, onProgress = () => {}
   return { ...rest, src };
 }
 
-module.exports = { REPO, cleanRepo, normalize, cached, refresh, getFont, getMotion, getter };
+// Sticker nằm trên Google Drive mở công khai: lấy ảnh gốc qua máy chủ ảnh của Google, không gửi kèm mã truy cập
+function driveGet(url) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(url);
+    if (u.protocol !== 'https:' || u.hostname !== 'lh3.googleusercontent.com') { reject(new Error('Địa chỉ không hợp lệ')); return; }
+    const req = https.get(url, { timeout: 60000, headers: { 'User-Agent': 'CapCap-Studio' } }, (res) => {
+      if (res.statusCode === 200 && /^image\//.test(res.headers['content-type'] || '')) { resolve(res); return; }
+      res.resume();
+      reject(new Error(res.statusCode === 429 ? 'Google Drive đang giới hạn, thử lại sau ít phút' : 'Không lấy được ảnh từ Google Drive, kiểm tra thư mục còn chia sẻ công khai'));
+    });
+    req.on('error', () => reject(new Error('Không kết nối được Google Drive')));
+    req.on('timeout', () => req.destroy());
+  });
+}
+const picPath = (item, dirOf) => path.join(dirOf(item.kind), item.cat, `${item.name}.${item.ext}`);
+async function getPic({ repo, token }, item, dirOf, onProgress = () => {}, make = module.exports.getter) {
+  const target = picPath(item, dirOf);
+  const step = (done, total) => onProgress(Math.round((done / (total || item.size || done)) * 100));
+  if (item.drive) await online.saveTo(`https://lh3.googleusercontent.com/d/${item.drive}=s0`, target, module.exports.driveGet, step);
+  else await online.saveTo(fileUrl(cleanRepo(repo), `meme/${item.id}.${item.ext}`), target, make(token), step);
+  return target;
+}
+
+module.exports = { getPic, picPath, driveGet, REPO, cleanRepo, normalize, cached, refresh, getFont, getMotion, getter };

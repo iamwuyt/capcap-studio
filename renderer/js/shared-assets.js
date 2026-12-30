@@ -10,6 +10,7 @@
     { id: 'transition', label: 'Chuyển tiếp' },
     { id: 'filter', label: 'Bộ lọc' },
     { id: 'sticker', label: 'Nhãn dán' },
+    { id: 'meme', label: 'Meme' },
     { id: 'overlay', label: 'Lớp phủ' },
     { id: 'bg', label: 'Nền' }
   ];

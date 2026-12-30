@@ -32,6 +32,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     refresh: () => ipcRenderer.invoke('rieng:refresh'),
     font: (face) => ipcRenderer.invoke('rieng:font', face),
     motion: (id) => ipcRenderer.invoke('rieng:motion', id),
+    pic: (id) => ipcRenderer.invoke('rieng:pic', id),
     onProgress: (cb) => ipcRenderer.on('rieng:progress', (_e, d) => cb(d))
   },
   listFonts: () => ipcRenderer.invoke('fonts:list'),

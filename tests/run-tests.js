@@ -336,6 +336,16 @@ const vFilter = ffmpegEngine.buildVideoFilterForClip({
 }, 1080, 1920, 30);
 assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=') && vFilter.includes('gblur=') && vFilter.includes('mix=inputs=2') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
 
+// Bộ sticker và meme riêng: danh mục từ mạng phải qua kiểm, tên không thoát được khỏi thư mục Kho chung
+{
+  const kho = require('../electron/private-kho');
+  const ok = { id: 'a'.repeat(12), kind: 'sticker', ext: 'png', name: 'Thỏ vui', cat: 'Buồn & khóc', drive: '1BfaLAgC-lWnC1cj2EFWcGaFUTQf-dgJf' };
+  const { pics } = kho.normalize({ pics: [ok, { ...ok, ext: 'exe' }, { ...ok, id: '../x' }, { ...ok, drive: 'a/../b' }, { ...ok, name: '../../thoat', cat: '..' }, { ...ok, kind: 'meme', ext: 'mp4', thumb: 'javascript:1' }] });
+  assert.strictEqual(pics.length, 3);
+  assert(pics[2].type === 'video' && !pics[2].thumb);
+  pics.forEach((p) => assert(path.resolve(kho.picPath(p, (k) => `/kho/${k}`)).startsWith(`/kho/${p.kind}/`), kho.picPath(p, (k) => `/kho/${k}`)));
+}
+
 // Giảm nhiễu, luồng quang học: dựng ra tệp riêng rồi thay phần hình, tiếng vẫn lấy từ tệp gốc
 {
   const VideoFx = require('../renderer/js/video-fx');

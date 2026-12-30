@@ -332,7 +332,7 @@ ipcMain.handle('fonts:import', async (_e, taken, file) => {
 const khoDir = () => path.join(app.getPath('userData'), 'kho-rieng');
 const khoAuth = () => { const c = loadConfig(); return { repo: privateKho.cleanRepo(c.khoRepo), token: c.githubToken || '' }; };
 const khoTry = (fn) => async (e, ...a) => { try { return await fn(e, ...a); } catch (err) { return { ok: false, error: err.message }; } };
-ipcMain.handle('rieng:cached', () => { const a = khoAuth(); return a.repo && a.token ? privateKho.cached(khoDir(), a.repo) : { fonts: [], motion: [] }; });
+ipcMain.handle('rieng:cached', () => { const a = khoAuth(); return a.repo && a.token ? privateKho.cached(khoDir(), a.repo) : { fonts: [], motion: [], pics: [] }; });
 ipcMain.handle('rieng:refresh', khoTry(async () => ({ ok: true, ...(await privateKho.refresh(khoAuth(), khoDir())) })));
 ipcMain.handle('rieng:font', khoTry(async (_e, face) => {
   const a = khoAuth();
@@ -348,6 +348,14 @@ ipcMain.handle('rieng:motion', khoTry(async (e, id) => {
   const got = await privateKho.getMotion(a, item, sharedDir('motion'), (percent) => { if (!e.sender.isDestroyed()) e.sender.send('rieng:progress', { id, percent }); });
   motionLocal.add(got, sharedDir('motion'));
   return { ok: true, items: allMotions() };
+}));
+
+ipcMain.handle('rieng:pic', khoTry(async (e, id) => {
+  const a = khoAuth();
+  const item = privateKho.cached(khoDir(), a.repo).pics.find((x) => x.id === id);
+  if (!item) throw new Error('Không còn trong kho');
+  const filePath = await privateKho.getPic(a, item, sharedDir, (percent) => { if (!e.sender.isDestroyed()) e.sender.send('rieng:progress', { id, percent }); });
+  return { ok: true, filePath, type: item.type, probe: item.type === 'video' ? await ffmpegEngine.probeMedia(filePath) : null };
 }));
 
 // ===== Tab Công cụ =====
@@ -1069,7 +1077,7 @@ ipcMain.handle('bridge:probe-file', async (_e, filePath) => {
 });
 
 // ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\_shared_assets) =================
-const SHARED_ASSET_CATS = ['audio', 'sfx', 'font', 'motion', 'effect', 'transition', 'filter', 'sticker', 'overlay', 'bg'];
+const SHARED_ASSET_CATS = ['audio', 'sfx', 'font', 'motion', 'effect', 'transition', 'filter', 'sticker', 'meme', 'overlay', 'bg'];
 const SHARED_TYPES = [['audio', /\.(mp3|wav|aac|m4a|flac|ogg)$/i], ['image', /\.(png|jpe?g|webp|gif|bmp)$/i], ['video', /\.(mp4|mov|webm|m4v|mkv|avi)$/i], ['lut', /\.cube$/i], ['font', /\.(ttf|otf|zip)$/i]];
 
 function getSharedAssetsDir() {

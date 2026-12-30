@@ -1058,7 +1058,7 @@
   }
   async function loadPrivateKho(fresh) {
     const res = await (fresh ? api.privateKho.refresh() : api.privateKho.cached()).catch((err) => ({ ok: false, error: err.message }));
-    if (res.fonts) { remoteMotions = res.motion; Fonts.setRemote(res.fonts); if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets(); if (state.activeTab === 'text') renderMediaPanel(); }
+    if (res.fonts) { remoteMotions = res.motion; remotePics = res.pics || []; Fonts.setRemote(res.fonts); await refreshSharedAssetsList(); if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets(); if (['text', 'stickers'].includes(state.activeTab)) renderMediaPanel(); }
     return res;
   }
 
@@ -1246,7 +1246,74 @@
     return `V${i}`;
   }
 
+  // ===== BỘ STICKER VÀ MEME RIÊNG =====
+  // Danh mục nằm ở kho riêng; bấm vào mới tải, tải rồi thì nằm trong Kho chung nên dự án nào cũng dùng lại
+  let remotePics = [];
+  let picBulk = null;
+  function pics(kind) {
+    const cat = kind === 'pack' ? 'sticker' : 'meme';
+    const have = new Map(state.sharedAssets.filter((a) => a.category === cat && ['image', 'video'].includes(a.type)).map((a) => [`${a.folder}/${a.name}`.normalize('NFC'), a]));
+    const list = remotePics.filter((x) => x.kind === cat).map((x) => {
+      const key = `${x.cat}/${x.name}.${x.ext}`.normalize('NFC');
+      const got = have.get(key);
+      have.delete(key);
+      const file = got ? toFileUrl(got.filePath) : '';
+      return { id: `pic:${x.id}`, name: x.name, cat: x.cat, type: x.type, far: !got, filePath: got ? got.filePath : '', file, src: x.thumb || (x.type === 'image' && file) || (x.drive ? `https://lh3.googleusercontent.com/d/${x.drive}=w160` : '') };
+    });
+    const others = [...have.values()].map((a) => ({ id: `pic:${a.filePath}`, name: SharedAssetsMod.titleOf(a.name), cat: a.folder || 'Khác', type: a.type, far: false, filePath: a.filePath, file: toFileUrl(a.filePath), src: a.type === 'image' ? toFileUrl(a.filePath) : '' }));
+    return [...others, ...list];
+  }
+  async function addPic(id, atSec, track) {
+    const kind = pics('meme').some((x) => x.id === id) ? 'meme' : 'pack';
+    const item = pics(kind).find((x) => x.id === id);
+    if (!item || remoteBusy.has(id)) return;
+    let { filePath } = item;
+    if (item.far) {
+      remoteBusy.set(id, 0);
+      renderMediaPanel();
+      const res = await api.privateKho.pic(id.slice(4)).catch((err) => ({ ok: false, error: err.message }));
+      remoteBusy.delete(id);
+      await refreshSharedAssetsList();
+      renderMediaPanel();
+      if (!res.ok) return showToast(res.error);
+      filePath = res.filePath;
+    }
+    const probe = item.type === 'video' ? await api.probeMedia(filePath).catch(() => null) : null;
+    if (item.type === 'video' && !probe) return showToast('Không đọc được tệp này');
+    const [m] = addMediaItems([{ name: item.name, filePath, type: item.type, probe, duration: probe ? probe.duration : 3 }]);
+    if (!m) return;
+    const start = atSec === null ? state.currentTime : Math.max(0, atSec);
+    addMediaToTimeline(m.id, start, track && getTrackFamily(track) === 'V' && track !== 'V1' ? track : freeOverlayTrack(start, m.duration));
+    const clip = getSelectedClip();
+    if (!clip) return;
+    clip.scale = kind === 'meme' ? 60 : 35;
+    state.inspectorTab = 'video';
+    renderInspector();
+    renderPreview();
+  }
+  async function takeAllPics(kind) {
+    if (picBulk) { picBulk.stop = true; return; }
+    const list = pics(kind).filter((x) => x.far);
+    const job = { done: 0, total: list.length, stop: false, bad: '' };
+    picBulk = job;
+    renderMediaPanel();
+    const worker = async () => {
+      while (list.length && !job.stop) {
+        const res = await api.privateKho.pic(list.shift().id.slice(4)).catch((err) => ({ ok: false, error: err.message }));
+        if (res.ok) job.done += 1; else { job.bad = res.error; if (/giới hạn|kết nối|Mã truy cập/.test(res.error)) job.stop = true; }
+        const b = document.querySelector('#btnPicAll');
+        if (b) b.textContent = `Dừng ${job.done}/${job.total}`;
+      }
+    };
+    await Promise.all([1, 2, 3, 4].map(worker));
+    picBulk = null;
+    await refreshSharedAssetsList();
+    renderMediaPanel();
+    showToast(job.bad ? `Đã tải ${job.done}/${job.total}. ${job.bad}` : `Đã lưu ${job.done} mục vào kho chung`);
+  }
+
   async function addLibraryItem(id, atSec = null, track = null) {
+    if (String(id).startsWith('pic:')) return addPic(id, atSec, track);
     const item = LibraryPanel.find(id);
     if (!item || !api) return;
     const kho = LibraryPanel.isKho(item);
@@ -1305,6 +1372,11 @@
       openPage: (url) => api && api.openSourcePage(url),
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
+      pics,
+      picBusy: (id) => remoteBusy.has(id),
+      picFar: (kind) => pics(kind).filter((x) => x.far).length,
+      picBulk: () => (picBulk ? `Dừng ${picBulk.done}/${picBulk.total}` : ''),
+      onPicAll: takeAllPics,
       searchOnline: (q) => (api ? (q.kind === 'freesound' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchFreeAudio(q)).catch(() => null) : Promise.resolve(null)),
       onAddOnline: addOnlineAudio,
       onCopyCredit: (text) => navigator.clipboard.writeText(text).then(() => showToast('Đã chép dòng ghi nguồn')),
@@ -6971,6 +7043,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const clip = getSelectedClip();
     if (!clip) return;
     if (a.category === 'sticker') clip.scale = 30;
+    if (a.category === 'meme') clip.scale = 60;
     // Hiệu ứng nền đen (hạt phim, lóe sáng) phải hòa kiểu Screen mới thấy video bên dưới
     if (['effect', 'transition'].includes(a.category) && a.type === 'video') {
       if (!probe.hasAlpha) Object.assign(clip, { blendEnabled: true, blendMode: 'screen' });
@@ -7846,6 +7919,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       const agentAssets = window.CapCapBridgeAssets.create({
         state, api, Catalog, LibraryPanel, Fonts, Motion, addMediaItems,
         motions: () => ({ local: localMotions, remote: remoteMotions }),
+        pics: () => [...pics('pack'), ...pics('meme').map((x) => ({ ...x, cat: `Meme · ${x.cat}` }))].filter((x) => x.far),
         setMotions: (l) => { localMotions = l; },
         refreshShared: refreshSharedAssetsList,
         parseLut: ColorVoiceTts.parseCubeLut

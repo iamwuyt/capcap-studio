@@ -191,24 +191,32 @@
   function renderStickers(box, ctx) {
     onPlayChange = () => {};
     const kind = view.stickerKind;
-    const cats = Library.categories(LISTS[kind]);
+    // Sticker và Meme: bộ riêng của người dùng, gồm mục trên kho và tệp đã có trong Kho chung
+    const mine = kind === 'pack' || kind === 'meme';
+    const source = mine ? ctx.pics(kind) : LISTS[kind];
+    const cats = Library.categories(source);
     if (view.stickerCat !== ALL && !cats.includes(view.stickerCat)) view.stickerCat = ALL;
-    const list = LISTS[kind].filter((s) => (view.stickerCat === ALL || s.cat === view.stickerCat) && matches(s, view.q.sticker));
+    const list = source.filter((s) => (view.stickerCat === ALL || s.cat === view.stickerCat) && matches(s, view.q.sticker));
     const cols = Math.max(1, Math.floor((box.clientWidth + 6) / 64)); // đo trước khi dựng, đo sau sẽ ép vẽ cả nghìn ô
-    const draw = (l) => `<div class="sticker-grid">${l.map((s) => `<button type="button" class="sticker-cell ${s.id.startsWith('l_') ? 'wide' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}"><img loading="lazy" draggable="false" src="${esc(thumbUrl(s))}" alt="" />${ctx.favStar('sticker', s.id)}</button>`).join('')}</div>`;
-    box.innerHTML = `<div class="media-subtabs">${[['sticker', 'Tĩnh'], ['animated', 'Động']].map(([id, n]) => `<button type="button" class="media-subtab ${id === kind ? 'active' : ''}" data-skind="${id}">${n}</button>`).join('')}</div>`
-      + bar('sticker', cats, view.stickerCat) + `<div class="bgm-list">${grouped(ctx, 'sticker', list, draw, cats)}</div>`;
+    const own = (l) => `<div class="sticker-grid ${kind === 'meme' ? 'memes' : ''}">${l.map((s) => `<button type="button" class="sticker-cell ${ctx.picBusy(s.id) ? 'busy' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}">${s.src ? `<img loading="lazy" draggable="false" src="${esc(s.src)}" alt="" />` : s.type === 'video' ? `<video muted loop playsinline preload="metadata" src="${esc(s.file)}"></video>` : ''}${kind === 'meme' ? `<span>${esc(s.name)}</span>` : ''}${s.type === 'video' ? '<i class="pic-video"><em class="ic ic-play"></em></i>' : ''}${ctx.favStar('sticker', s.id)}</button>`).join('')}</div>`;
+    const draw = mine ? own : (l) => `<div class="sticker-grid">${l.map((s) => `<button type="button" class="sticker-cell ${s.id.startsWith('l_') ? 'wide' : ''}" data-row="${esc(s.id)}" draggable="true" title="${esc(s.name)}"><img loading="lazy" draggable="false" src="${esc(thumbUrl(s))}" alt="" />${ctx.favStar('sticker', s.id)}</button>`).join('')}</div>`;
+    box.innerHTML = `<div class="media-subtabs">${[['sticker', 'Tĩnh'], ['animated', 'Động'], ['pack', 'Sticker'], ['meme', 'Meme']].map(([id, n]) => `<button type="button" class="media-subtab ${id === kind ? 'active' : ''}" data-skind="${id}">${n}</button>`).join('')}</div>`
+      + bar('sticker', cats, view.stickerCat) + `${mine && ctx.picFar(kind) ? `<button type="button" class="btn-secondary" id="btnPicAll">${ctx.picBulk() || `Tải hết ${ctx.picFar(kind)} mục về máy`}</button>` : ''}<div class="bgm-list">${mine && !source.length ? '<div class="lib-empty">Gắn kho riêng trong Cài đặt cấu hình để hiện bộ của bạn</div>' : grouped(ctx, 'sticker', list, draw, cats)}</div>`;
     bindBar(box, ctx, (c) => { view.stickerCat = c; });
+    const all = box.querySelector('#btnPicAll');
+    if (all) all.addEventListener('click', () => ctx.onPicAll(kind));
     box.querySelectorAll('[data-skind]').forEach((b) => b.addEventListener('click', () => { view.stickerKind = b.dataset.skind; ctx.rerender(); }));
     // Nhóm ngoài tầm nhìn chưa cần vẽ; báo trước chiều cao để thanh cuộn không nhảy
     const mount = box.querySelector('.bgm-list');
     mount.querySelectorAll('.lib-group').forEach((g) => {
       const n = [...g.querySelectorAll('.sticker-cell')].reduce((sum, c) => sum + (c.classList.contains('wide') ? 2 : 1), 0);
-      g.style.containIntrinsicSize = `auto ${22 + Math.ceil(n / cols) * 64}px`;
+      g.style.containIntrinsicSize = kind === 'meme' ? `auto ${22 + Math.ceil(n / Math.max(1, Math.floor((box.clientWidth + 6) / 112))) * 112}px` : `auto ${22 + Math.ceil(n / cols) * 64}px`;
       g.classList.add('lazy');
     });
+    // Ảnh nhỏ chưa tải được thì hiện tên thay cho ô vỡ
+    if (mine) mount.addEventListener('error', (e) => { if (e.target.tagName !== 'IMG') return; const cell = e.target.closest('.sticker-cell'); e.target.remove(); if (cell && !cell.querySelector('span')) cell.insertAdjacentHTML('beforeend', `<b>${esc(cell.title)}</b>`); }, true);
     mount.addEventListener('click', (e) => { const b = e.target.closest('.sticker-cell'); if (b && !e.target.closest('.fav-star')) ctx.onAdd(b.dataset.row); });
-    if (kind === 'animated') {
+    if (kind === 'animated' || kind === 'meme') {
       // Rê chuột thì chạy thử, không mở hàng trăm video cùng lúc
       let live = null;
       const stop = () => { if (!live) return; live.classList.remove('live'); live.querySelectorAll('video').forEach((v) => { v.removeAttribute('src'); v.load(); v.remove(); }); live = null; };
@@ -216,10 +224,11 @@
         const b = e.target.closest('.sticker-cell');
         if (b === live) return;
         stop();
-        if (!b) return;
+        const clip = b && mine ? source.find((x) => x.id === b.dataset.row) : null;
+        if (!b || (mine && !(clip && clip.type === 'video' && clip.file && clip.src))) return;
         live = b;
         const v = document.createElement('video');
-        Object.assign(v, { muted: true, loop: true, autoplay: true, src: assetUrl(find(b.dataset.row)) });
+        Object.assign(v, { muted: true, loop: true, autoplay: true, src: clip ? clip.file : assetUrl(find(b.dataset.row)) });
         v.addEventListener('playing', () => { if (live === b) b.classList.add('live'); });
         b.append(v);
       });

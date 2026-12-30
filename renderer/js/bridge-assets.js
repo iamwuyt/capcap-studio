@@ -8,7 +8,7 @@
     media: 'Tệp trong dự án', music: 'Nhạc', sfx: 'Hiệu ứng âm thanh', sticker: 'Nhãn dán', font: 'Phông chữ', motion: 'Motion graphics dạng video', text_motion: 'Mẫu chữ chuyển động',
     text_effect: 'Hiệu ứng chữ', effect: 'Hiệu ứng video', transition: 'Chuyển tiếp', filter: 'Bộ lọc màu', overlay: 'Lớp phủ', bg: 'Nền', photo: 'Ảnh Pixabay', video: 'Video Pixabay'
   };
-  const SHARED = { audio: 'music', sfx: 'sfx', motion: 'motion', effect: 'effect', transition: 'transition', filter: 'filter', sticker: 'sticker', overlay: 'overlay', bg: 'bg' };
+  const SHARED = { audio: 'music', sfx: 'sfx', motion: 'motion', effect: 'effect', transition: 'transition', filter: 'filter', sticker: 'sticker', meme: 'sticker', overlay: 'overlay', bg: 'bg' };
   // Từ hay dùng khi dựng video, quy về từ có trong tên tài nguyên
   const MORE = { vui: 'happy fun upbeat', buon: 'sad emotional', nhe: 'soft calm light', manh: 'epic power hard', 'sang trong': 'luxury elegant', tet: 'xuan lunar festive', giang: 'christmas', click: 'chuot go', whoosh: 'vut luot', ding: 'chuong bell', pop: 'bup', sao: 'star', mui: 'arrow', lua: 'fire', phao: 'firework confetti', tim: 'heart', like: 'thumb', camera: 'shutter chup', dem: 'countdown count', thang: 'win success', thua: 'fail lose' };
 
@@ -88,7 +88,8 @@
       const mo = c.motions ? c.motions() : { local: [], remote: [] };
       const motion = [...mo.local.map((m) => ({ id: `motion:${m.id}`, kind: 'motion', name: m.name, group: 'Kho chung', duration: m.duration, motion: m, src: 'kho chung', ready: true })),
         ...mo.remote.filter((m) => !mo.local.some((x) => x.id === m.id)).map((m) => ({ id: `motion:${m.id}`, kind: 'motion', name: m.name, group: 'Kho GitHub', duration: m.duration, far: m.id, src: 'kho riêng' }))];
-      return [...media, ...shared.rows, ...motion, ...fonts, ...builtin(), ...online.values()];
+      const far = (c.pics ? c.pics() : []).map((x) => ({ id: x.id, kind: 'sticker', name: x.name, group: x.cat, type: x.type, pic: x.id.slice(4), src: 'kho riêng' }));
+      return [...media, ...shared.rows, ...far, ...motion, ...fonts, ...builtin(), ...online.values()];
     }
     // Tệp vừa bỏ vào thư mục Kho chung cũng phải tìm được, không cần mở tab
     async function refresh(force) {
@@ -149,6 +150,7 @@
         if (!m && r.far) { const res = must(await api.privateKho.motion(r.far), 'Không tải được từ kho riêng'); c.setMotions(res.items); m = res.items.find((x) => x.id === r.far); }
         if (m) return add({ name: m.name, filePath: m.missing ? m.preview : m.src, proxyPath: m.preview, type: 'video', duration: m.duration, probe: { width: m.width, height: m.height, duration: m.duration, hasVideo: true, hasAudio: m.hasAudio && !m.missing } });
       }
+      if (r.pic) { const res = must(await api.privateKho.pic(r.pic), 'Không tải được từ kho riêng'); return add({ name: r.name, filePath: res.filePath, type: res.type, probe: res.probe, duration: res.type === 'video' ? res.probe.duration : 3 }); }
       if (r.filePath) {
         const probe = r.type === 'image' ? null : await api.probeMedia(r.filePath).catch(() => null);
         if (r.type !== 'image' && !probe) throw new Error(`Không đọc được "${r.name}"`);
