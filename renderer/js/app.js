@@ -3687,6 +3687,7 @@
   function drawTimeline() {
     ensureLite();
     if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish();
+    window.FrameLabAiPanel.paintVersions();
     if (state.timelineFitMode) {
       state.pxPerSec = computeFitTimelinePxPerSec();
     }
@@ -8122,6 +8123,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       api.onExportProgress((p) => { if (agentCtx.exporting) agentCtx.exporting.say('Xuất video', p.percent / 100); });
       if (api && api.lab) await window.FrameLabLab.init(agentCtx).catch(() => {});
       window.FrameLabAiPanel.init(agentCtx);
+      window.FrameLabLab.onChange(() => { if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish(120); });
       geminiBridgeCtrl = window.FrameLabGeminiBridge.init(agentCtx);
     }
 

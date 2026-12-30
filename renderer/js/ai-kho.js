@@ -67,7 +67,7 @@
       const now = Lab.channel();
       if (!e) {
         const t = now && Core.tasteOf(now);
-        const chips = t ? [t.ratio, ...(t.fonts || []), t.captionAnim, t.secondsPerShot && `${t.secondsPerShot}s mỗi cảnh`, t.tone, t.musicDb !== undefined && `Nhạc ${t.musicDb} dB`].filter(Boolean) : [];
+        const chips = t ? [t.ratio, ...(t.fonts || []), t.secondsPerShot && `${t.secondsPerShot}s mỗi cảnh`, t.tone, t.musicDb !== undefined && `Nhạc ${t.musicDb} dB`].filter(Boolean) : [];
         return `<div class="gen-rows"><div class="${now ? '' : 'active'}"><button type="button" data-use="">Không theo kênh nào</button></div>${Lab.know.kenh.map((c) => `<div class="${c === now ? 'active' : ''}"><button type="button" data-use="${esc(c.id)}">${esc(c.name)}<small>${c.auto && c.auto.n ? `${c.auto.n} bản đã học` : ''}</small></button><button type="button" class="btn-secondary" data-edit="${esc(c.id)}">Sửa</button>${xBtn(c.id)}</div>`).join('')}</div>
           ${t ? `<div class="taste">${(t.colors || []).map((c) => `<u style="background:${esc(c)}" title="${esc(c)}"></u>`).join('')}${chips.map((c) => `<span>${esc(c)}</span>`).join('')}</div>` : ''}`;
       }
@@ -94,7 +94,7 @@
       if (!name) throw new Error('Đặt tên kênh');
       const row = { ...e, name, id: e.id || Lab.newId('k') };
       await Lab.keep('kenh', e.id ? Lab.know.kenh.map((x) => (x.id === e.id ? row : x)) : [...Lab.know.kenh, row]);
-      if (!e.id) C().state.project.channel = row.id;
+      if (!e.id) { C().state.project.channel = row.id; await Lab.keep('kenh', Lab.know.kenh); Lab.context().saveCurrentProjectSilently(); }
       G.edit = null;
       return `Đã lưu ${name}`;
     }
@@ -197,7 +197,7 @@
   function openVer(id) { const v = Lab.variants().find((x) => x.id === id); if (v && v.id !== C().state.project.variant) { Lab.openVariant(v); C().rerender(); } }
   function paintVersions() {
     const bar = $('variantBar');
-    if (!bar) return;
+    if (!bar || !Lab.context()) return;
     const l = Lab.variants();
     const key = JSON.stringify([l.map((v) => [v.id, v.name]), C().state.project.variant]);
     if (bar.dataset.key === key) return;

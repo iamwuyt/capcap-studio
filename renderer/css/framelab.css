@@ -5082,6 +5082,7 @@ img.motion-demo { object-fit: contain; display: block; }
 
 /* ===== CHO AI: việc nền, bản dựng, nhân vật, gu, kỹ năng ===== */
 .jobs-wrap { position: relative; display: flex; }
+#btnJobs[hidden] { display: none; }
 .jobs-pop { left: auto; right: 0; width: 270px; padding: 6px; }
 .status-dot.busy { background: var(--cyan); animation: tool-wait 1.2s ease-in-out infinite; }
 #jobsLabel { font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -5099,7 +5100,7 @@ img.motion-demo { object-fit: contain; display: block; }
 .variant-bar button { flex: none; max-width: 160px; height: 22px; padding: 0 10px; border: 0; border-radius: 6px; background: rgba(127, 127, 140, 0.16); color: var(--text-secondary); font-family: inherit; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .variant-bar button.active { background: var(--cyan-soft); color: var(--cyan); font-weight: 600; }
 .ver-sheet { display: block; width: 100%; border-radius: 6px; }
-.agent-link { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.agent-link { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
 .agent-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 12.5px; }
 .agent-links span { display: inline-flex; align-items: center; gap: 7px; }
 .agent-more > summary { padding: 6px 0; color: var(--text-secondary); font-size: 12px; cursor: pointer; }

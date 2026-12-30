@@ -816,9 +816,8 @@ ${extras()}${lab() ? lab().brief() : ''}${full ? `\n\nDanh sách lệnh đầy �
       setBusy(true);
       const before = JSON.stringify(state.clips);
       try {
-        const r = await inTurn(() => steps(request, clean, answered));
-        if (r.asked) return;
-        if (r.changed || r.wantExport) await reviewAndAsk(r.touched, clean);
+        // Phần tự sửa sau khi xem lại cũng nằm trong cùng một lần hoàn tác
+        await inTurn(async () => { const r = await steps(request, clean, answered); if (!r.asked && (r.changed || r.wantExport)) await reviewAndAsk(r.touched, clean); });
       } catch (err) {
         if (turn && turn.stop) { appendMessage('ai', 'Đã dừng', '', before !== JSON.stringify(state.clips)); return; }
         const fallback = inferLocalQuickActions(clean);

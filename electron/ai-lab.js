@@ -19,7 +19,7 @@ const OUT = 'mp4 mov webm mkv mp3 wav m4a ogg flac png jpg gif'.split(' ');
 const MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', mkv: 'video/x-matroska', mp3: 'audio/mpeg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', json: 'application/json' };
 const LIMIT = { text: 2 * 1024 * 1024, file: 300 * 1024 * 1024, all: 4 * 1024 * 1024 * 1024, count: 8000, out: 2 * 1024 * 1024 * 1024, secs: [1, 600, 60], ffSecs: [5, 1800, 300], ram: 1500 * 1024, free: 350 * 1024 * 1024 };
 const LIB = { 'nen.js': path.join(__dirname, 'ai-lab-page.js'), 'three.js': path.join(APP, 'renderer', 'vendor', 'three.js'), 'motion.js': path.join(APP, 'renderer', 'canh', 'motion.js') };
-const CSP = ["default-src 'none'", `script-src phong://${HOST} 'unsafe-eval'`, "style-src 'unsafe-inline'", ...['img', 'media', 'font', 'connect'].map((k) => `${k}-src phong://${HOST} data: blob:`), "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'", "worker-src 'none'", "webrtc 'block'"].join('; ');
+const CSP = ["default-src 'none'", `script-src phong://${HOST} 'unsafe-eval'`, "style-src 'unsafe-inline'", ...['img', 'media', 'font', 'connect'].map((k) => `${k}-src phong://${HOST} data: blob:`), "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'", "worker-src 'none'"].join('; ');
 const scheme = { scheme: 'phong', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } };
 const lim = (v, [a, b, d]) => (Number.isFinite(Number(v)) && Number(v) > 0 ? Math.max(a, Math.min(b, Number(v))) : d);
 const extOf = (f) => path.extname(String(f)).slice(1).toLowerCase();
@@ -221,7 +221,7 @@ async function runOne(electron, p, onNote) {
   const w = win.webContents;
   const stop = (why) => end({ ok: false, error: why });
   live.set(p.token, stop);
-  w.on('console-message', (_e, level, msg) => { if (/^TIEN-DO /.test(msg)) { const [v, ...n] = msg.slice(8).split(' '); onNote(n.join(' ').slice(0, 80), Number(v)); } else log(level >= 3 ? `Lỗi: ${msg}` : msg); });
+  w.on('console-message', (_e, level, msg) => { if (/^TIEN-DO /.test(msg)) { const [v, ...n] = msg.slice(8).split(' '); onNote(n.join(' ').slice(0, 80), Number(v)); } else if (!/^%cElectron Security Warning/.test(msg)) log(level >= 3 ? `Lỗi: ${msg}` : msg); });
   w.on('render-process-gone', (_e, d) => stop(d.reason === 'oom' ? 'Mã dùng quá nhiều bộ nhớ' : 'Mã làm cửa sổ chạy bị tắt'));
   const timer = setTimeout(() => stop(`Mã chạy quá ${secs} giây nên đã dừng`), secs * 1000);
   const watch = setInterval(() => {

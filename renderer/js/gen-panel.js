@@ -628,7 +628,7 @@
     const d = planOf(o);
     const c = costText(o.platform, d.kind, d.runs);
     if (c.over) return Promise.reject(new Error(OVER));
-    return approve(`gen:${o.platform}`, p.name, `${who} muốn tạo ${KINDS[d.kind].toLowerCase()} bằng ${p.name}`, [['Mô tả', String(o.prompt || d.parts.map((x) => x.prompt).join(' / ')).slice(0, 220)], ['Model', o.model || ((p.models || {})[d.kind] || [])[0]], ['Số lượt', d.runs > 1 ? `${d.runs}${d.parts.length > 1 ? ' đoạn nối nhau' : ' bản để chọn'}` : ''], ['Nhân vật', d.who.map((x) => x.name).join(', ')], ['Chi phí', c.add], ['Tháng này', c.month]]);
+    return approve(`gen:${o.platform}`, p.name, `${who} muốn tạo ${KINDS[d.kind].toLowerCase()} bằng ${p.name}`, [['Mô tả', String(o.prompt || d.parts.map((x) => x.prompt).join(' / ')).slice(0, 220)], ['Model', o.model || ((p.models || {})[d.kind] || [])[0]], ['Số lượt', d.runs > 1 ? `${d.runs}${d.parts.length > 1 ? ' đoạn nối nhau' : ' bản để chọn'}` : ''], ['Nhân vật', d.who.map((x) => x.name).join(', ')], ['Chi phí', `${c.add}, tính vào tài khoản của bạn`], ['Tháng này', c.month]]);
   };
   const askMcp = (s, tool, args, who) => approve(`mcp:${s.id}`, s.name, `${who} muốn dùng ${s.name}`, [['Công cụ', tool], ['Nội dung', JSON.stringify(args || {}).slice(0, 300)]]);
 

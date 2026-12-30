@@ -745,7 +745,7 @@ const tests = [
     try {
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
       assert.strictEqual(init.result.protocolVersion, '2025-06-18');
-      assert.strictEqual((await rpc('tools/list')).result.tools.length, 9);
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 12);
       await sleep(600);
       assert(JSON.parse((await call('framelab_state', {})).content[0].text).clips.length === 1);
       const edit = await call('framelab_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
@@ -1960,6 +1960,8 @@ const tests = [
     const kv = (n) => readJson(path.join(userData, 'cong-cu-anh', `${n}.json`));
     assert(kv('icon').spotify && kv('nen').length === 1 && kv('slide').folder === 'Tự học');
   }],
+  // Phòng AI, nhiều AI cùng dựng, việc nền, AI Editor nhiều bước... nằm ở tệp riêng
+  ...require('./ai-tests')({ js, cmd, until, sleep, state, openProject, makeProject, video, media, file, text, readJson, anh, click, openTab, fs, path, assert, APP, TMP, BRIDGE, DRAFT, MEDIA, userData, setReply: (f) => { aiReply = f; }, win: () => win, shell, BrowserWindow }),
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

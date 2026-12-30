@@ -52,11 +52,11 @@
   Lists.LINKS.forEach((x) => LIST.push({ id: `noi-${x.id}`, name: x.name, g: 'noi', line: x.line, repo: x.repo, by: x.by, desc: x.desc, ic: IC[x.id], tool: `noi-${x.id}`, on: () => Gen.servers().some((s) => s.live && s.name === x.name) }));
   // Phần dành cho AI: bảng ở ai-kho.js
   [
-    ['nhan-vat', 'Nhân vật, sản phẩm', 'Giữ ngoại hình qua các cảnh', '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.6-4 3-6 6-6s5.400 2 6 6"/><path d="M15.500 6.500h5.500v5.500h-5.500z"/>', 'Đặt tên, tả ngắn và chọn ảnh mẫu. Nhắc @Tên khi tạo ảnh, video thì app tự kèm theo. Dùng chung mọi dự án.'],
-    ['kenh', 'Gu của kênh', 'Phông, màu, nhịp, nhạc', '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>', 'Mỗi kênh một gu. App học từ các bản bạn bấm Chấp nhận, AI dựng theo.'],
-    ['cong-thuc', 'Công thức dựng', 'Lưu cách dựng, thay tư liệu', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>', 'Lưu bản đang dựng thành công thức rồi dựng lại với ảnh, video khác.'],
-    ['ban-dung', 'Các bản dựng', 'Nhiều phương án trong một dự án', '<rect x="3" y="7" width="12" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4"/>', 'Tạo thêm bản để thử hướng khác, bản cũ giữ nguyên.'],
-    ['phong-ai', 'Phòng AI', 'Tệp AI đang làm', '<path d="M4 5h16v14H4z"/><path d="M8 10l2.500 2L8 14M13 14h3"/>', 'Nơi AI viết mã, vẽ khung hình, chạy FFmpeg cho dự án này. Mã chạy cách ly, không ra mạng, không đụng tệp khác trên máy.'],
+    ['nhan-vat', 'Nhân vật, sản phẩm', 'Giữ ngoại hình qua các cảnh', '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.6-4 3-6 6-6s5.400 2 6 6"/><path d="M15.500 6.500h5.500v5.500h-5.500z"/>', 'Nhắc @Tên khi tạo ảnh, video.'],
+    ['kenh', 'Gu của kênh', 'Phông, màu, nhịp, nhạc', '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>', ''],
+    ['cong-thuc', 'Công thức dựng', 'Lưu cách dựng, thay tư liệu', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>', ''],
+    ['ban-dung', 'Các bản dựng', 'Nhiều phương án trong một dự án', '<rect x="3" y="7" width="12" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4"/>', ''],
+    ['phong-ai', 'Phòng AI', 'Tệp AI đang làm', '<path d="M4 5h16v14H4z"/><path d="M8 10l2.500 2L8 14M13 14h3"/>', 'Mã của AI chạy cách ly, không ra mạng, không đụng tệp khác trên máy.'],
     ['so-tay', 'Sổ tay', '3D, máy quay, nhịp, chữ', '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>', ''],
     ['ky-nang', 'Kỹ năng', 'Lấy từ GitHub', '<path d="M12 3l2.500 5.500L20 9.500l-4 4 1 6-5-3-5 3 1-6-4-4 5.500-1z"/>', '']
   ].forEach(([id, name, line, ic, desc]) => LIST.push({ id, name, g: 'ai', line, ic, desc, tool: id }));
