@@ -7688,8 +7688,21 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     initSplitters();
     renderHomeProjects();
 
+    // Bộ xem lại dùng chung cho cầu nối Agent và AI Editor
+    let agentCtx = null;
+    const agentReview = window.CapCapReview.create({
+      state, api, total: getTotalDuration, draw: renderPreview, canvas: () => $('previewCanvas'),
+      stop: () => { if (state.isPlaying) togglePlay(); },
+      settle: async (t) => { await getPlayback().prepare(t, 2500); await new Promise((r) => setTimeout(r, 30)); },
+      pcm: async (file) => { const res = await api.tools.pcm({ file, rate: 8000, ch: 1 }); return res && res.ok ? new Float32Array(res.data.buffer, res.data.byteOffset, res.data.byteLength >> 2) : null; },
+      detectBeats: AudioTools.detectBeatsFromSamples
+    });
     if (window.CapCapAIEditor) {
       aiEditorCtrl = window.CapCapAIEditor.init({
+        review: agentReview,
+        run: (acts) => window.CapCapGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true }),
+        look: (imageBase64, prompt) => (getAiCandidates('vision').length ? callAi('vision', (cfg) => api.analyzeFrame({ ...cfg, imageBase64, prompt })) : null),
+        openExport: () => $('btnExportTop').click(),
         $,
         state,
         api,
@@ -7733,8 +7746,9 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         refreshShared: refreshSharedAssetsList,
         parseLut: ColorVoiceTts.parseCubeLut
       });
-      geminiBridgeCtrl = window.CapCapGeminiBridge.init({
+      agentCtx = {
         captureFrame,
+        review: agentReview,
         assets: agentAssets,
         batch: batchCtl,
         undo: () => { batchCtl.end(); $('btnUndo').click(); batchCtl.begin('Agent'); },
@@ -7761,7 +7775,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         aiEditorExecuteActions: (acts) => window.CapCapAIEditor && window.CapCapAIEditor.executeActions
           ? window.CapCapAIEditor.executeActions(aiBridgeCtx, acts)
           : []
-      });
+      };
+      geminiBridgeCtrl = window.CapCapGeminiBridge.init(agentCtx);
     }
 
     $('winMin').addEventListener('click', () => api && api.minimize());

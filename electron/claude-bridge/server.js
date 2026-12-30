@@ -43,6 +43,12 @@ const tools = () => [
     annotations: { readOnlyHint: true }
   },
   {
+    name: 'capcap_review',
+    description: 'Xem lại cả bản dựng: trả ảnh ghép các mốc và danh sách lỗi (chữ đè hình, chữ đè chữ, khó đọc, khung đen, nhạc lệch nhịp, nhạc dài hơn hình...). BẮT BUỘC gọi sau khi dựng xong. Tự nhìn ảnh, sửa lỗi, xem lại, rồi hỏi người dùng trong đoạn chat trước khi xuất.',
+    inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: 'capcap_search',
     description: 'Tìm tài nguyên dùng được ngay: nhạc, âm thanh, nhãn dán, phông, motion, hiệu ứng chữ, hiệu ứng, chuyển tiếp, bộ lọc, Kho chung của người dùng. Trả về mã để đưa vào add_clip {asset} hoặc thuộc tính tương ứng.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Từ khóa tiếng Việt hoặc tiếng Anh' }, kind: { type: 'string', enum: ['media', 'music', 'sfx', 'sticker', 'font', 'motion', 'text_motion', 'text_effect', 'effect', 'transition', 'filter', 'overlay', 'bg', 'photo', 'video'] }, limit: { type: 'number' }, maxDuration: { type: 'number' }, minDuration: { type: 'number' }, online: { type: 'boolean' } }, required: ['query'] },
@@ -125,6 +131,15 @@ async function callTool(name, args = {}) {
     const file = path.join(ROOT, 'snapshots', path.basename(String(shot).replace(/\\/g, '/')));
     return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/jpeg' }] };
   }
+  if (name === 'capcap_review') {
+    const id = send([{ type: 'review_video' }], 'Claude đang xem lại bản dựng', { stepDelayMs: 0 });
+    const r = await waitResult(id, WAIT_MS);
+    const rep = r && r.ok && r.results && r.results[0];
+    if (!rep || !rep.ok) return describe(id, r);
+    const out = [{ type: 'text', text: JSON.stringify({ summary: rep.summary, issues: rep.issues, music: rep.music, next: rep.next }) }];
+    try { out.push({ type: 'image', data: fs.readFileSync(path.join(ROOT, 'snapshots', path.basename(String(rep.sheet).replace(/\\/g, '/')))).toString('base64'), mimeType: 'image/jpeg' }); } catch (_) { /* vẫn còn phần chữ */ }
+    return { content: out };
+  }
   if (name === 'capcap_search') {
     const id = send([{ type: 'search_assets', ...args }], 'Claude đang tìm tài nguyên', { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
@@ -157,7 +172,7 @@ async function handle(msg) {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'capcap', title: 'CapCap', version: VERSION },
-      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), kiểm tra bằng capcap_snapshot. Chỉ xuất video khi người dùng yêu cầu.'
+      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng capcap_snapshot. Dựng xong bắt buộc capcap_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
     };
   }
   if (method === 'ping') return {};

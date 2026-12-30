@@ -62,7 +62,7 @@
     filter: str('filterPreset'), effect: str('effect'), transition: str('transition'), disabled: bool('disabled'), name: str('name')
   };
   // Khóa điều khiển lệnh, không phải thuộc tính của clip
-  const CONTROL = new Set(['type', 'as', 'clipId', 'clipIds', 'where', 'track', 'index', 'start', 'end', 'duration', 'trimStart', 'speed', 'after', 'before', 'gap', 'ripple', 'fit', 'asset', 'kind', 'pick', 'mediaId', 'mediaName', 'filePath', 'query', 'addToTimeline', 'preset', 'caption', 'lut', 'label', 'why', 'note']);
+  const CONTROL = new Set(['type', 'as', 'clipId', 'clipIds', 'where', 'track', 'index', 'start', 'end', 'duration', 'trimStart', 'speed', 'after', 'before', 'gap', 'ripple', 'fit', 'asset', 'kind', 'pick', 'mediaId', 'mediaName', 'filePath', 'query', 'addToTimeline', 'preset', 'caption', 'lut', 'label', 'why', 'note', 'userSaid']);
 
   // Mốc thời gian viết được theo clip khác: after "$a" là ngay sau clip a, end "video" là hết phần hình
   function when(state, a, c) {

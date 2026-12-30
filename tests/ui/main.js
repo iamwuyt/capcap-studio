@@ -68,6 +68,8 @@ async function until(fn, label, ms = 30000) {
 }
 
 async function cmd(actions) {
+  // Xuất qua cầu nối phải xem lại và có lời đồng ý trước
+  if (actions.some((a) => a.type === 'export_video')) { const pre = actions.filter((a) => a.type !== 'export_video'); await cmd([...pre, { type: 'review_video' }]); actions = actions.filter((a) => a.type === 'export_video').map((a) => ({ userSaid: 'xuất đi', ...a })); }
   const id = `t${++seq}`;
   const f = path.join(BRIDGE, 'commands', `${id}.json`);
   fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, actions, stepDelayMs: 0 }));
@@ -714,7 +716,7 @@ const tests = [
     try {
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
       assert.strictEqual(init.result.protocolVersion, '2025-06-18');
-      assert.strictEqual((await rpc('tools/list')).result.tools.length, 6);
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 7);
       await sleep(600);
       assert(JSON.parse((await call('capcap_state', {})).content[0].text).clips.length === 1);
       const edit = await call('capcap_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
@@ -1244,6 +1246,48 @@ const tests = [
     assert(s3.failed === 1 && s3.stateSummary.clips.length === 2, JSON.stringify(s3).slice(0, 300));
     assert(fs.readFileSync(path.join(BRIDGE, 'HUONG-DAN.md'), 'utf8').includes('search_assets'), 'Phải có hướng dẫn cho Gemini');
     await until(() => fs.existsSync(path.join(BRIDGE, 'kho', 'sfx.txt')) && fs.readFileSync(path.join(BRIDGE, 'kho', 'sfx.txt'), 'utf8').split('\n').length > 1000, 'danh mục tài nguyên');
+  }],
+  ['Agent và AI Editor phải xem lại, hỏi người dùng rồi mới được xuất', async () => {
+    const dir = path.join(TMP, 'xemlai');
+    fs.mkdirSync(dir, { recursive: true });
+    const ff = require('../../electron/ffmpeg-engine').resolveBinary('ffmpeg');
+    const nhac = path.join(dir, 'nhip.wav');
+    require('child_process').execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', "aevalsrc='0.7*exp(-18*mod(t,0.5))*sin(2*PI*90*t)+0.01*sin(2*PI*440*t)':s=44100:d=20", nhac]);
+    await openProject(makeProject('RV', [], media));
+    const name = media.find((m) => m.type === 'video' || !m.type).name;
+    const send = async (actions) => { const id = `rv${++seq}`; const f = path.join(BRIDGE, 'commands', `${id}.json`); fs.writeFileSync(`${f}.tmp`, JSON.stringify({ id, actions, stepDelayMs: 0 })); fs.renameSync(`${f}.tmp`, f); return until(() => { try { return readJson(path.join(BRIDGE, 'results', `res_${id}.json`)); } catch (_) { return null; } }, id, 60000); };
+    const r = await send([
+      ...[0, 1, 2, 3].map((i) => ({ type: 'add_clip', mediaName: name, start: i * 0.75, trimStart: 0, duration: 0.75, fit: 'cover' })),
+      { type: 'import_media', filePath: nhac, track: 'A1', start: 0, duration: 6, as: 'nhac' },
+      { type: 'add_text', text: 'Chữ thứ nhất dài', start: 0, duration: 2.8, yPos: 50, as: 'mot' }, { type: 'add_text', text: 'Chữ thứ hai dài', start: 0, duration: 2.8, yPos: 51 },
+      { type: 'review_video' }, { type: 'export_video', filename: 'cam.mp4', userSaid: 'ok' }]);
+    const rep = r.results.find((x) => x.type === 'review_video');
+    const kinds = rep.issues.map((x) => x.kind);
+    assert(kinds.includes('chu_de_chu') && kinds.includes('nhac_dai') && kinds.includes('lech_nhip') && kinds.includes('lap_canh'), JSON.stringify(rep.issues));
+    assert(rep.music.cuts === 3 && fs.statSync(rep.sheet).size > 5000, JSON.stringify(rep.music));
+    fs.copyFileSync(rep.sheet, path.join(TMP, 'xemlai.jpg'));
+    const last = r.results[r.results.length - 1];
+    assert(last.ok === false && /cùng một lệnh/.test(last.msg) && !fs.existsSync(path.join(BRIDGE, 'exports', 'cam.mp4')), last.msg);
+    // Gửi lại đúng các lệnh sửa app gợi ý rồi xem lại
+    const r2 = await send([...rep.issues.filter((x) => x.fix).map((x) => x.fix), { type: 'review_video' }]);
+    const again = r2.results[r2.results.length - 1];
+    assert(!again.issues.some((x) => x.level === 'loi') && again.music.hit === 3, JSON.stringify([again.issues, again.music]));
+    assert(/đồng ý/.test((await send([{ type: 'export_video', filename: 'cam.mp4' }])).results[0].msg), 'Thiếu lời đồng ý thì chưa xuất');
+    await send([{ type: 'update_clip', clipId: r.refs.mot, fontSize: 30 }]);
+    assert(/đã đổi/.test((await send([{ type: 'export_video', filename: 'cam.mp4', userSaid: 'xuất đi' }])).results[0].msg), 'Sửa sau khi xem lại thì phải xem lại');
+    await send([{ type: 'review_video' }]);
+    const ok = await send([{ type: 'export_video', filename: 'duoc.mp4', width: 180, height: 320, userSaid: 'ok xuất đi' }]);
+    assert(ok.results[0].ok && fs.existsSync(path.join(BRIDGE, 'exports', 'duoc.mp4')), JSON.stringify(ok.results));
+    assert((await js(`CapCapTools.context().state.clips.filter((c) => c.type === 'text' && c.disabled).length`)) === 0, 'Chữ phải hiện lại sau khi xem');
+    // AI Editor trong app
+    await js(`document.getElementById('btnToggleAiEditor').click(); document.getElementById('aiEdInput').value = 'Thêm nhạc -18'; document.getElementById('aiEdForm').requestSubmit();0`);
+    const box = `document.getElementById('aiEdMessages')`;
+    await until(() => js(`/Xuất luôn hay sửa thêm/.test(${box}.innerText)`), 'AI Editor hỏi lại', 60000);
+    assert(await js(`[...${box}.querySelectorAll('[data-ed-btn]')].some((b) => b.textContent === 'Xuất video')`), 'Phải có nút xuất');
+    assert(!(await js(`document.getElementById('exportModal').classList.contains('open')`)), 'Chưa đồng ý thì chưa mở xuất');
+    await js(`document.getElementById('aiEdInput').value = 'ok xuất đi'; document.getElementById('aiEdForm').requestSubmit();0`);
+    await until(() => js(`document.getElementById('exportModal').classList.contains('open')`), 'mở xuất sau khi đồng ý');
+    await js(`document.querySelector('[data-close-modal="exportModal"]').click(); document.getElementById('btnToggleAiEditor').click();0`);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

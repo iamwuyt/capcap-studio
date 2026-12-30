@@ -492,13 +492,14 @@
       el.textContent = `${shortModelName(top.model)} · ${used}/${limitStr}`;
     }
 
-    function appendMessage(role, text, meta = '', allowUndo = false) {
+    function appendMessage(role, text, meta = '', allowUndo = false, buttons = []) {
       const box = $('aiEdMessages');
       if (!box) return;
       const div = document.createElement('div');
       div.className = `ai-ed-msg ${role}`;
       const esc = global.CapCapHtml.escapeHtml;
-      div.innerHTML = `${meta ? `<div class="ai-ed-meta">${esc(meta)}</div>` : ''}<div>${esc(text)}</div>${allowUndo ? `<div class="ai-ed-actions"><button class="ai-ed-undo-btn" data-ed-undo="1">↺ Hoàn tác</button></div>` : ''}`;
+      div.innerHTML = `${meta ? `<div class="ai-ed-meta">${esc(meta)}</div>` : ''}<div>${esc(text)}</div>${allowUndo || buttons.length ? `<div class="ai-ed-actions">${buttons.map((b, i) => `<button class="ai-ed-undo-btn ${b.main ? 'main' : ''}" data-ed-btn="${i}">${esc(b.label)}</button>`).join('')}${allowUndo ? '<button class="ai-ed-undo-btn" data-ed-undo="1">Hoàn tác</button>' : ''}</div>` : ''}`;
+      div.querySelectorAll('[data-ed-btn]').forEach((b) => b.addEventListener('click', () => { if (!isBusy) buttons[Number(b.dataset.edBtn)].run(); }));
       box.appendChild(div);
       box.scrollTop = box.scrollHeight;
       const uBtn = div.querySelector('[data-ed-undo]');
@@ -509,6 +510,55 @@
           showToast('Đã hoàn tác thao tác của AI Editor');
         });
       }
+    }
+
+    // Làm lệnh của AI bằng đúng bộ dựng của Agent, nên dùng được mọi lệnh và mọi kho tài nguyên
+    async function runActions(actions) {
+      const list = (Array.isArray(actions) ? actions : []).filter((a) => a && a.type);
+      // Xuất và xem lại do app giữ, AI không tự gọi được
+      const edits = list.filter((a) => !['export_video', 'review_video'].includes(a.type));
+      const before = new Map(state.clips.map((c) => [c.id, JSON.stringify(c)]));
+      const logs = !edits.length ? [] : bridge.run ? (await bridge.run(edits)).logs : await executeActions(bridge, edits);
+      return { logs, touched: new Set(state.clips.filter((c) => before.get(c.id) !== JSON.stringify(c)).map((c) => c.id)), changed: state.clips.length !== before.size || state.clips.some((c) => before.get(c.id) !== JSON.stringify(c)), wantExport: edits.length !== list.length };
+    }
+
+    const fixOf = (rep, ok = () => true) => rep.issues.filter((x) => x.fix && ok(x.fix)).map((x) => x.fix);
+    const mine = (touched) => (f) => { const ids = f.clipIds || (f.clipId ? [f.clipId] : []); return ids.length ? ids.every((id) => touched.has(id)) : false; };
+
+    // Dựng xong thì tự xem lại: sửa lỗi do chính mình gây ra, nhờ AI nhìn ảnh, rồi hỏi người dùng
+    async function reviewAndAsk(touched, request = '') {
+      if (!bridge.review || !state.clips.some((c) => ['video', 'image'].includes(c.type) && !c.disabled)) return;
+      const box = $('aiEdMessages');
+      appendMessage('ai', 'Đang xem lại bản dựng...');
+      const wait = box && box.lastElementChild;
+      const say = (t) => { if (wait) wait.lastElementChild.textContent = t; };
+      try {
+        const step = (n, all) => say(`Đang xem lại ${n}/${all}`);
+        let rep = await bridge.review.run({ onStep: step });
+        const own = fixOf(rep, mine(touched));
+        let fixed = 0;
+        if (own.length && bridge.run) { fixed = own.length; await bridge.run(own); rep = await bridge.review.run({ onStep: step }); }
+        let seen = '';
+        if (bridge.look) {
+          say('AI đang nhìn từng khung hình...');
+          const res = await Promise.resolve(bridge.look(rep.dataUrl, `Đây là ảnh ghép các khung hình của một video ngắn, góc trái mỗi ô là mốc giờ. ${request ? `Yêu cầu của người dùng: "${request.slice(0, 300)}". ` : ''}Máy đã đo được: ${rep.issues.map((x) => x.msg).join('; ') || 'không có lỗi'}. Hãy tự nhìn và đánh giá bằng tiếng Việt: chữ có che chủ thể không, chính tả, bố cục, màu sắc, mạch hình. Chỉ nêu tối đa 4 điểm thật sự nhìn thấy, mỗi điểm một dòng ngắn bắt đầu bằng "- " kèm mốc giờ. Không khen xã giao. Nếu ổn thì trả lời đúng một chữ: Ổn`)).catch(() => null);
+          seen = res && res.ok !== false && res.text ? String(res.text).replace(/[*#]/g, '').trim().slice(0, 900) : '';
+        }
+        if (wait) wait.remove();
+        const left = fixOf(rep);
+        const text = [rep.summary + (fixed ? `. Đã tự sửa ${fixed} điểm` : ''), ...global.CapCapReview.lines(rep).slice(0, 6), seen && !/^ổn\.?$/i.test(seen) ? `AI nhìn thấy:\n${seen}` : '', 'Bạn xem thử nhé. Xuất luôn hay sửa thêm?'].filter(Boolean).join('\n');
+        appendMessage('ai', text, 'Xem lại', false, [
+          { label: 'Xuất video', main: true, run: exportNow },
+          ...(left.length && bridge.run ? [{ label: `Sửa ${left.length} điểm`, run: async () => { isBusy = true; try { const r = await runActions(left); appendMessage('ai', r.logs.join(' · ') || 'Đã sửa', '', true); await reviewAndAsk(r.touched, request); } finally { isBusy = false; } } }] : [])
+        ]);
+      } catch (err) {
+        if (wait) wait.remove();
+        appendMessage('ai', `Chưa xem lại được: ${err.message}`);
+      }
+    }
+    async function exportNow() {
+      if (bridge.review && !bridge.review.ready()) { isBusy = true; try { appendMessage('ai', 'Bản dựng đã đổi sau lần xem lại, tôi xem lại trước.'); await reviewAndAsk(new Set()); } finally { isBusy = false; } return; }
+      if (bridge.openExport) bridge.openExport();
     }
 
     function renderPromptGuides() {
@@ -548,7 +598,8 @@
         }))
       };
 
-      const systemInstruction = `Bạn là AI Editor điều khiển trực tiếp dòng thời gian CapCap. Trả về DUY NHẤT JSON hợp lệ không markdown theo mẫu:
+      const full = api.agentCommands ? await api.agentCommands().catch(() => '') : '';
+      const systemInstruction = `Bạn là AI Editor điều khiển trực tiếp dòng thời gian CapCap. App tự xem lại bản dựng và hỏi người dùng trước khi xuất, nên không dùng review_video và export_video. Trả về DUY NHẤT JSON hợp lệ không markdown theo mẫu:
 {"reply":"Câu giải thích ngắn gọn bằng tiếng Việt","actions":[{"type":"..."}]}
 Các loại action hỗ trợ:
 - {"type":"trim_silence","minSilenceSec":0.45}
@@ -564,7 +615,7 @@ Các loại action hỗ trợ:
 - {"type":"auto_captions"}
 - {"type":"translate_captions"}
 - {"type":"spectral_denoise"}
-- {"type":"capture_cover"}`;
+- {"type":"capture_cover"}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
 
       const fullPrompt = `Trạng thái dòng thời gian hiện tại:\n${JSON.stringify(timelineSummary)}\n\nYêu cầu của người dùng:\n${promptText}`;
 
@@ -607,13 +658,20 @@ Các loại action hỗ trợ:
       appendMessage('user', clean);
 
       try {
+        // Người dùng trả lời đồng ý xuất ngay trong đoạn chat
+        if (/(^|\s)(xuất|xuat|export|render)(\s|$|[.!])/i.test(clean) && !/xuất hiện|đừng|chưa|không|khoan/i.test(clean) && clean.length < 40) {
+          if (bridge.review && !bridge.review.ready()) await reviewAndAsk(new Set());
+          else if (bridge.openExport) bridge.openExport();
+          return;
+        }
         const localPlan = inferLocalQuickActions(clean);
         const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
 
         // If no API key or exact deterministic quick command, execute locally right away
         if (localPlan && (queue.length === 0 || clean.length <= 28)) {
-          const logs = await executeActions(bridge, localPlan.actions);
-          appendMessage('ai', logs.join(' · ') || localPlan.reply, 'Thực thi trực tiếp cục bộ', true);
+          const r = await runActions(localPlan.actions);
+          appendMessage('ai', r.logs.join(' · ') || localPlan.reply, 'Thực thi trực tiếp cục bộ', true);
+          if (r.changed) await reviewAndAsk(r.touched, clean);
           return;
         }
 
@@ -624,16 +682,19 @@ Các loại action hỗ trợ:
 
         const out = await callWithAutoRotate(clean);
         if (out && out.parsed) {
-          const logs = await executeActions(bridge, out.parsed.actions || []);
+          const r = await runActions(out.parsed.actions);
+          const { logs } = r;
           const msgText = out.parsed.reply || (logs.length ? logs.join(' · ') : 'Đã hoàn tất yêu cầu.');
           const meta = `${shortModelName(out.usedModel.model)}${out.rotated ? ' · Đã tự xoay' : ''}`;
           appendMessage('ai', msgText, meta, logs.length > 0);
+          if (r.changed || r.wantExport) await reviewAndAsk(r.touched, clean);
         }
       } catch (err) {
         const fallback = inferLocalQuickActions(clean);
         if (fallback) {
-          const logs = await executeActions(bridge, fallback.actions);
-          appendMessage('ai', logs.join(' · ') || fallback.reply, 'Thực thi dự phòng cục bộ', true);
+          const r = await runActions(fallback.actions);
+          appendMessage('ai', r.logs.join(' · ') || fallback.reply, 'Thực thi dự phòng cục bộ', true);
+          if (r.changed) await reviewAndAsk(r.touched, clean);
         } else {
           appendMessage('ai', `Không thể xử lý lệnh lúc này: ${err.message}`);
         }

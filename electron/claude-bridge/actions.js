@@ -1,4 +1,11 @@
 // Danh sách lệnh dùng chung: Claude Desktop đọc làm mô tả công cụ, Gemini đọc trong HUONG-DAN.md
+const REVIEW = `XEM LẠI RỒI MỚI XUẤT (bắt buộc, app chặn nếu làm thiếu):
+1. review_video {}: app tự lướt qua các mốc, trả issues (chữ đè hình, chữ đè chữ, chữ ra ngoài khung, khó đọc, không kịp đọc, khung đen, hở, lặp cảnh, nhạc lệch nhịp, nhạc dài hơn hình, nhạc át tiếng...), music (số chỗ cắt khớp nhịp) và sheet (ảnh ghép các khung hình có mốc giờ)
+2. Tự mở ảnh sheet để xem: chữ có che chủ thể không, đúng chính tả và nội dung không, bố cục, màu, mở đầu có thu hút không. Số đo của app không thay được mắt nhìn.
+3. Sửa lỗi level "loi" trước, "luu_y" thì cân nhắc. Trường fix là lệnh gửi lại được ngay. Sửa xong gọi review_video lại, tối đa 3 vòng.
+4. Trong đoạn chat: kể ngắn gọn đã xem gì, đã sửa gì, còn điểm nào chưa ưng, rồi HỎI người dùng có xuất không. Dừng lại chờ trả lời.
+5. Người dùng đồng ý thì mới gửi export_video {userSaid: "nguyên văn câu họ đồng ý", filename, width, height, fps}. Không tự viết userSaid thay họ. Sửa timeline sau khi xem lại thì phải xem lại và hỏi lại. Tệp luôn nằm trong thư mục exports của cầu nối.`;
+
 const ACTIONS = `Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (hình chồng), F1+ (lớp hiệu ứng, bộ lọc), T1+ (chữ), A1+ (âm thanh).
 
 GỘP LỆNH: gửi cả loạt thao tác trong một lần, app tải tài nguyên song song rồi dựng liền mạch, một lần Ctrl+Z hoàn tác cả loạt.
@@ -27,13 +34,15 @@ filter, effect, transition, captionAnim, motion, fontFamily đều nhận mã, t
 CHỮ: add_text {text, start, duration, + thuộc tính} · batch_captions {captions: [{text, start, duration, + thuộc tính}], + thuộc tính chung, clearExisting} · auto_captions · translate_captions
 CẢ LỚP: apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId} (cả V1) · set_speed {speed} · trim_silence {minSilenceSec} · update_audio {track: "V1"|"A1"|"all", volumeDb, denoise, voiceEnhance, normalizeLoudness} · cut_range {start, end} (chỉ tách ở hai mốc) · add_bgm {genre, volumeDb, fadeIn, fadeOut} · spectral_denoise
 DỰ ÁN: create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project · seek {time} · play · pause · select_clip {clipId}
-export_video {filename, width, height, fps}: tệp luôn nằm trong thư mục exports của cầu nối
+snap_to_beat {maxShift}: dời các chỗ cắt trên V1 về nhịp nhạc gần nhất
+
+${REVIEW}
 
 KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, items khi tìm), refs: tên đã đặt, warnings: khe hở, chồng nhau, tiếng dài hơn hình. Có warnings thì sửa tiếp.`;
 
 const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
   'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
-  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo'];
+  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat'];
 
 // Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
 const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư mục này
@@ -50,10 +59,11 @@ const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư 
 ]}
 \`\`\`
 3. Đọc \`results/res_<id>.json\` khi tệp xuất hiện.
+4. Dựng xong thì gửi \`review_video\`, xem ảnh, sửa, rồi hỏi người dùng trong đoạn chat trước khi xuất (xem mục XEM LẠI RỒI MỚI XUẤT).
 Tùy chọn cạnh actions: \`"atomic": true\` trả lại như cũ nếu có thao tác lỗi; \`"stepDelayMs": 0\` chạy nhanh nhất, không có con trỏ.
 
 Danh mục tài nguyên nằm trong thư mục \`kho/\`, mỗi loại một tệp chữ, mỗi dòng một mục (Mã | Tên | Nhóm | Thời lượng). Tìm trong tệp hoặc dùng search_assets.
-Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Chỉ xuất video khi người dùng yêu cầu. Không dựng thay bằng ffmpeg.
+Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Không dựng thay bằng ffmpeg.
 
 ## Các lệnh
 

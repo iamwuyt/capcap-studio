@@ -116,7 +116,9 @@
       replace_media: 'Thay nguồn clip',
       remove_range: `Bỏ đoạn ${act.start || 0}s - ${act.end || 0}s`,
       arrange: `Sắp xếp ${act.track || 'V1'}`,
-      undo: 'Hoàn tác'
+      undo: 'Hoàn tác',
+      review_video: 'Xem lại bản dựng',
+      snap_to_beat: 'Khớp chỗ cắt theo nhịp'
     };
     return map[t] || `Thực thi ${t}`;
   }
@@ -173,7 +175,8 @@
       boLoc: `Có ${Catalog.COLOR_FILTERS.length - 1} bộ lọc màu (Fujifilm, Kodak, điện ảnh, vintage...), dùng update_clip {clipId, filter} theo mã, tên hoặc từ khóa.`,
       lopRieng: 'Kết hợp nhiều hiệu ứng, bộ lọc: add_clip {effect hoặc filter, start, duration, strength 0-100} không kèm mediaId sẽ tạo một lớp riêng phủ lên mọi hình bên dưới; thêm nhiều lớp cùng lúc sẽ chồng lên nhau. Xóa bằng delete_clip.',
       tocDo: 'Speed ramp: thêm nhiều clip cùng nguồn sát nhau, mỗi clip có trimStart, duration và speed riêng (0.2 đến 5).',
-      khongChu: 'Bản không chữ: delete_clip {clearTrack: "T1"} cho từng track chữ rồi export_video với tên khác.'
+      xemLai: 'Dựng xong BẮT BUỘC gọi review_video, tự mở ảnh sheet để xem, sửa lỗi rồi xem lại. Sau đó kể kết quả và hỏi người dùng trong đoạn chat có xuất không. Chỉ khi họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu trả lời. App chặn export_video nếu thiếu một trong các bước này.',
+      khongChu: 'Bản không chữ: delete_clip {clearTrack: "T1"} cho từng track chữ rồi xem lại và xuất với tên khác.'
     };
   };
 
@@ -184,7 +187,14 @@
       : 'Sẵn sàng nhận lệnh.');
 
   // Thao tác chỉ đổi dữ liệu: chưa cần vẽ ngay
-  const QUICK = new Set(['add_clip', 'update_clip', 'delete_clip', 'batch_captions', 'add_text', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'import_media', 'search_assets', 'ping', 'select_clip', 'apply_filter', 'apply_effect', 'apply_transition', 'update_audio', 'set_speed', 'style_all_text']);
+  const QUICK = new Set(['add_clip', 'update_clip', 'delete_clip', 'batch_captions', 'add_text', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'snap_to_beat', 'import_media', 'search_assets', 'ping', 'select_clip', 'apply_filter', 'apply_effect', 'apply_transition', 'update_audio', 'set_speed', 'style_all_text']);
+
+  // fit dùng được ở mọi lệnh: "cover" phủ kín khung, "contain" vừa khung
+  function fitClip(ctx, c, fit) {
+    if (fit === undefined || !c) return;
+    const m = (ctx.state.mediaLibrary || []).find((x) => x.id === c.mediaId);
+    c.scale = fit === 'contain' || !fit ? 100 : ctx.coverScale && m && m.width && m.height ? Math.ceil(ctx.coverScale(m) * 10) / 10 : c.scale;
+  }
 
   // Tìm và tải trước tài nguyên của từng lệnh, chạy song song 4 luồng. Lỗi của lệnh nào chỉ dừng lệnh đó
   async function prepareAssets(assets, list, logs, onStep) {
@@ -403,7 +413,7 @@
               const at = Edit.when(state, act, item);
               addMediaToTimeline(item.id, at === undefined ? null : at, act.track || null);
               const created = (state.clips || []).find((c) => c.id === state.selectedClipId);
-              if (created) Edit.apply(state, created, { ...act, start: undefined }, notes, true);
+              if (created) { fitClip(ctx, created, act.fit); Edit.apply(state, created, { ...act, start: undefined }, notes, true); }
               logs.push(`Đã đặt "${probed.name}" lên dòng thời gian`);
             }
           }
@@ -479,13 +489,27 @@
         ensureHistory();
         const n = Edit.closeGaps(state, act.track || 'V1', act.order, Number(act.gap) || 0);
         if (n) logs.push(`Đã xếp sát ${n} clip trên ${act.track || 'V1'}`); else fail(`${act.track || 'V1'} chưa có clip`);
+      } else if (t === 'snap_to_beat') {
+        const b = ctx.review ? await ctx.review.beats() : { beats: [] };
+        if (!b.clip) fail('Chưa có nhạc để khớp nhịp');
+        else if (b.beats.length < 3) fail('Không dò được nhịp của bài nhạc này');
+        else { ensureHistory(); const n = global.CapCapReview.snapCuts(state, b.beats, Math.min(1, Number(act.maxShift) || 0.35)); logs.push(n ? `Đã dời ${n} chỗ cắt về đúng nhịp` : 'Các chỗ cắt đã đúng nhịp hoặc nhịp ở quá xa'); }
+      } else if (t === 'review_video') {
+        if (!ctx.review) fail('Chưa sẵn sàng xem lại');
+        else if (!state.clips.length) fail('Chưa có gì để xem lại');
+        else {
+          const rep = await ctx.review.run({ job: options.jobId || '', onStep: (n, all) => onStep(i + 1, list.length, `Xem lại bản dựng ${n}/${all}`, act) });
+          Object.assign(result, { summary: rep.summary, issues: rep.issues, music: rep.music, sheet: rep.sheet, next: rep.issues.some((x) => x.level === 'loi') ? 'Tự mở ảnh sheet để xem, sửa các mục level "loi" (gửi fix hoặc cách khác), rồi review_video lại.' : 'Tự mở ảnh sheet để xem nội dung, chính tả, chủ thể. Ổn thì kể ngắn gọn cho người dùng và hỏi trong đoạn chat có xuất không. Chưa được xuất khi họ chưa trả lời.' });
+          if (rep.sheet) artifacts.snapshots.push(rep.sheet);
+          logs.push(rep.summary);
+        }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
       } else if (t === 'update_clip') {
         const targets = Edit.targets(state, act);
         if (targets.length > 0) {
           ensureHistory();
-          targets.forEach((c) => Edit.apply(state, c, act, notes, false));
+          targets.forEach((c) => { fitClip(ctx, c, act.fit); Edit.apply(state, c, act, notes, false); });
           state.selectedClipId = targets[0].id;
           logs.push(`Đã cập nhật ${targets.length} clip`);
         } else {
@@ -595,7 +619,9 @@
           }
         }
       } else if (t === 'export_video') {
-        if (api && api.exportTimeline) {
+        const wait = ctx.review ? ctx.review.why(act, options.jobId || '') : '';
+        if (wait) fail(wait);
+        else if (api && api.exportTimeline) {
           if (typeof ctx.ensureCaptionFonts === 'function') await ctx.ensureCaptionFonts();
           if (ctx.collectExportClips().videoClips.length === 0) {
             fail('Không thể xuất video vì chưa có clip đang bật trên V1');
@@ -995,6 +1021,7 @@
           const res = await executeBridgeActions(ctx, actions, {
             stepDelayMs: payload && payload.stepDelayMs,
             atomic: Boolean(payload && payload.atomic),
+            jobId: id,
             bridgeDir: job.bridgeDir || bridgeDir,
             agent: payload && payload.agent === 'Claude' ? 'Claude' : 'Gemini',
             beforeStep: async (_idx, _total, act, ms) => {

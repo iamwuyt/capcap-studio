@@ -4839,3 +4839,7 @@ img.motion-demo { object-fit: contain; display: block; }
   .tool-tab span { display: none; }
 }
 .shared-list .lib-group + .lib-group { margin-top: 12px; }
+
+.ai-ed-msg > div { white-space: pre-line; }
+.ai-ed-actions { flex-wrap: wrap; }
+.ai-ed-undo-btn.main { background: var(--cyan); border-color: var(--cyan); color: #04262a; font-weight: 600; }

@@ -1010,6 +1010,7 @@ ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
   return { ok: true, statePath };
 });
 
+ipcMain.handle('bridge:commands', () => require('./claude-bridge/actions.js').ACTIONS);
 // Danh mục tài nguyên để Agent tra: mỗi loại một tệp chữ
 ipcMain.handle('bridge:publish-assets', (_e, files) => {
   const dir = path.join(ensureGeminiBridgeDirs().root, 'kho');

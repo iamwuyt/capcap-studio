@@ -88,6 +88,7 @@ const jsFiles = [
   'renderer/js/gemini-bridge.js',
   'renderer/js/bridge-edit.js',
   'renderer/js/bridge-assets.js',
+  'renderer/js/review.js',
   'electron/claude-bridge/actions.js',
   'renderer/js/app.js'
 ];
@@ -955,6 +956,27 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     assert(Math.abs(muc(chuan, 0.2, 0.6) - muc(nho, 0.2, 0.6) - 10) < 1, 'Chuan hoa roi van chinh duoc am luong');
     fsx.rmSync(dir, { recursive: true, force: true });
     console.log(`  OK Xu ly tieng: nen on ${nen.join(' / ')} dB`);
+  }
+
+  // Xem lai ban dung: do nhip, doi cho cat, khoa xuat
+  {
+    const Rv = require('../renderer/js/review');
+    const nhip = Array.from({ length: 20 }, (_, i) => i * 0.5);
+    assert.deepStrictEqual(Rv.sync([1.02, 2.3, 3.5], nhip).hit, 2);
+    const st = { project: { ratio: '9:16' }, mediaLibrary: [{ id: 'm', duration: 20, width: 1080, height: 1920 }], clips: [0, 1, 2, 3].map((i) => ({ id: `c${i}`, mediaId: 'm', name: 'a', type: 'video', track: 'V1', start: i * 1.2, duration: 1.2, trimStart: i * 4, speed: 1 })) };
+    const s0 = Rv.stamp(st);
+    assert(Rv.snapCuts(st, nhip) >= 2);
+    const v = st.clips;
+    assert(v.every((c, i) => !i || Math.abs(c.start - v[i - 1].start - v[i - 1].duration) < 0.01) && Math.abs(v[3].start + v[3].duration - 4.8) < 0.01, 'Khop nhip khong duoc tao khe ho hoac doi do dai');
+    assert.notStrictEqual(Rv.stamp(st), s0);
+    let anh = 0;
+    const kho = Rv.create({ state: st, api: null });
+    assert(/chưa xem lại/.test(kho.why({ userSaid: 'ok' }, 'j1')));
+    Object.assign(kho.gate, { stamp: Rv.stamp(st), job: 'j1' });
+    assert(/cùng một lệnh/.test(kho.why({ userSaid: 'ok' }, 'j1')) && /người dùng đồng ý/.test(kho.why({}, 'j2')) && kho.why({ userSaid: 'xuất đi' }, 'j2') === '');
+    st.clips[0].scale = 120; anh += 1;
+    assert(/đã đổi/.test(kho.why({ userSaid: 'ok' }, 'j2')) && anh === 1);
+    console.log('  OK Xem lai ban dung va khoa xuat');
   }
 
   // 13E. Free TTS catalog & chunk splitter

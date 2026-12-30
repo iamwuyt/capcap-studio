@@ -133,6 +133,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   bridgeStart: () => ipcRenderer.invoke('bridge:start'),
   bridgeStop: () => ipcRenderer.invoke('bridge:stop'),
   bridgePublishState: (stateObj) => ipcRenderer.invoke('bridge:publish-state', stateObj),
+  agentCommands: () => ipcRenderer.invoke('bridge:commands'),
   bridgePublishAssets: (files) => ipcRenderer.invoke('bridge:publish-assets', files),
   bridgeWriteResult: (cmdId, resultObj) => ipcRenderer.invoke('bridge:write-result', { cmdId, resultObj }),
   bridgeSaveSnapshot: (payload) => ipcRenderer.invoke('bridge:save-snapshot', payload),
