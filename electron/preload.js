@@ -72,6 +72,14 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     onProgress: (cb) => ipcRenderer.on('ext:progress', (_e, d) => cb(d))
   },
 
+  // Xưởng cảnh
+  scene: {
+    open: (p) => ipcRenderer.invoke('canh:open', p),
+    look: (p) => ipcRenderer.invoke('canh:look', p),
+    bake: (p) => ipcRenderer.invoke('canh:bake', p),
+    cancel: () => ipcRenderer.invoke('canh:cancel')
+  },
+
   // Ghi màn hình
   recShowBar: () => ipcRenderer.invoke('rec:show-bar'),
   recHideBar: (restore) => ipcRenderer.invoke('rec:hide-bar', restore),
@@ -139,6 +147,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
 
   // AI Services (Gemini & Groq)
   testGemini: (apiKey) => ipcRenderer.invoke('ai:test-gemini', apiKey),
+  testClaude: (apiKey) => ipcRenderer.invoke('ai:test-claude', apiKey),
   testGroq: (apiKey) => ipcRenderer.invoke('ai:test-groq', apiKey),
   generateText: (payload) => ipcRenderer.invoke('ai:generate-text', payload),
   transcribeAudio: (payload) => ipcRenderer.invoke('ai:transcribe-audio', payload),

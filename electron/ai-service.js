@@ -144,9 +144,40 @@ async function testAndListGroqModels(apiKey) {
   }
 }
 
+// ===== Claude (Anthropic API), dùng key riêng của người dùng =====
+const CLAUDE = 'https://api.anthropic.com/v1/';
+const claudeHead = (key, more = {}) => ({ 'x-api-key': key.trim(), 'anthropic-version': '2023-06-01', ...more });
+async function callClaude({ apiKey, model, content, system = '', maxTokens = 16000 }) {
+  const body = Buffer.from(JSON.stringify({ model, max_tokens: maxTokens, ...(system ? { system } : {}), messages: [{ role: 'user', content }] }), 'utf8');
+  const res = await httpsRequest(`${CLAUDE}messages`, { method: 'POST', timeout: 300000, headers: claudeHead(apiKey, { 'Content-Type': 'application/json', 'Content-Length': body.length }) }, body);
+  if (res.status !== 200) {
+    const err = apiError(res, 'Claude');
+    if (err.status === 529) err.status = 503;
+    if (/credit balance/i.test(err.message)) err.message = 'Tài khoản Claude API hết tiền, nạp thêm rồi thử lại';
+    if (err.status === 401) err.message = 'Claude API Key không đúng';
+    throw err;
+  }
+  const text = (res.json?.content || []).map((p) => p.text || '').join('\n').trim();
+  return { ok: true, text, provider: 'claude', model, cut: res.json?.stop_reason === 'max_tokens' };
+}
+async function testAndListClaudeModels(apiKey) {
+  if (!apiKey || !apiKey.trim()) return { ok: false, error: 'Chưa nhập Claude API Key', models: [] };
+  const start = Date.now();
+  try {
+    const res = await httpsRequest(`${CLAUDE}models?limit=100`, { method: 'GET', timeout: 15000, headers: claudeHead(apiKey) });
+    const latencyMs = Date.now() - start;
+    if (res.status !== 200 || !res.json || !Array.isArray(res.json.data)) return { ok: false, error: res.status === 401 ? 'Key không đúng' : (res.json?.error?.message || `HTTP ${res.status}`), latencyMs, models: [] };
+    const models = res.json.data.map((m) => ({ id: m.id, displayName: m.display_name || m.id, provider: 'claude' }));
+    return { ok: true, latencyMs, count: models.length, models };
+  } catch (err) {
+    return { ok: false, error: err.message, latencyMs: Date.now() - start, models: [] };
+  }
+}
+
 async function generateText({ provider, apiKey, model, prompt, systemPrompt = '', systemInstruction = '' }) {
   systemPrompt = systemPrompt || systemInstruction;
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng văn bản AI.');
+  if (provider === 'claude') return callClaude({ apiKey, model, content: prompt, system: systemPrompt });
   if (provider === 'groq') {
     const messages = [];
     if (systemPrompt) messages.push({ role: 'system', content: systemPrompt });
@@ -336,6 +367,7 @@ async function transcribeAudio({ provider, apiKey, model, audioPath, language = 
 async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt }) {
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng phân tích khung hình.');
   const cleanB64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
+  if (provider === 'claude') return callClaude({ apiKey, model, maxTokens: 4000, content: [{ type: 'image', source: { type: 'base64', media_type: /^data:image\/png/.test(imageBase64) ? 'image/png' : 'image/jpeg', data: cleanB64 } }, { type: 'text', text: prompt }] });
 
   if (provider === 'groq') {
     const body = Buffer.from(JSON.stringify({
@@ -603,6 +635,7 @@ module.exports = {
   toResult,
   testAndListGeminiModels,
   testAndListGroqModels,
+  testAndListClaudeModels,
   generateText,
   transcribeAudio,
   attachWordTimes,

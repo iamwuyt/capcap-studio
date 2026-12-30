@@ -127,8 +127,9 @@
     aiConfig: {
       geminiKey: '',
       groqKey: '',
+      claudeKey: '',
       freeOnly: true,
-      discoveredModels: { gemini: [], groq: [] },
+      discoveredModels: { gemini: [], groq: [], claude: [] },
       assignments: {},
       dailyUsage: {
         geminiDayKey: Router.getGeminiDayKey(),
@@ -318,6 +319,7 @@
       resetOverrides ? {} : state.aiConfig.assignments,
       {
         freeOnly: state.aiConfig.freeOnly,
+        claude: state.aiConfig.claudeKey ? state.aiConfig.discoveredModels.claude : [],
         usageMap: state.aiConfig.dailyUsage.counts
       }
     );
@@ -6573,7 +6575,10 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       dot.className = 'status-dot ok';
       const modeTag = state.aiConfig.freeOnly ? 'AI Miễn phí' : 'AI Tất cả';
       lbl.textContent = `${modeTag} · Hôm nay: ${totals.total} lượt`;
-    } else if (state.aiConfig.geminiKey || state.aiConfig.groqKey) {
+    } else if (state.aiConfig.claudeKey && (state.aiConfig.discoveredModels.claude || []).length) {
+      dot.className = 'status-dot ok';
+      lbl.textContent = 'AI: Claude';
+    } else if (state.aiConfig.geminiKey || state.aiConfig.groqKey || state.aiConfig.claudeKey) {
       dot.className = 'status-dot warn';
       lbl.textContent = 'AI: Cần kiểm tra';
     } else {
@@ -6589,7 +6594,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const tbody = $('aiAssignTbody');
     const allModels = [
       ...(state.aiConfig.discoveredModels.gemini || []).map((m) => ({ ...m, provider: 'gemini' })),
-      ...(state.aiConfig.discoveredModels.groq || []).map((m) => ({ ...m, provider: 'groq' }))
+      ...(state.aiConfig.discoveredModels.groq || []).map((m) => ({ ...m, provider: 'groq' })),
+      ...(state.aiConfig.claudeKey ? state.aiConfig.discoveredModels.claude || [] : []).map((m) => ({ ...m, provider: 'claude' }))
     ];
 
     tbody.innerHTML = Router.FEATURE_DEFS.map((feat) => {
@@ -6669,8 +6675,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   }
 
   async function testProvider(provider) {
-    const key = provider === 'gemini' ? $('geminiKeyInput').value.trim() : $('groqKeyInput').value.trim();
-    const statusEl = provider === 'gemini' ? $('geminiConnStatus') : $('groqConnStatus');
+    const key = $(`${provider}KeyInput`).value.trim();
+    const statusEl = $(`${provider}ConnStatus`);
     if (!key) {
       statusEl.style.color = 'var(--amber)';
       statusEl.textContent = 'Vui lòng nhập API Key';
@@ -6681,7 +6687,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     try {
       if (!api) throw new Error('Cần chạy trong ứng dụng CapCap Electron để gọi API trực tiếp.');
-      const res = provider === 'gemini' ? await api.testGemini(key) : await api.testGroq(key);
+      const res = provider === 'gemini' ? await api.testGemini(key) : (provider === 'claude' ? await api.testClaude(key) : await api.testGroq(key));
 
       if (!res.ok) {
         statusEl.style.color = 'var(--red)';
@@ -6693,19 +6699,19 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         state.aiConfig.geminiKey = key;
         state.aiConfig.discoveredModels.gemini = res.models;
       } else {
-        state.aiConfig.groqKey = key;
-        state.aiConfig.discoveredModels.groq = res.models;
+        state.aiConfig[`${provider}Key`] = key;
+        state.aiConfig.discoveredModels[provider] = res.models;
       }
 
       const freeCount = res.models.filter((m) => Router.getModelQuotaInfo(provider, m.id).isFree).length;
       recomputeAiAssignments();
 
       statusEl.style.color = 'var(--green)';
-      statusEl.textContent = `Kết nối thành công · ${freeCount} miễn phí / ${res.count} tổng · ${res.latencyMs}ms`;
+      statusEl.textContent = provider === 'claude' ? `Kết nối thành công · ${res.count} model · ${res.latencyMs}ms` : `Kết nối thành công · ${freeCount} miễn phí / ${res.count} tổng · ${res.latencyMs}ms`;
       updateAiStatusPill();
       renderAiAssignmentTable();
       renderMediaPanel();
-      showToast(`Đã quét ${res.count} model từ ${provider.toUpperCase()} và tự gán bản miễn phí tối ưu`);
+      showToast(provider === 'claude' ? 'Đã kết nối Claude, dùng cho Xưởng cảnh và dựng cả video' : `Đã quét ${res.count} model từ ${provider.toUpperCase()} và tự gán bản miễn phí tối ưu`);
     } catch (err) {
       statusEl.style.color = 'var(--red)';
       statusEl.textContent = `Lỗi: ${err.message}`;
@@ -6714,7 +6720,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
   function getAiCandidates(featureId) {
     recomputeAiAssignments();
-    const allModels = ['gemini', 'groq'].flatMap((provider) => (state.aiConfig[`${provider}Key`]
+    const allModels = ['gemini', 'groq', 'claude'].flatMap((provider) => (state.aiConfig[`${provider}Key`]
       ? (state.aiConfig.discoveredModels[provider] || []).map((m) => ({ ...m, provider }))
       : []));
     const list = Router.getCandidatesForFeature(featureId, allModels, {
@@ -7895,8 +7901,9 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       $('appVersionLabel').textContent = `CapCap v${cfg.appVersion}`;
       state.aiConfig.geminiKey = cfg.geminiKey || '';
       state.aiConfig.groqKey = cfg.groqKey || '';
+      state.aiConfig.claudeKey = cfg.claudeKey || '';
       state.aiConfig.freeOnly = cfg.freeOnly !== undefined ? Boolean(cfg.freeOnly) : true;
-      state.aiConfig.discoveredModels = cfg.discoveredModels || { gemini: [], groq: [] };
+      state.aiConfig.discoveredModels = { gemini: [], groq: [], claude: [], ...(cfg.discoveredModels || {}) };
       if (cfg.dailyUsage && cfg.dailyUsage.counts) {
         state.aiConfig.dailyUsage = cfg.dailyUsage;
       }
@@ -7905,7 +7912,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         state.aiConfig.discoveredModels.gemini,
         state.aiConfig.discoveredModels.groq,
         cfg.aiAssignments || {},
-        { freeOnly: state.aiConfig.freeOnly, usageMap: state.aiConfig.dailyUsage.counts }
+        { freeOnly: state.aiConfig.freeOnly, usageMap: state.aiConfig.dailyUsage.counts, claude: state.aiConfig.claudeKey ? state.aiConfig.discoveredModels.claude : [] }
       );
       if (cfg.settings) state.settings = { ...state.settings, ...cfg.settings };
       if ([0.5, 0.25].includes(state.settings.previewQuality)) state.previewQuality = state.settings.previewQuality;
@@ -7915,6 +7922,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       if (cfg.defaultProjectDir) state.project.path = `${state.settings.draftDir}/${state.project.name}`;
       $('geminiKeyInput').value = state.aiConfig.geminiKey;
       $('groqKeyInput').value = state.aiConfig.groqKey;
+      $('claudeKeyInput').value = state.aiConfig.claudeKey;
       $('pixabayKeyInput').value = cfg.pixabayKey || '';
       $('freesoundKeyInput').value = cfg.freesoundKey || '';
       $('khoRepoInput').value = cfg.khoRepo || '';
@@ -9094,6 +9102,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     document.querySelectorAll('[data-get-key]').forEach((b) => b.addEventListener('click', () => api && api.openSourcePage(b.dataset.getKey)));
     $('btnTestGemini').addEventListener('click', () => testProvider('gemini'));
     $('btnTestGroq').addEventListener('click', () => testProvider('groq'));
+    $('btnTestClaude').addEventListener('click', () => testProvider('claude'));
+    $('btnToggleClaudeVis').addEventListener('click', () => { const inp = $('claudeKeyInput'); inp.type = inp.type === 'password' ? 'text' : 'password'; });
     $('btnTestKhoRieng').addEventListener('click', async () => {
       const box = $('khoRiengStatus');
       box.textContent = 'Đang kết nối...';
@@ -9110,11 +9120,13 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     $('btnSaveAiConfig').addEventListener('click', async () => {
       state.aiConfig.geminiKey = $('geminiKeyInput').value.trim();
       state.aiConfig.groqKey = $('groqKeyInput').value.trim();
+      state.aiConfig.claudeKey = $('claudeKeyInput').value.trim();
       state.aiConfig.freeOnly = $('chkFreeOnly').checked;
       if (api) {
         await api.saveConfig({
           geminiKey: state.aiConfig.geminiKey,
           groqKey: state.aiConfig.groqKey,
+          claudeKey: state.aiConfig.claudeKey,
           pixabayKey: $('pixabayKeyInput').value.trim(),
           freesoundKey: $('freesoundKeyInput').value.trim(),
           khoRepo: $('khoRepoInput').value.trim(),

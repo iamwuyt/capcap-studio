@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification, net } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification, net, protocol } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -12,6 +12,9 @@ const privateKho = require('./private-kho');
 const mediaTools = require('./media-tools');
 const khoCatalog = require('../renderer/js/kho-catalog');
 const { setupRecording } = require('./rec-windows');
+const xuong = require('./scene-studio');
+
+protocol.registerSchemesAsPrivileged([xuong.scheme]);
 
 let mainWindow = null;
 
@@ -61,7 +64,7 @@ function getDirSizeBytes(dirPath) {
   return total;
 }
 
-const SECRET_KEYS = ['geminiKey', 'groqKey', 'pixabayKey', 'freesoundKey', 'githubToken'];
+const SECRET_KEYS = ['geminiKey', 'groqKey', 'claudeKey', 'pixabayKey', 'freesoundKey', 'githubToken'];
 
 function canEncrypt() {
   try { return safeStorage.isEncryptionAvailable(); } catch (_) { return false; }
@@ -77,6 +80,7 @@ function readRawConfig() {
   return {
     geminiKey: '',
     groqKey: '',
+    claudeKey: '',
     customFfmpegPath: '',
     customFfprobePath: '',
     aiAssignments: {},
@@ -295,7 +299,7 @@ ipcMain.handle('online:search', (_e, params) => {
 ipcMain.handle('online:download', (_e, item) => libraryFile((dir) => online.download(item || {}, path.join(dir, 'online'))));
 ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
 ipcMain.handle('online:open-page', (_e, url) => {
-  if (/^https:\/\/(aistudio\.google\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
+  if (/^https:\/\/(aistudio\.google\.com\/|platform\.claude\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
 });
 ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
   ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))
@@ -778,6 +782,27 @@ ipcMain.handle('ext:manim', extRun(extTools.manimScene));
 ipcMain.handle('ext:align', extRun(extTools.alignX));
 app.on('before-quit', () => Object.keys(extTools.TOOLS).forEach((id) => extTools.cancel(id)));
 
+// ===== Xưởng cảnh: dựng cảnh HTML thành video trong cửa sổ cách ly =====
+const electronKit = { BrowserWindow, session };
+xuong.setup({
+  ffmpeg: ffmpegBin,
+  fonts: () => {
+    const { FONTS } = require('../renderer/js/caption-ass');
+    const { FONTS: MORE } = require('../renderer/js/font-catalog');
+    const out = {};
+    for (const [name, f] of Object.entries(FONTS)) if (f.file) out[name] = path.join(__dirname, '..', 'assets', 'fonts', f.file); else if (f.path) out[name] = f.path;
+    for (const f of MORE) if (f.them) out[f.name] = path.join(__dirname, '..', 'assets', 'fonts-them', f.them);
+    return out;
+  }
+});
+app.whenReady().then(() => xuong.attach(electronKit));
+const sceneReq = (p) => ({ ...(p || {}), images: ((p && p.images) || []).filter((f) => f && /\.(png|jpe?g|webp|gif|svg)$/i.test(String(f.filePath || ''))).map((f) => ({ name: String(f.name || ''), filePath: path.resolve(f.filePath) })) });
+ipcMain.handle('canh:open', safely(async (p) => xuong.open(sceneReq(p))));
+ipcMain.handle('canh:look', safely((p) => xuong.look(electronKit, sceneReq(p))));
+ipcMain.handle('canh:bake', safely(async (p) => { const r = await xuong.bake(electronKit, { ...sceneReq(p), dir: extOutDir() }, (v) => sendExt({ id: 'canh', note: 'Đang quay cảnh', value: v })); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; }));
+ipcMain.handle('canh:cancel', () => xuong.cancel());
+app.on('before-quit', () => xuong.close());
+
 ipcMain.handle('ffmpeg:join-scene', safely((job, i, n) => ffmpegEngine.joinScenes({ ...job, stabDir: stabDir(), videoFxDir: videoFxDir() }, Number(i), Math.max(2, Math.min(240, Math.round(Number(n)))), toolTmpDir())));
 const motionCache = require('./motion-cache');
 ipcMain.handle('motion:begin', (_e, { key, fps } = {}) => motionCache.begin(mediaCacheDir(), key, fps, ffmpegEngine.resolveBinary('ffmpeg')));
@@ -793,6 +818,7 @@ ipcMain.handle('ai:test-gemini', async (_e, apiKey) => {
   return aiService.testAndListGeminiModels(apiKey);
 });
 
+ipcMain.handle('ai:test-claude', async (_e, apiKey) => aiService.testAndListClaudeModels(apiKey));
 ipcMain.handle('ai:test-groq', async (_e, apiKey) => {
   return aiService.testAndListGroqModels(apiKey);
 });

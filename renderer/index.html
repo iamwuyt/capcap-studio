@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' file:; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; img-src 'self' file: data: blob: https://cdn.pixabay.com https://pixabay.com https://i.vimeocdn.com https://lh3.googleusercontent.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; media-src 'self' file: data: blob: https://*.jamendo.com https://*.freesound.org https://*.wikimedia.org https://cdn.pixabay.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; object-src 'none'; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' file:; frame-src canh:; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; img-src 'self' file: data: blob: https://cdn.pixabay.com https://pixabay.com https://i.vimeocdn.com https://lh3.googleusercontent.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; media-src 'self' file: data: blob: https://*.jamendo.com https://*.freesound.org https://*.wikimedia.org https://cdn.pixabay.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>CapCap</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -523,6 +523,28 @@
               <li>Bấm <b>Lấy key</b>, đăng nhập bằng Google hoặc email.</li>
               <li>Bấm <b>Create API Key</b>, đặt tên bất kỳ.</li>
               <li>Chép key ngay, Groq chỉ hiện một lần.</li>
+              <li>Dán vào ô trên, bấm <b>Kiểm tra</b> rồi <b>Lưu cấu hình</b>.</li>
+            </ol>
+          </details>
+        </div>
+
+        <div class="ai-provider-card">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>Claude API Key</strong>
+            <span id="claudeConnStatus" style="font-size:11.5px;color:var(--text-muted);">Trả phí theo lượt dùng</span>
+          </div>
+          <div class="ai-row">
+            <input type="password" id="claudeKeyInput" class="text-input" placeholder="Claude API Key sk-ant-..." />
+            <button class="btn-secondary" data-get-key="https://platform.claude.com/settings/keys">Lấy key</button>
+            <button class="btn-secondary" id="btnToggleClaudeVis">Hiện</button>
+            <button class="btn-primary" id="btnTestClaude">Kiểm tra</button>
+          </div>
+          <details class="kho-guide">
+            <summary>Hướng dẫn</summary>
+            <ol>
+              <li>Bấm <b>Lấy key</b>, đăng nhập tài khoản Claude dành cho nhà phát triển.</li>
+              <li>Vào mục <b>Billing</b> nạp tiền trước. Gói Claude Pro, Max không dùng cho API.</li>
+              <li>Bấm <b>Create Key</b>, chép key.</li>
               <li>Dán vào ô trên, bấm <b>Kiểm tra</b> rồi <b>Lưu cấu hình</b>.</li>
             </ol>
           </details>
@@ -1137,6 +1159,7 @@
           <option value="auto" selected>Tự xoay miễn phí · Ưu tiên Flash Lite</option>
           <option value="deep">Tư duy sâu · Ưu tiên Gemini Flash</option>
           <option value="groq">Tốc độ cao · Ưu tiên Groq Llama 3.3</option>
+          <option value="claude">Claude · Theo key của bạn</option>
         </select>
         <div class="ai-ed-pop-hint">Tự động chuyển model miễn phí khác khi chạm giới hạn lượt dùng.</div>
       </div>

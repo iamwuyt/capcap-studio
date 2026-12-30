@@ -40,7 +40,7 @@
     const candidates = [];
 
     const addList = (provider, list) => {
-      const key = provider === 'gemini' ? aiConfig.geminiKey : aiConfig.groqKey;
+      const key = aiConfig[`${provider}Key`];
       if (!key) return;
       (list || []).forEach((m) => {
         const id = typeof m === 'string' ? m : m.id;
@@ -50,7 +50,7 @@
           return;
         }
         const q = Router.getModelQuotaInfo(provider, id);
-        if (freeOnly && !q.isFree) return;
+        if (freeOnly && !q.isFree && !q.own) return;
         const rec = usageCounts[Router.usageKey(provider, id)] || {};
         const used = getUsedCount(usageCounts, Router.usageKey(provider, id));
         const limit = rec.limit !== undefined ? rec.limit : q.rpd;
@@ -65,7 +65,8 @@
           else if (/flash-lite/i.test(id)) score = 78;
           else if (/gemma/i.test(id)) score = 55;
           else score = 60;
-        } else if (provider === 'groq') {
+        } else if (provider === 'claude') score = (mode === 'claude' ? 110 : (mode === 'deep' ? 108 : 58)) + (/opus/i.test(id) ? 3 : (/sonnet/i.test(id) ? 2 : 0));
+        else if (provider === 'groq') {
           if (/llama-3\.3-70b|qwen|gpt-oss-120b|llama-4/i.test(id)) score = mode === 'groq' ? 105 : 72;
           else score = mode === 'groq' ? 92 : 62;
         }
@@ -83,6 +84,7 @@
 
     addList('gemini', aiConfig.discoveredModels && aiConfig.discoveredModels.gemini);
     addList('groq', aiConfig.discoveredModels && aiConfig.discoveredModels.groq);
+    addList('claude', aiConfig.discoveredModels && aiConfig.discoveredModels.claude);
 
     // Fallback default models if user has key but hasn't clicked Test yet
     if (candidates.length === 0) {

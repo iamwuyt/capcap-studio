@@ -1,0 +1,69 @@
+assemble-then-type-flyin|Khung bay vào rồi gõ chữ|Empty skeleton blocks fly in from all sides and lock together, then text types into each block
+aurora-bloom-bg-flip|Nền sáng lật sang tối|Soft aurora rises on a light background, then the whole ground snaps dark in 0.36s, old line blurs out, short silence, new line blurs in
+basic-3d-scene|Máy bay giữa các thẻ 3D|Cards scattered in 3D space with different rotation, camera travels card to card with eased moves
+beat-cut-moves|Cắt cứng theo nhịp|Same subject in three crops, hard cut on each beat with a one frame white flash
+before-after-slider-scrub|Kéo thanh trước sau|Two versions stacked, a divider sweeps fast then slowly, the new version appears behind it
+blur-slide|Từng từ trượt rõ dần|Words enter one by one: y .38em to 0, blur 18px to 0, opacity together on one ease
+bottom-push-stack-wipe|Đẩy cảnh từ dưới lên|The next scene pushes the old one up and out of frame like a sheet of paper
+brace-expand|Ngoặc mở ra chữ|A pair of braces appears closed in the centre, springs apart and reveals text between them
+brand-ink-open|Mở đầu nét mực|Ink cross hair draws, brand letters press onto paper one by one, a typewriter subtitle, one second of stillness
+card-flip-reveal|Lật thẻ|Card flips 180 degrees around Y with a light glint at the edge, back side shows the answer
+card-stack|Chồng thẻ|Cards drop in faster and faster into a neat stack, then the stack fans out
+carousel-3d|Vòng xoay 3D|Eight cards on a ring, the ring turns and stops at each card facing the viewer
+chart-live-moves|Biểu đồ sống|Line is written in real time at the right end with a glowing head and a sudden spike
+circle-match-iris|Mở tròn từ tâm vật|A circle opens from the centre of a round object and becomes a round object in the next scene
+cloner-depth-echo|Nhân bản theo chiều sâu|The main card instantly copies into seven translucent clones receding diagonally, then they collapse back
+countdown-arc-scatter|Mặt số quay|Large numerals on an arc spin and brake hard so the chosen number stops at the top
+crane-rise-reveal|Cần cẩu nâng lộ toàn cảnh|Start tight on one line of data, camera rises and pulls back until the whole wall is visible
+crash-zoom-punch|Zoom giật vào chi tiết|Wide shot held one beat, six frame zoom into the target with overshoot or a hard stop and shake
+cursor-flyover|Con trỏ dẫn mắt|Camera flies over a page from section to section, a cursor arrives first and clicks
+deck-deal-flyin|Chia bài|Cards are dealt from a deck in arcs and land in a grid with small rotation
+depth-layer-moves|Lớp gần xa|Three layers slide at different speeds, main subject lifts forward when they stop
+document-typewriter-reveal|Văn bản tự gõ|A floating document writes itself behind a cursor
+draw-svg-trace|Nét khoanh quanh vật|An ink line runs around the subject outline and closes with a flash
+flying-words|Từ bay qua máy|Keywords fly from far away past the camera in 3D, the last one stops in the centre
+fracture|Vỡ rồi ghép|Tiles gather from 3D fragments into one poster, hold a beat, then burst outward
+gauge-readout-moves|Kim đồng hồ|Needle sweeps full scale as a self test then settles on the real value while the number counts
+glitch-cycle|Nhiễu đổi chữ|One line cycles through phrases, each change glitches with scrambled characters
+glow-flyline-moves|Đường sáng nối điểm|Glowing arcs travel between points on a dark field, each arrival lights the next
+gradient-word-sweep|Sáng lướt qua chữ|A colour front sweeps letters from left to right, brightest at the front
+grain-dissolve|Tan thành hạt|Letters burst into grains which condense into a bigger glowing word
+icon-field-colorize|Mảng biểu tượng nhuộm màu|A full screen field of grey icons appears, bands of colour sweep down over it
+impact-feedback|Va đập kiểu game|Hit stop, damage number, combo counter, frame shake on every hit
+lead-word-zoom-assemble|Từ đầu phóng to|First word fills the frame, then shrinks into place while the remaining words join
+line-carry-transition|Đường kẻ dẫn cảnh|A progress line leaves the frame, camera follows it and it becomes the outline of the next scene
+list-reveal|Danh sách bật lần lượt|Six items scale in every ten frames with a soft overshoot while the list drifts slowly
+list-stack-press|Đếm khi thẻ rơi|Cards land on a pile one by one, the pile compresses and a counter ticks
+marker-underline-title|Bút dạ gạch chân|After the title settles a rough marker stroke draws under the key word
+mosaic-reframe|Khảm ảnh đổi bố cục|Twelve tiles morph between grid, feature layout and diagonal cascade
+neon-frame-forerun|Khung neon chạy trước|A neon frame draws from both ends in perspective, then the page lights up inside it
+orbit-ring-title-open|Thẻ quay quanh tiêu đề|Cards orbit on an ellipse around a title, front ones larger, then they fly away
+outline-word-fill|Chữ rỗng được tô đầy|Outline word shrinks into place, colour fills it from the bottom
+page-turn-transitions|Tách đôi như cửa|The old scene splits in two halves which slide away like doors
+page-waterfall-wall|Tường ảnh chảy|Columns of images scroll at different speeds on a tilted wall
+panel-grid-moves|Khung truyện|Diagonal comic panels slam in one by one and hold the same subject from three angles
+paper-title-card|Chữ in lên giấy|Words press onto paper one after another, one word in accent italic, short rule closes
+pill-slot-cycle|Từ quay như máy đánh bạc|Sentence stays fixed, the last word in a pill rolls vertically to a new word every 0.7s
+quad-split-parallel-scenes|Bốn khung song song|Hard cut to four quadrants each running its own small scene, then one takes the full frame
+radial-wave|Sóng chấm|Dots in a grid light up by distance from the centre in expanding waves
+rhythm-interrupt-moves|Nhảy khung áp sát|Three hard jump cuts closer to the subject without any tween
+riso-print-hits|In lệch màu|Title lands and splits into two misregistered ink plates for two frames then locks
+scan-bracket-sweep|Quét và khung ngắm|Corner brackets lock on the subject, a light bar scans back and forth, found parts light up
+scroll-brake-moves|Cuộn nhanh rồi phanh|A long list scrolls very fast and brakes exactly on the target which lifts up
+slam-entrance-moves|Rơi mạnh xuống|Huge type slams from close to the lens to its place, dust ring and shake on impact
+space-camera-moves|Bung chi tiết rồi ghép|Parts explode along the depth axis with labels then snap back together
+speed-ramp-freeze|Dừng hình ghi chú|Action flows, freezes, a circle and note draw around the detail, then it continues
+spotlight-hero-card|Đèn rọi trong tối|Dark stage, a warm cone of light sweeps and stops on one card, camera pushes in from the side
+text-as-mask|Ảnh trong lòng chữ|Giant letters act as a window onto a moving photo or video
+theme-switch-moves|Đổi màu cả cảnh|A diagonal edge sweeps the frame and everything behind it changes palette
+timeline-travel|Chạy dọc trục thời gian|Camera travels along a ruler, each mark raises a card briefly, last mark holds
+trailer-grammar-moves|Nhá hàng rồi tắt đèn|Three nine frame shots, one beat of black silence, then the title
+type-entrance-moves|Chữ rơi có trọng lực|Letters drop, bounce and settle slightly crooked, the last one falls late
+type-rhythm-sync|Chữ đập theo trống|Letter weight and scale pulse on every beat, words fill with colour as they are spoken
+typewriter-moves|Gõ sai rồi sửa|Types a dull word, hesitates, deletes it, types the strong word
+ui-to-brand-morph|Biểu tượng nở thành logo|An icon turns to a thin line and opens again as the brand mark
+value-stagger-gradient|Cột nhuộm dần|Bars rise in sequence while height, hue and blur are spread along the row
+voice-waveform-live|Sóng giọng nói|Thin bars follow a voice, tall while speaking, a dotted line in pauses
+white-flash-logo-simplify-cut|Chớp trắng ra logo|A detailed coloured mark charges up, white flash, the simple flat mark remains
+wipe-transitions|Mành lật|Twelve 3D slats turn over in a wave and form the next scene
+word-relay-geometry|Mỗi từ một hình|Each benefit word brings its own shape: ring, arcs, squares, handing over without a gap

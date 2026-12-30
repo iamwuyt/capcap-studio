@@ -17,6 +17,11 @@
       desc: 'Viết hook, dịch phụ đề, rút gọn câu chữ hiển thị trên video ngắn'
     },
     {
+      id: 'scene',
+      name: 'Xưởng cảnh và dựng cả video',
+      desc: 'Viết cảnh chuyển động, chia phân cảnh và tự sửa sau khi xem lại'
+    },
+    {
       id: 'vision',
       name: 'Phân tích khung hình và Gợi ý cắt cảnh',
       desc: 'Đọc ảnh chụp khung hình để gợi ý tiêu đề, bố cục và điểm cắt'
@@ -120,6 +125,8 @@
       return { isFree: true, rpm: 10, tpm: '8K', rpd: 100, tierLabel: 'Miễn phí' };
     }
 
+    if (provider === 'claude') return { isFree: false, own: true, rpm: null, tpm: '', rpd: null, tierLabel: 'Theo key của bạn' };
+
     return { isFree: false, rpm: null, tpm: '', rpd: null, tierLabel: 'Không rõ' };
   }
 
@@ -184,6 +191,7 @@
 
   function scoreScript(m) {
     const id = (m.id || '').toLowerCase();
+    if (m.provider === 'claude') return id.includes('haiku') ? 62 : 60;
     if (m.provider === 'gemini') {
       const methods = m.methods || [];
       if (!methods.includes('generateContent')) return 0;
@@ -208,8 +216,24 @@
     return 0;
   }
 
+  // Viết cảnh cần model mạnh: Claude nếu người dùng đã gắn key, rồi tới các bản Gemini lớn
+  function scoreScene(m) {
+    const id = (m.id || '').toLowerCase();
+    if (m.provider === 'claude') return id.includes('opus') ? 120 : (id.includes('sonnet') ? 118 : (id.includes('fable') ? 116 : (id.includes('haiku') ? 104 : 100)));
+    const base = scoreScript(m);
+    if (!base) return 0;
+    if (m.provider === 'gemini') {
+      if (/pro/.test(id) && !/preview-tts/.test(id)) return 99;
+      if (/lite/.test(id)) return 84;
+      if (/4-hydrogen|helium|3\.8-flash|3\.6-flash|3-flash/.test(id)) return 98;
+      if (/2\.5-flash/.test(id)) return 94;
+    }
+    return Math.min(base, 90);
+  }
+
   function scoreVision(m) {
     const id = (m.id || '').toLowerCase();
+    if (m.provider === 'claude') return 60;
     if (m.provider === 'gemini') {
       const methods = m.methods || [];
       if (!methods.includes('generateContent')) return 0;
@@ -256,6 +280,7 @@
   const SCORERS = {
     stt: scoreStt,
     script: scoreScript,
+    scene: scoreScene,
     vision: scoreVision,
     image: scoreImage,
     tts: scoreTts
@@ -280,6 +305,7 @@
         return {
           ...m,
           isFree: quota.isFree,
+          own: Boolean(quota.own),
           rpm: quota.rpm,
           tpm: quota.tpm,
           rpd: limit,
@@ -288,12 +314,13 @@
           score: baseScore > 0 ? effectiveScore : 0
         };
       })
-      .filter((m) => m.score > 0 && (!freeOnly || m.isFree))
+      .filter((m) => m.score > 0 && (!freeOnly || m.isFree || m.own))
       .sort((a, b) => b.score - a.score);
   }
 
   function autoAssignModels(geminiModels = [], groqModels = [], existingOverrides = {}, options = {}) {
     const allModels = [
+      ...(options.claude || []).map((m) => ({ ...m, provider: 'claude' })),
       ...(geminiModels || []).map((m) => ({ ...m, provider: 'gemini' })),
       ...(groqModels || []).map((m) => ({ ...m, provider: 'groq' }))
     ];
