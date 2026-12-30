@@ -266,6 +266,13 @@ ipcMain.handle('library:import', async (_e, relPath) => {
   return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
 });
 
+ipcMain.handle('music:scan', async (_e, dir) => {
+  try {
+    if (!dir || !fs.existsSync(dir)) return { ok: false, error: 'Không thấy thư mục nhạc' };
+    const items = await require('./music-folder').scan(dir, path.join(app.getPath('userData'), 'nhac-cua-toi.json'), ffmpegEngine.probeMedia);
+    return { ok: true, items };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
 ipcMain.handle('audio:search-free', (_e, params) => freeAudio.search(params || {}));
 ipcMain.handle('audio:download-free', async (_e, item) => {
   try {
@@ -580,9 +587,9 @@ ipcMain.handle('project:delete', (_e, dirPath) => {
   return { ok: true };
 });
 
-ipcMain.handle('dialog:pick-folder', async (_e, defaultPath) => {
+ipcMain.handle('dialog:pick-folder', async (_e, defaultPath, title) => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Chọn thư mục lưu trữ CapCap',
+    title: title || 'Chọn thư mục lưu trữ CapCap',
     defaultPath: defaultPath || getDefaultProjectDir(),
     properties: ['openDirectory', 'createDirectory']
   });

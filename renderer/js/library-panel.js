@@ -9,12 +9,34 @@
   const assetUrl = (item) => (isKho(item) ? Kho.BASE + item.file : `../assets/library/${item.file}`);
   const thumbUrl = (item) => assetUrl(item).replace(/\.webm$/, '.webp');
   const LISTS = { music: [...Library.MUSIC, ...Kho.MUSIC], sfx: [...Library.SFX, ...Kho.SFX], sticker: [...Library.STICKERS, ...Kho.STICKERS], animated: Kho.ANIMATED };
-  const find = (id) => Library.get(id) || Kho.get(id);
+  // Nhạc của tôi: tệp nằm sẵn trên máy, nhóm theo thư mục con
+  const mine = { items: [], map: new Map(), busy: false, note: '', dir: '' };
+  const NAMES = { 'danh sach phat': 'Danh sách phát', 'du lich': 'Du lịch', 'khieu vu': 'Khiêu vũ', 'khieu vu all styles': 'Khiêu vũ', 'unsorted parallel': 'Chưa phân loại', extra: 'Khác' };
+  const tidy = (t) => String(t).normalize('NFC').replace(/[_\s]+/g, ' ').trim();
+  const folderName = (t) => { const s = tidy(t.replace(/^_+/, '').replace(/(\p{L})-(?=\p{L})/gu, '$1 ')); return NAMES[plain(s)] || s; };
+  const songName = (t) => tidy(t.replace(/\.[^.]+$/, '').replace(/([-\s]*剪辑版)+$/, ' (bản cắt)')) || t;
+  function setMine(items) {
+    const n = {};
+    mine.items = items.map((x) => {
+      const parts = x.rel.split(/[\\/]/);
+      const dirs = parts.slice(0, -1);
+      const cat = dirs.map(folderName).join(' · ') || 'Chung';
+      n[cat] = (n[cat] || 0) + 1;
+      return { id: `my:${x.filePath}`, name: songName(parts[parts.length - 1]), cat, kind: folderName(dirs[dirs.length - 1] || ''), filePath: x.filePath, duration: x.duration, at: n[cat] - 1 };
+    });
+    // Xếp theo tên tiếng Việt, thư mục và bài cạnh nhau dễ tìm
+    const vi = new Intl.Collator('vi', { numeric: true });
+    mine.items.sort((a, b) => vi.compare(a.cat, b.cat) || vi.compare(a.name, b.name));
+    mine.map = new Map(mine.items.map((x) => [x.id, x]));
+    if (view.mineCat !== ALL && !n[view.mineCat]) view.mineCat = ALL;
+  }
+  const isMine = (item) => item.id.startsWith('my:');
+  const find = (id) => mine.map.get(id) || Library.get(id) || Kho.get(id);
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const durText = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)}s` : mmss(s));
 
   const ALL = 'Tất cả';
-  const view = { audioTab: 'music', musicCat: ALL, sfxCat: ALL, stickerCat: ALL, stickerKind: 'sticker', q: { music: '', sfx: '', sticker: '' }, pixabay: { kind: 'photo', q: '', items: [], page: 0, busy: false, note: '' }, online: { kind: 'music', q: '', items: [], page: 0, busy: false, note: '' } };
+  const view = { audioTab: 'music', musicCat: ALL, sfxCat: ALL, mineCat: ALL, stickerCat: ALL, stickerKind: 'sticker', q: { music: '', sfx: '', sticker: '', mine: '' }, pixabay: { kind: 'photo', q: '', items: [], page: 0, busy: false, note: '' }, online: { kind: 'music', q: '', items: [], page: 0, busy: false, note: '' } };
 
   // ===== Nghe thử: một trình phát dùng chung =====
   let player = null;
@@ -130,6 +152,41 @@
     bindDrag(box, ctx);
   }
 
+  const LOOK = { 'cổ điển': 'Nhạc cụ', cinematic: 'Nhạc phim', 'dân gian': 'Thế giới', 'dễ nghe': 'Thư giãn', 'light music': 'Thư giãn', 'hip hop - rap': 'Vòng lặp nhạc', latinh: 'Thế giới', pop: 'Vui tươi', 'pop music': 'Vui tươi', 'r&b - soul': 'Lãng mạn', love: 'Lãng mạn', rock: 'Kịch tính', 'điện tử': 'Điện tử', electronic: 'Điện tử', nature: 'Thiên nhiên', vlog: 'Đa dạng' };
+  // Gõ có dấu thì tìm đúng dấu, không thấy mới bỏ dấu; so từ đầu mỗi từ để "đón" không ra "Indonesia"
+  function searchMine(q) {
+    const want = tidy(q).toLowerCase().split(' ').filter(Boolean);
+    if (!want.length) return mine.items;
+    const run = (norm, keys) => mine.items.filter((m) => {
+      const words = norm(`${m.name} ${m.cat}`).split(/[^\p{L}\p{N}#%&]+/u);
+      return keys.every((k) => words.some((w) => w.startsWith(k)) || (/[\u3000-\u9fff]/.test(k) && norm(m.name).includes(k)));
+    });
+    const exact = run((t) => t.toLowerCase(), want);
+    return exact.length ? exact : run(plain, want.map(plain));
+  }
+  function renderMine(box, ctx) {
+    if (!mine.dir) {
+      box.innerHTML = '<div class="lib-empty"><button type="button" class="btn-primary" data-pick>Chọn thư mục nhạc</button></div>';
+      box.querySelector('[data-pick]').addEventListener('click', ctx.onPickMusicDir);
+      return;
+    }
+    const cats = [...new Set(mine.items.map((x) => x.cat))];
+    const list = searchMine(view.q.mine).filter((m) => view.mineCat === ALL || m.cat === view.mineCat);
+    const draw = (l) => `<div class="lib-rows">${l.map((m) => row({ star: ctx.favStar('mine', m.id), id: m.id, title: m.name, cover: Covers.urlFor({ cat: LOOK[m.kind.toLowerCase()] || 'Nhạc nền video' }, m.at), sub: durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
+    const note = mine.busy ? 'Đang đọc thư mục…' : mine.note || (mine.items.length ? (list.length ? '' : 'Không có kết quả') : 'Thư mục chưa có nhạc');
+    box.innerHTML = bar('mine', cats, view.mineCat)
+      + `<div class="mine-dir"><span title="${esc(mine.dir)}">${mine.items.length} bài · ${esc(tidy(mine.dir))}</span><button type="button" class="cc-icon-btn" data-again title="Đọc lại thư mục"><em class="ic ic-reset"></em></button><button type="button" class="btn-secondary" data-pick>Đổi</button></div>`
+      + (note ? `<div class="lib-empty">${esc(note)}</div>` : '')
+      + `<div class="bgm-list">${grouped(ctx, 'mine', list, draw, cats, 10)}</div>`;
+    bindBar(box, ctx, (c) => { view.mineCat = c; });
+    box.querySelector('[data-pick]').addEventListener('click', ctx.onPickMusicDir);
+    box.querySelector('[data-again]').addEventListener('click', ctx.onScanMusic);
+    box.querySelectorAll('[data-lib-more]').forEach((b) => b.addEventListener('click', () => { view.mineCat = b.dataset.libMore; ctx.rerender(); }));
+    box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => { ctx.onSynthStop(); togglePreview(b.dataset.play, ctx.fileUrl(find(b.dataset.play).filePath)); }));
+    box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => ctx.onAdd(b.dataset.add)));
+    bindDrag(box, ctx);
+  }
+
   function renderOnline(box, ctx) {
     const o = view.online;
     box.innerHTML = `
@@ -185,6 +242,7 @@
   function renderAudio(box, ctx) {
     onPlayChange = () => { if (box.isConnected) ctx.rerender(); };
     if (view.audioTab === 'music' || view.audioTab === 'sfx') renderSounds(box, ctx, view.audioTab);
+    else if (view.audioTab === 'mine') renderMine(box, ctx);
     else renderOnline(box, ctx);
   }
 
@@ -271,5 +329,5 @@
     });
   }
 
-  return { find, isKho, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview };
+  return { find, isKho, isMine, mine, setMine, searchMine, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview };
 });

@@ -88,7 +88,8 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   listTrashProjects: () => ipcRenderer.invoke('project:list-trash'),
   restoreProject: (dirPath) => ipcRenderer.invoke('project:restore', dirPath),
   emptyTrash: () => ipcRenderer.invoke('project:empty-trash'),
-  pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pick-folder', defaultPath),
+  pickFolder: (defaultPath, title) => ipcRenderer.invoke('dialog:pick-folder', defaultPath, title),
+  scanMusic: (dir) => ipcRenderer.invoke('music:scan', dir),
   getCacheInfo: () => ipcRenderer.invoke('app:get-cache-info'),
   clearCache: (target) => ipcRenderer.invoke('app:clear-cache', target),
 

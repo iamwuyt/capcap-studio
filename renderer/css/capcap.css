@@ -4843,3 +4843,7 @@ img.motion-demo { object-fit: contain; display: block; }
   .tool-tab { flex: 1 1 0; min-width: 0; }
   .tool-tab span { display: none; }
 }
+
+.mine-dir { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
+.mine-dir span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mine-dir .btn-secondary { padding: 4px 10px; font-size: 11px; }

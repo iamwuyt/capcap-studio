@@ -1202,6 +1202,11 @@
   async function addLibraryItem(id, atSec = null, track = null) {
     const item = LibraryPanel.find(id);
     if (!item || !api) return;
+    if (LibraryPanel.isMine(item)) {
+      const [m] = addMediaItems([{ name: item.name, filePath: item.filePath, type: 'audio', duration: item.duration }]);
+      if (m) addMediaToTimeline(m.id, atSec === null ? state.currentTime : Math.max(0, atSec), track && getTrackFamily(track) === 'A' ? track : null);
+      return;
+    }
     const kho = LibraryPanel.isKho(item);
     const res = await (kho ? api.getKhoAsset(item.file) : api.importLibraryAsset(item.file)).catch(() => null);
     if (!res || !res.ok) return showToast(kho ? 'Không tải được từ kho, kiểm tra mạng' : 'Không lấy được tệp từ thư viện');
@@ -1221,6 +1226,30 @@
       renderInspector();
       renderPreview();
     }
+  }
+
+  // Nhạc của tôi: chỉ nhớ đường dẫn thư mục, mỗi lần mở app đọc lại nên thêm bài vào thư mục là thấy
+  async function scanMusic() {
+    const box = LibraryPanel.mine;
+    box.dir = state.settings.musicDir || '';
+    if (!box.dir || !api || box.busy) return;
+    const dir = box.dir;
+    box.busy = true;
+    box.note = '';
+    renderMediaPanel();
+    const res = await api.scanMusic(dir).catch(() => null);
+    box.busy = false;
+    if (res && res.ok) LibraryPanel.setMine(res.items); else { LibraryPanel.setMine([]); box.note = (res && res.error) || 'Không đọc được thư mục nhạc'; }
+    if (state.activeTab === 'audio') renderMediaPanel();
+  }
+  async function pickMusicDir() {
+    if (!api) return;
+    const dir = await api.pickFolder(state.settings.musicDir || '', 'Chọn thư mục nhạc');
+    if (!dir) return;
+    state.settings.musicDir = dir;
+    api.saveConfig({ settings: state.settings });
+    LibraryPanel.view.mineCat = 'Tất cả';
+    scanMusic();
   }
 
   async function addOnlineAudio(item) {
@@ -1258,6 +1287,9 @@
       openPage: (url) => api && api.openSourcePage(url),
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
+      fileUrl: toFileUrl,
+      onPickMusicDir: pickMusicDir,
+      onScanMusic: scanMusic,
       searchOnline: (q) => (api ? (q.kind === 'freesound' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchFreeAudio(q)).catch(() => null) : Promise.resolve(null)),
       onAddOnline: addOnlineAudio,
       onCopyCredit: (text) => navigator.clipboard.writeText(text).then(() => showToast('Đã chép dòng ghi nguồn')),
@@ -2455,11 +2487,11 @@
           <button class="btn-secondary ${state.isRecording ? 'recording' : ''}" id="btnRecordAudioTab" style="align-self:flex-start;">${state.isRecording ? 'Dừng ghi' : 'Ghi âm'}</button>`;
       body.innerHTML = `
         <div class="subtool-pane">
-          ${subTabs([['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng'], ['online', 'Tìm online'], ['voice', 'Giọng đọc']], audioTab, 'audiosub')}
+          ${subTabs([['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng'], ['mine', 'Của tôi'], ['online', 'Tìm online'], ['voice', 'Giọng đọc']], audioTab, 'audiosub')}
           ${audioTab === 'voice' ? voiceHtml() : '<div id="libraryMount" class="library-mount"></div>'}
         </div>
       `;
-      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); }));
+      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); if (b.dataset.audiosub === 'mine' && LibraryPanel.mine.dir !== (state.settings.musicDir || '')) scanMusic(); }));
       if (audioTab !== 'voice') return LibraryPanel.renderAudio($('libraryMount'), libraryContext());
       $('selFreeTtsVoice')?.addEventListener('change', (e) => { state.freeTtsVoice = e.target.value; });
       $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });

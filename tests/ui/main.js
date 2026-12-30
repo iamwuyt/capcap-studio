@@ -1130,6 +1130,27 @@ const tests = [
     assert(p.speed === 2 && Math.abs(p.duration - 0.75) < 0.01 && p.voiceEnhance, `Dán thuộc tính: ${p.speed} ${p.duration} ${p.voiceEnhance}`);
     await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
+  ['Nhạc của tôi: đọc thư mục có dấu, tìm có dấu và không dấu, thêm vào timeline, không sửa thư mục', async () => {
+    const dir = path.join(TMP, 'Nhạc nền'.normalize('NFD'));
+    const sub = path.join(dir, 'Du-lich', 'Dân gian'.normalize('NFD'));
+    fs.mkdirSync(sub, { recursive: true });
+    const ff = require('../../electron/ffmpeg-engine').resolveBinary('ffmpeg');
+    const mk = (name, sec) => require('child_process').execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=440:d=${sec}`, path.join(sub, name)]);
+    mk('Đón xuân 100% #1.m4a'.normalize('NFD'), 2); mk('Indonesia.m4a', 1); mk('Bigbaby-剪辑版-剪辑版.wav', 1);
+    fs.writeFileSync(path.join(sub, 'hỏng.m4a'), Buffer.alloc(400, 1));
+    const before = fs.readdirSync(sub).join('|');
+    await js(`CapCapTools.context().state.settings.musicDir = ${JSON.stringify(dir)};0`);
+    await openTab('audio');
+    await js(`document.querySelector('[data-audiosub="mine"]').click();0`);
+    await until(() => js(`document.querySelectorAll('.bgm-row').length === 3`), 'đọc thư mục nhạc');
+    const r = JSON.parse(await js(`(() => { const L = CapCapLibraryPanel; const n = (q) => L.searchMine(q).map((x) => x.name); return JSON.stringify({ co: n('đón'), khong: n('don xuan'), cat: [...new Set(L.mine.items.map((x) => x.cat))], ten: n('bigbaby'), dai: L.searchMine('đón')[0].duration }); })()`));
+    assert.deepStrictEqual([r.co, r.khong, r.cat, r.ten], [['Đón xuân 100% #1'], ['Đón xuân 100% #1'], ['Du lịch · Dân gian'], ['Bigbaby (bản cắt)']], JSON.stringify(r));
+    assert(Math.abs(r.dai - 2) < 0.1, `Thời lượng: ${r.dai}`);
+    const had = await js(`CapCapTools.context().state.clips.length`);
+    await js(`[...document.querySelectorAll('.bgm-row')].find((x) => x.innerText.includes('Đón')).querySelector('[data-add]').click();0`);
+    await until(() => js(`CapCapTools.context().state.clips.length === ${had} + 1`), 'thêm nhạc');
+    assert.strictEqual(fs.readdirSync(sub).join('|'), before, 'Chỉ được đọc thư mục nhạc');
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

@@ -41,6 +41,7 @@ const jsFiles = [
   'electron/stabilizer.js',
   'renderer/js/audio-fx.js',
   'electron/audio-fx.js',
+  'electron/music-folder.js',
   'renderer/js/motion-count.js',
   'renderer/js/fx-transitions.js',
   'renderer/js/motion-pack.js',
