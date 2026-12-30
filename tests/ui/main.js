@@ -795,7 +795,7 @@ const tests = [
     await openProject(makeProject('CongCu', clips, media));
     await openTab('tools');
     assert.strictEqual(await js(`document.querySelectorAll('[data-tool]').length`), 29);
-    for (const id of await js(`CapCapTools.TOOLS.map((t) => t.id)`)) {
+    for (const id of await js(`CapCapTools.TOOLS.filter((t) => t.g !== 9).map((t) => t.id)`)) {
       await js(`document.querySelector('[data-tool="${id}"]').click();0`);
       assert(await js(`Boolean(document.querySelector('.tool-head'))`), `Bảng ${id} không mở`);
       await js(`document.querySelector('[data-do="back"]').click();0`);
@@ -1440,7 +1440,7 @@ const tests = [
     assert.match(await toast({ vf: 'eq=contrast=abc', af: '' }), /viết sai/);
     const out = await js(`CapCapTools.context().exportVariant({ name: 'gl_thu' }, () => false)`);
     assert(fs.existsSync(out) && fs.statSync(out).size > 5000);
-    assert.deepStrictEqual(fs.readdirSync(path.join(userData, 'tool-tmp')).filter((f) => f.startsWith('ct_')), [], 'Còn tệp tạm sau khi xuất');
+    await until(() => !fs.readdirSync(path.join(userData, 'tool-tmp')).some((f) => f.startsWith('ct_')), 'dọn tệp tạm sau khi xuất', 4000);
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

@@ -202,7 +202,7 @@ function cancel(id) {
   killTree(job.proc);
 }
 
-const uvEnv = (dir) => ({ UV_PYTHON_INSTALL_DIR: path.join(dir, 'python'), UV_CACHE_DIR: path.join(dir, 'cache'), UV_TOOL_DIR: path.join(dir, 'tools'), UV_NO_CONFIG: '1', UV_NO_PROGRESS: '1', UV_LINK_MODE: 'copy', UV_PYTHON_PREFERENCE: 'only-managed', VIRTUAL_ENV: '', CONDA_PREFIX: '', PYTHONHOME: '', PYTHONPATH: '' });
+const uvEnv = (dir) => ({ UV_PYTHON_INSTALL_DIR: path.join(dir, 'python'), UV_CACHE_DIR: path.join(dir, 'cache'), UV_TOOL_DIR: path.join(dir, 'tools'), UV_NO_CONFIG: '1', UV_NO_PROGRESS: '1', UV_LINK_MODE: 'copy', VIRTUAL_ENV: '', CONDA_PREFIX: '', PYTHONHOME: '', PYTHONPATH: '' });
 const uvBin = (dir) => deps.uv || path.join(dir, WIN ? 'uv.exe' : 'uv');
 
 const install = (id, onProgress = () => {}) => withJob(id, onProgress, async (job) => {
@@ -295,25 +295,29 @@ function ytArgs({ url, quality, dir }) {
     : ['-f', `bv*[height<=${h}][vcodec^=avc1]+ba[ext=m4a]/bv*[height<=${h}]+ba/b[height<=${h}]/b`, '--merge-output-format', 'mp4', '--remux-video', 'mp4'];
   return ['--ignore-config', '--no-playlist', '--no-mtime', '--no-colors', '--newline', '--no-simulate', '--windows-filenames', '--trim-filenames', '90',
     '--ffmpeg-location', path.dirname(deps.ffmpeg()), ...(deps.node ? ['--js-runtimes', `node:${deps.node}`] : []),
-    '--progress-template', 'download:CC|%(progress._percent_str)s|%(progress._speed_str)s', '--print', 'after_move:TEP|%(filepath)s',
+    '--progress-template', 'download:CC|%(progress._percent_str)s|%(progress._speed_str)s', 
     ...pick, '-o', path.join(dir, '%(title).80B [%(id)s].%(ext)s'), '--', cleanUrl(url)];
 }
 const downloadVideo = (p, onProgress = () => {}) => withJob('ytdlp', onProgress, async (job) => {
   const bin = need('ytdlp', 'yt-dlp');
-  const args = ytArgs(p);
-  fs.mkdirSync(p.dir, { recursive: true });
+  // Tải vào thư mục riêng rồi mới chuyển ra: tên tệp có dấu không phụ thuộc bảng mã của Windows, dừng giữa chừng không để lại rác
+  const tmp = path.join(p.dir, `tai-${Date.now()}`);
+  const args = ytArgs({ ...p, dir: tmp });
   job.say('Đang đọc đường dẫn');
-  let file = '';
+  fs.mkdirSync(tmp, { recursive: true });
   try {
     await exec(bin, args, { job, env: { ELECTRON_RUN_AS_NODE: '1' }, onLine: (l) => {
       const m = /^CC\|\s*([\d.]+)%\|\s*(.*)$/.exec(l);
       if (m) job.say(`Đang tải ${/Unknown|N\/A/.test(m[2]) ? '' : m[2]}`.trim(), Number(m[1]) / 100);
       else if (/^\[(Merger|VideoRemuxer|ExtractAudio)\]/.test(l)) job.say('Đang ghép tệp');
-      if (l.startsWith('TEP|')) file = l.slice(4);
     } });
-  } catch (err) { if (err.message === STOPPED) throw err; throw new Error(ytError(err)); }
-  if (!has(file)) throw new Error('Không thấy tệp sau khi tải');
-  return { ok: true, filePath: file };
+    const name = fs.readdirSync(tmp).filter((f) => !/\.(part|ytdl|temp)$/.test(f)).sort((a, b) => fs.statSync(path.join(tmp, b)).size - fs.statSync(path.join(tmp, a)).size)[0];
+    if (!name) throw new Error('Không thấy tệp sau khi tải');
+    let file = path.join(p.dir, name);
+    if (fs.existsSync(file)) file = path.join(p.dir, `${path.parse(name).name} ${Date.now()}${path.extname(name)}`);
+    fs.renameSync(path.join(tmp, name), file);
+    return { ok: true, filePath: file };
+  } catch (err) { throw err.message === STOPPED ? err : new Error(ytError(err)); } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 4, retryDelay: 200 }); }
 });
 
 // ===== Whisper trên máy =====
@@ -341,6 +345,17 @@ function groupWords(rows) {
   });
   return out;
 }
+// Mức to nhất trong một đoạn của tệp wav 16 kHz một kênh, so với ngưỡng gần như im lặng
+function levelOf(wav) {
+  const b = fs.readFileSync(wav);
+  const at = b.indexOf('data', 12) + 8;
+  const pcm = new Int16Array(b.buffer.slice(b.byteOffset + at, b.byteOffset + at + ((b.length - at) & ~1)));
+  return (from, to) => {
+    const [i, j] = [Math.max(0, Math.floor((from - 0.15) * 16000)), Math.min(pcm.length, Math.ceil((to + 0.15) * 16000))];
+    for (let k = i; k < j; k++) if (pcm[k] > 160 || pcm[k] < -160) return true;
+    return false;
+  };
+}
 const bestModel = (want) => {
   if (want && has(modelFile(want))) return want;
   return ['large-v3-turbo-q5_0', 'medium', 'small', 'base', 'tiny'].find((m) => has(modelFile(m))) || '';
@@ -358,7 +373,9 @@ const transcribe = (p, onProgress = () => {}) => withJob('whisper', onProgress, 
     const lang = LANG.test(p.language || '') ? p.language : 'auto';
     await exec(bin, ['-m', `../models/ggml-${model}.bin`, '-f', 'a.wav', '-l', lang, '-ml', '1', '-sow', '-oj', '-of', 'ra', '-pp', '-t', String(Math.max(2, Math.min(8, os.cpus().length - 1)))], { job, cwd: tmp, onLine: (l) => { const m = /progress\s*=\s*(\d+)%/.exec(l); if (m) job.say('Whisper đang nghe', Number(m[1]) / 100); } });
     const data = JSON.parse(fs.readFileSync(path.join(tmp, 'ra.json'), 'utf8'));
-    const segments = groupWords(data.transcription || []);
+    // Whisper hay bịa câu ở đoạn im lặng: bỏ những từ rơi vào chỗ không có tiếng
+    const loud = levelOf(path.join(tmp, 'a.wav'));
+    const segments = groupWords((data.transcription || []).filter((r) => loud(r.offsets.from / 1000, r.offsets.to / 1000)));
     if (!segments.length) throw new Error('Không nghe thấy lời nói');
     return { ok: true, segments, language: data.result && data.result.language, model, provider: 'whisper' };
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
@@ -516,4 +533,4 @@ const manimScene = (p, onProgress = () => {}) => withJob('manim', onProgress, as
   } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 });
 
-module.exports = { TOOLS, setup, status, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
+module.exports = { TOOLS, setup, status, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };

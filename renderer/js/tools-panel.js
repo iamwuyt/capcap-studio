@@ -147,6 +147,8 @@
   const addFile = (res, name, type) => {
     const item = ctx.addMediaItems([{ name, filePath: res.filePath, probe: res.probe, type }])[0];
     if (job) item.made = job.id;
+    // Bộ lọc đang bật có thể che mất tệp mới: mở Tệp phương tiện ra là phải thấy
+    Object.assign(ctx.state, { mediaSubTab: 'project', mediaFilter: { ...ctx.state.mediaFilter, type: 'all', query: '' } });
     return item;
   };
   const saveCanvas = async (canvas, name) => {

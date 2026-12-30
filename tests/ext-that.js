@@ -45,7 +45,7 @@ const RUN = {
     const words = r.segments.flatMap((s) => s.words);
     assert(words.length > 18 && words.every((w, i) => w.end > w.start && (!i || w.start >= words[i - 1].start - 0.01)), 'Mốc từng từ phải tăng dần');
     ff('-f', 'lavfi', '-i', 'anullsrc=r=16000:cl=mono', '-t', '3', path.join(root, 'im.wav'));
-    await step('tệp im lặng', () => T.transcribe({ audioPath: path.join(root, 'im.wav'), language: 'vi' }).then((x) => x.segments.map((s) => s.text), (e) => e.message));
+    await assert.rejects(T.transcribe({ audioPath: path.join(root, 'im.wav'), language: 'vi' }), /Không nghe thấy lời nói/);
     const p = T.transcribe({ audioPath, language: 'auto' }, () => {});
     setTimeout(() => T.cancel('whisper'), 400);
     await step('bấm dừng', () => p.then(() => 'xong trước khi dừng', (e) => { assert.strictEqual(e.message, 'Đã dừng'); return e.message; }));
