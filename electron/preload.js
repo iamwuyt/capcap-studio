@@ -115,6 +115,25 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     cancel: () => ipcRenderer.invoke('canh:cancel')
   },
 
+  // Phòng làm việc của AI, xem nghe tư liệu, kho hiểu biết
+  lab: {
+    ...Object.fromEntries(['list', 'read', 'write', 'remove', 'js', 'ffmpeg', 'take', 'cancel', 'open'].map((k) => [k, (p) => ipcRenderer.invoke(`lab:${k}`, p)])),
+    shots: (p) => ipcRenderer.invoke('look:shots', p),
+    listen: (p) => ipcRenderer.invoke('look:listen', p),
+    lastFrame: (file) => ipcRenderer.invoke('look:last', file),
+    draft: (job) => ipcRenderer.invoke('draft:render', job),
+    watch: (p) => ipcRenderer.invoke('ai:watch-video', p),
+    onProgress: (cb) => ipcRenderer.on('lab:progress', (_e, d) => cb(d))
+  },
+  know: {
+    load: (name) => ipcRenderer.invoke('know:load', name),
+    save: (name, list) => ipcRenderer.invoke('know:save', name, list),
+    pic: (file) => ipcRenderer.invoke('know:pic', file),
+    drop: (files) => ipcRenderer.invoke('know:drop', files),
+    skill: (link) => ipcRenderer.invoke('know:skill', link)
+  },
+  agents: { status: () => ipcRenderer.invoke('agents:status'), connect: () => ipcRenderer.invoke('agents:connect') },
+
   // Ghi màn hình
   recShowBar: () => ipcRenderer.invoke('rec:show-bar'),
   recHideBar: (restore) => ipcRenderer.invoke('rec:hide-bar', restore),

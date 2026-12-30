@@ -45,10 +45,12 @@
       project.fps = Math.min(120, finite(project.fps, 0)) || 30;
     }
     const list = (x) => (Array.isArray(x) ? x : []).filter((c) => c && typeof c === 'object').map(cleanObject);
+    const clipsOf = (x) => list(x).map((c) => ({ ...c, start: finite(c.start, 0), duration: finite(c.duration, 0.1), ...(/^cap_/.test(c.id || '') ? { caption: true } : {}) }));
+    if (project && project.variants) { project.variants = (Array.isArray(project.variants) ? project.variants : []).filter((v) => v && v.id).slice(0, 12).map((v) => ({ ...v, name: String(v.name || 'Bản'), ratio: Ratios.valid(v.ratio), clips: clipsOf(v.clips) })); if (!project.variants.some((v) => v.id === project.variant)) { delete project.variants; delete project.variant; } }
     return {
       project,
       mediaLibrary: list(d.mediaLibrary).map((m) => ({ ...m, duration: finite(m.duration, 0) })),
-      clips: list(d.clips).map((c) => ({ ...c, start: finite(c.start, 0), duration: finite(c.duration, 0.1), ...(/^cap_/.test(c.id || '') ? { caption: true } : {}) }))
+      clips: clipsOf(d.clips)
     };
   }
 

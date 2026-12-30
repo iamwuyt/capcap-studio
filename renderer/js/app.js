@@ -7817,7 +7817,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   function initTools() {
     if (!api || !api.tools) return;
     Tools.init({
-      state, api, onToolProgress: () => showAiRem(), callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
+      state, api, onToolProgress: () => { showAiRem(); window.FrameLabAiPanel.paintJobs(); }, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
       paintDemo: (kind, ...a) => DEMO_PAINT[kind](...a), fontsOfMotion: Motion.fontsOf, loadFonts: Fonts.loadAll,
       toast: showToast,
       refresh: refreshAll,
@@ -7987,19 +7987,51 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     // Bộ xem lại dùng chung cho cầu nối Agent và AI Editor
     let agentCtx = null;
+    const agentRoom = window.FrameLabRoom.create({ stamp: window.FrameLabReview.stamp });
+    const agentJobs = window.FrameLabJobs.create({ onChange: () => { window.FrameLabAiPanel.paintJobs(); if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish(400); } });
+    const lookAt = (imageBase64, prompt) => (getAiCandidates('vision').length ? callAi('vision', (cfg) => api.analyzeFrame({ ...cfg, imageBase64, prompt })) : null);
+    // Gửi bản nháp có tiếng cho Gemini; model nào không nhận video thì thử model kế tiếp
+    const watchVideo = async (videoPath, prompt) => {
+      const list = getAiCandidates('vision').filter((c) => c.provider === 'gemini' && !/gemma/i.test(c.id)).slice(0, 3);
+      if (!list.length) throw new Error('Chưa có key Gemini để nghe và xem video');
+      let last = null;
+      for (const c of list) {
+        const res = await api.lab.watch({ provider: 'gemini', model: c.id, apiKey: state.aiConfig.geminiKey, videoPath, prompt });
+        if (res && res.ok) { await recordAiUsage('gemini', c.id, null); return res; }
+        last = res;
+        if (res && Router.isRotatableStatus(res.status)) await markAiBlocked('gemini', c.id, Object.assign(new Error(res.error), res));
+      }
+      throw new Error((last && last.error) || 'Gemini chưa xem được video');
+    };
+    const settleAt = async (t) => { await getPlayback().prepare(t, 2500); await new Promise((r) => setTimeout(r, 30)); };
+    // Mỗi bản dựng giữ riêng các bước hoàn tác của nó trong lúc mở app
+    const pastOf = new Map();
+    const swapHistory = (from, to) => {
+      const key = (id) => `${state.currentProjectFilePath}|${id}`;
+      pastOf.set(key(from), [state.history, state.future]);
+      [state.history, state.future] = pastOf.get(key(to)) || [[], []];
+      state.geminiDiffBase = null;
+      $('geminiDiffBar')?.classList.remove('open');
+      if (historyMgr) { historyMgr.clear(state.clips); refreshHistoryPopoverUI(); }
+    };
+    // Cả lượt nhiều bước của AI Editor: giữ lượt với các AI khác, gom thành một lần hoàn tác
+    const aiTurn = (fn) => { agentRoom.sync(state); agentRoom.meet('AI Editor', 'AI Editor'); return agentRoom.enter('AI Editor', async () => { batchCtl.begin('AI Editor'); try { return await fn(); } finally { batchCtl.end(); agentRoom.sync(state); refreshAll(); } }); };
     runAgent = (acts, o = {}) => window.FrameLabGeminiBridge.executeBridgeActions({ ...agentCtx, onGeminiDiffReady: undefined }, acts, { agent: 'FrameLab', stepDelayMs: 0, silentToast: true, ...o });
     const agentReview = window.FrameLabReview.create({
       state, api, total: getTotalDuration, draw: renderPreview, canvas: () => $('previewCanvas'),
       stop: () => { if (state.isPlaying) togglePlay(); },
-      settle: async (t) => { await getPlayback().prepare(t, 2500); await new Promise((r) => setTimeout(r, 30)); },
+      settle: settleAt,
       pcm: async (file) => { const res = await api.tools.pcm({ file, rate: 8000, ch: 1 }); return res && res.ok ? new Float32Array(res.data.buffer, res.data.byteOffset, res.data.byteLength >> 2) : null; },
       detectBeats: AudioTools.detectBeatsFromSamples
     });
     if (window.FrameLabAIEditor) {
       aiEditorCtrl = window.FrameLabAIEditor.init({
         review: agentReview,
-        run: (acts, onStep) => window.FrameLabGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true, onStep }),
-        look: (imageBase64, prompt) => (getAiCandidates('vision').length ? callAi('vision', (cfg) => api.analyzeFrame({ ...cfg, imageBase64, prompt })) : null),
+        run: (acts, onStep, more) => window.FrameLabGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', session: 'AI Editor', stepDelayMs: 0, silentToast: true, onStep, ...more }),
+        turn: aiTurn,
+        stopJobs: () => { agentJobs.active().filter((j) => j.who === 'AI Editor').forEach((j) => agentJobs.stop(j.id)); if (Tools.busy()) Tools.stop(); },
+        listen: (ask) => agentJobs.start('Bản nháp có tiếng', (j) => window.FrameLabLab.draft({ ask }, j), { who: 'AI Editor' }).done,
+        look: lookAt,
         openExport: () => $('btnExportTop').click(),
         $,
         state,
@@ -8047,6 +8079,15 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       });
       agentCtx = {
         captureFrame,
+        room: agentRoom,
+        jobs: agentJobs,
+        settle: settleAt,
+        look: lookAt,
+        watchVideo,
+        swapHistory,
+        detectBeats: AudioTools.detectBeatsFromSamples,
+        redraw: refreshAll,
+        setRatio: (r) => { state.project.ratio = Ratios.valid(r); $('ratioSelect').value = state.project.ratio; applyCanvasAspectRatio(); },
         review: agentReview,
         assets: agentAssets,
         batch: batchCtl,
@@ -8068,13 +8109,19 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         onGeminiDiffReady: (beforeClips, diff, agent) => {
           if (!state.geminiDiffBase) state.geminiDiffBase = beforeClips;
           const bar = $('geminiDiffBar');
-          if ($('geminiDiffLabel')) $('geminiDiffLabel').textContent = `${agent}: ${diff.summary}`;
+          // Nhiều AI cùng sửa thì kể đủ tên và tính từ lần chấp nhận gần nhất
+          state.geminiDiffWho = bar && bar.classList.contains('open') ? [...new Set([...(state.geminiDiffWho || []), agent])] : [agent];
+          const all = state.geminiDiffWho.length > 1 && AiAuto ? AiAuto.computeTimelineDiff(state.geminiDiffBase, state.clips) : diff;
+          if ($('geminiDiffLabel')) $('geminiDiffLabel').textContent = `${state.geminiDiffWho.join(', ')}: ${all.summary || diff.summary}`;
           if (bar) bar.classList.add('open');
         },
         aiEditorExecuteActions: (acts) => window.FrameLabAIEditor && window.FrameLabAIEditor.executeActions
           ? window.FrameLabAIEditor.executeActions(aiBridgeCtx, acts)
           : []
       };
+      api.onExportProgress((p) => { if (agentCtx.exporting) agentCtx.exporting.say('Xuất video', p.percent / 100); });
+      if (api && api.lab) await window.FrameLabLab.init(agentCtx).catch(() => {});
+      window.FrameLabAiPanel.init(agentCtx);
       geminiBridgeCtrl = window.FrameLabGeminiBridge.init(agentCtx);
     }
 
@@ -8601,6 +8648,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     $('btnDiffAccept')?.addEventListener('click', () => {
       state.geminiDiffBase = null;
       $('geminiDiffBar')?.classList.remove('open');
+      if (window.FrameLabLab.context()) window.FrameLabLab.accepted();
       showToast('Đã chấp nhận thay đổi');
     });
     $('btnDiffReject')?.addEventListener('click', () => {

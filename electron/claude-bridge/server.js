@@ -7,6 +7,10 @@ const path = require('path');
 const ROOT = process.env.FRAMELAB_BRIDGE_DIR || process.env.CAPCAP_BRIDGE_DIR || '';
 const VERSION = process.env.FRAMELAB_VERSION || process.env.CAPCAP_VERSION || '1.0.0';
 const WAIT_MS = Number(process.env.FRAMELAB_WAIT_MS) || 50000;
+const SESSION_ID = `${process.pid.toString(36)}${Date.now().toString(36).slice(-4)}`;
+let agent = process.env.FRAMELAB_AGENT || 'Claude';
+let rev; // bản dựng mà AI này đã xem gần nhất
+const session = () => `${agent}-${SESSION_ID}`;
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
 // Lấy danh sách lệnh của đúng bản FrameLab đang chạy, nên app cập nhật thì không phải cài lại tiện ích
@@ -31,7 +35,8 @@ const tools = () => [
       properties: {
         actions: { type: 'array', minItems: 1, maxItems: 300, items: { type: 'object', properties: { type: { type: 'string' } }, required: ['type'] } },
         label: { type: 'string', description: 'Câu ngắn hiện cho người dùng thấy đang làm gì' },
-        atomic: { type: 'boolean', description: 'true: có thao tác lỗi thì trả lại như trước' }
+        atomic: { type: 'boolean', description: 'true: có thao tác lỗi thì trả lại như trước' },
+        background: { type: 'boolean', description: 'true: chạy nền, trả mã việc ngay; dùng cho lab, view_media, review_draft, gen_media lâu. Lấy kết quả bằng framelab_result' }
       },
       required: ['actions']
     }
@@ -62,8 +67,8 @@ const tools = () => [
   },
   {
     name: 'framelab_extras',
-    description: 'Tra tab Mở rộng của FrameLab trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
-    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
+    description: 'Tra tab Mở rộng của FrameLab trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene), handbook (sổ tay 3D, chuyển động, chữ, máy quay; query là mã bài), skill (kỹ năng người dùng đã bật), channel (gu của kênh), character (nhân vật, sản phẩm), recipe (công thức dựng đã lưu), cost (chi phí tạo bằng AI tháng này). Đọc guide trước khi viết cảnh html lần đầu.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide', 'handbook', 'skill', 'channel', 'character', 'recipe', 'cost'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {
@@ -73,10 +78,26 @@ const tools = () => [
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'framelab_result',
-    description: 'Lấy kết quả của lệnh chạy lâu (ví dụ xuất video) theo id mà framelab_edit đã trả về.',
-    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    name: 'framelab_code',
+    description: 'Phòng làm việc riêng của bạn trong dự án: ghi và đọc tệp, chạy JavaScript (canvas, WebGL, three.js, Web Audio) và FFmpeg để làm hình, tiếng, số liệu mà FrameLab chưa có sẵn, rồi đưa kết quả vào Tệp phương tiện. op: list | write {file, text} | read {file} | remove {file} | js {code, libs: ["three","motion"], params, secs} | ffmpeg {args} | import {file, addToTimeline, start}. Trong js có files (list, text, json, blob, write, wav, url), media (list, image, video, seek, audio), params, progress(0..1, chữ); trả về bằng return. args là lệnh ffmpeg như bình thường, tệp trong phòng ghi tên, tệp của dự án ghi media:<mediaId>. Không có mạng, không có lệnh hệ thống.',
+    inputSchema: { type: 'object', properties: { op: { type: 'string', enum: ['list', 'write', 'read', 'remove', 'js', 'ffmpeg', 'import'] }, file: { type: 'string' }, text: { type: 'string' }, append: { type: 'boolean' }, from: { type: 'number' }, code: { type: 'string' }, libs: { type: 'array', items: { type: 'string', enum: ['three', 'motion'] } }, params: { type: 'object' }, args: { type: ['string', 'array'], items: { type: 'string' } }, secs: { type: 'number', description: 'Giới hạn thời gian chạy' }, name: { type: 'string' }, addToTimeline: { type: 'boolean' }, start: { type: 'number' }, background: { type: 'boolean' } }, required: ['op'] }
+  },
+  {
+    name: 'framelab_footage',
+    description: 'Xem và nghe tư liệu gốc trước khi cắt: ảnh ghép các mốc (times, hoặc count đều nhau trong from-to), chỗ đổi cảnh, độ to theo thời gian, khoảng lặng, chỗ vỡ tiếng, lời nói (words: true, cần key hoặc Whisper).',
+    inputSchema: { type: 'object', properties: { mediaId: { type: 'string' }, mediaName: { type: 'string' }, times: { type: 'array', items: { type: 'number' }, maxItems: 40 }, count: { type: 'number' }, from: { type: 'number' }, to: { type: 'number' }, words: { type: 'boolean' }, background: { type: 'boolean' } } },
     annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'framelab_draft',
+    description: 'Dựng bản nháp nhỏ có tiếng rồi trả ảnh các mốc và phần nghe: độ to theo thời gian, khoảng lặng, vỡ tiếng, chỗ nhạc đè lời, lời nói nếu có. Không ghi vào exports. Dùng để kiểm tiếng và chuyển động trước khi hỏi người dùng.',
+    inputSchema: { type: 'object', properties: { from: { type: 'number' }, to: { type: 'number' }, words: { type: 'boolean' }, ask: { type: 'string', description: 'Câu muốn Gemini xem video và trả lời, nếu app có key Gemini' }, background: { type: 'boolean' } } },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'framelab_result',
+    description: 'Lấy kết quả của lệnh chạy lâu theo id đã trả về; chưa xong thì trả phần trăm. stop: true để dừng việc đó.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' }, stop: { type: 'boolean' } }, required: ['id'] }
   }
 ];
 
@@ -93,15 +114,15 @@ const needApp = () => { if (!appRunning()) throw new Error('FrameLab chưa mở.
 
 function send(actions, label, more = {}) {
   needApp();
-  const id = `claude_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const id = `${agent.toLowerCase().replace(/[^a-z0-9]/g, '') || 'ai'}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const file = path.join(ROOT, 'commands', `${id}.json`);
-  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, agent: 'Claude', label: String(label || '').slice(0, 80), actions, ...more }));
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify({ id, agent, session: session(), rev, label: String(label || '').slice(0, 80), actions, ...more }));
   fs.renameSync(`${file}.tmp`, file);
   return id;
 }
 
 async function waitResult(id, ms) {
-  const end = Date.now() + ms;
+  const end = Date.now() + (ms || 0);
   for (;;) {
     const r = readJson(path.join('results', `res_${id}.json`));
     if (r || Date.now() > end) return r;
@@ -113,19 +134,42 @@ function describe(id, r) {
   if (!r) {
     const st = readJson('state.json') || {};
     const paused = st.agentVisual === 'paused' ? ' Người dùng đã dừng Agent; lệnh đã xếp hàng và tự chạy khi họ bấm lại ô Agent. Nhắc họ bấm, không dựng ngoài FrameLab.' : '';
+    const job = (st.jobs || []).find((j) => j.id === id);
+    if (job) return text({ id, name: job.name, note: job.note, percent: job.percent, secs: job.secs, next: 'Gọi lại framelab_result với id này; dừng bằng stop: true' });
     return text(`Lệnh ${id} vẫn đang chạy.${paused} Gọi framelab_result với id này để lấy kết quả.`);
   }
-  if (!r.ok) return text(r.error || 'FrameLab báo lỗi', true);
   const s = r.stateSummary || {};
+  if (r.stale) { rev = s.rev; return text({ error: r.error, rev: s.rev, totalDuration: s.totalDuration, clips: s.clips }, true); }
+  if (!r.ok) return text(r.error || 'FrameLab báo lỗi', true);
+  if (r.look) return look(r);
+  if (s.rev !== undefined) rev = s.rev;
   return text({ failed: r.failed, results: (r.results || []).map((x) => ({ ...x, ok: x.ok ? undefined : false })), logs: r.results ? undefined : r.logs, refs: r.refs, warnings: r.warnings, exports: (r.artifacts || {}).exports, totalDuration: s.totalDuration, clips: s.clips });
 }
+
+// Kết quả có ảnh: chữ trước, ảnh sau
+function look(r) {
+  const rep = (r.results || [])[0] || {};
+  if (!rep.ok) return text(rep.msg || 'Không xem được', true);
+  const { sheet, sheets, type, ok, ...rest } = rep;
+  const out = [{ type: 'text', text: JSON.stringify(rest) }];
+  for (const f of sheets || (sheet ? [sheet] : [])) try { const n = path.basename(String(f).replace(/\\/g, '/')); out.push({ type: 'image', data: fs.readFileSync(path.join(ROOT, 'snapshots', n)).toString('base64'), mimeType: /\.png$/i.test(n) ? 'image/png' : 'image/jpeg' }); } catch (_) { /* vẫn còn phần chữ */ }
+  return { content: out };
+}
+// Báo cho app biết AI này đang nối: tệp nhỏ kèm mã tiến trình, app tự dọn khi tiến trình tắt
+function present() {
+  if (!ROOT) return;
+  try { fs.mkdirSync(path.join(ROOT, 'agents'), { recursive: true }); fs.writeFileSync(path.join(ROOT, 'agents', `${SESSION_ID}.json`), JSON.stringify({ session: session(), agent, pid: process.pid, at: Date.now() })); } catch (_) { /* thư mục chưa có */ }
+}
+process.on('exit', () => { try { fs.unlinkSync(path.join(ROOT, 'agents', `${SESSION_ID}.json`)); } catch (_) { /* đã dọn */ } });
 
 async function callTool(name, args = {}) {
   name = String(name || '').replace(/^capcap_/, 'framelab_'); // tên công cụ trước v1.34
   if (!ROOT) throw new Error('Thiếu thư mục cầu nối. Bấm lại Kết nối Claude trong FrameLab.');
   if (name === 'framelab_state') {
     needApp();
-    return text(readJson('state.json') || 'Chưa có dự án nào đang mở');
+    const st = readJson('state.json');
+    if (st) rev = st.rev;
+    return text(st || 'Chưa có dự án nào đang mở');
   }
   if (name === 'framelab_edit') {
     const actions = Array.isArray(args.actions) ? args.actions : [];
@@ -133,11 +177,17 @@ async function callTool(name, args = {}) {
     const { allowed } = commands();
     const bad = actions.find((a) => !a || !allowed.includes(String(a.type)));
     if (bad) throw new Error(`Không có thao tác "${bad && bad.type}"`);
-    const id = send(actions, args.label, args.atomic ? { atomic: true } : {});
-    return describe(id, await waitResult(id, WAIT_MS));
+    const id = send(actions, args.label, { ...(args.atomic ? { atomic: true } : {}), ...(args.background ? { background: true } : {}) });
+    return describe(id, await waitResult(id, args.background ? 1500 : WAIT_MS));
+  }
+  const VIEW = { framelab_code: ['lab', 'làm trong phòng riêng'], framelab_footage: ['view_media', 'xem tư liệu'], framelab_draft: ['review_draft', 'xem bản nháp'] }[name];
+  if (VIEW) {
+    const { background, ...rest } = args;
+    const id = send([{ ...rest, type: VIEW[0] }], `${agent} đang ${VIEW[1]}`, { stepDelayMs: 0, look: true, ...(args.op === 'import' ? {} : { background: true }) });
+    return describe(id, await waitResult(id, background ? 1500 : WAIT_MS));
   }
   if (name === 'framelab_snapshot') {
-    const id = send([{ type: 'capture_snapshot', ...(Number.isFinite(args.time) ? { time: args.time } : {}), filename: `claude_${Date.now()}.jpg` }], 'Claude đang xem khung hình');
+    const id = send([{ type: 'capture_snapshot', ...(Number.isFinite(args.time) ? { time: args.time } : {}), filename: `claude_${Date.now()}.jpg` }], `${agent} đang xem khung hình`);
     const r = await waitResult(id, WAIT_MS);
     const shot = r && r.ok && r.artifacts && r.artifacts.snapshots[0];
     if (!shot) return describe(id, r);
@@ -145,7 +195,7 @@ async function callTool(name, args = {}) {
     return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/jpeg' }] };
   }
   if (name === 'framelab_review') {
-    const id = send([{ type: 'review_video' }], 'Claude đang xem lại bản dựng', { stepDelayMs: 0 });
+    const id = send([{ type: 'review_video' }], `${agent} đang xem lại bản dựng`, { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const rep = r && r.ok && r.results && r.results[0];
     if (!rep || !rep.ok) return describe(id, r);
@@ -154,7 +204,7 @@ async function callTool(name, args = {}) {
     return { content: out };
   }
   if (name === 'framelab_search') {
-    const id = send([{ type: 'search_assets', ...args }], 'Claude đang tìm tài nguyên', { stepDelayMs: 0 });
+    const id = send([{ type: 'search_assets', ...args }], `${agent} đang tìm tài nguyên`, { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const hit = r && r.ok && r.results && r.results[0];
     if (!hit) return describe(id, r);
@@ -162,7 +212,7 @@ async function callTool(name, args = {}) {
     return text(hit.items.length ? `${hit.total} mục\n${hit.items.map((x) => [x.id, x.name, x.group, x.duration ? `${x.duration}s` : '', x.from].filter(Boolean).join(' | ')).join('\n')}` : `Không có mục nào khớp. Các nhóm: ${(hit.groups || []).join(', ')}`);
   }
   if (name === 'framelab_extras') {
-    const id = send([{ type: 'list_extras', ...args }], 'Claude đang tra tab Mở rộng', { stepDelayMs: 0 });
+    const id = send([{ type: 'list_extras', ...args }], `${agent} đang tra tab Mở rộng`, { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const hit = r && r.ok && r.results && r.results[0];
     if (!hit) return describe(id, r);
@@ -170,7 +220,7 @@ async function callTool(name, args = {}) {
     return text(hit.text || `${hit.total} mục\n${(hit.items || []).map((x) => JSON.stringify(x)).join('\n')}`);
   }
   if (name === 'framelab_scene_look') {
-    const id = send([{ type: 'review_scene', ...args }], 'Claude đang xem thử cảnh', { stepDelayMs: 0 });
+    const id = send([{ type: 'review_scene', ...args }], `${agent} đang xem thử cảnh`, { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const rep = r && r.ok && r.results && r.results[0];
     if (!rep || !rep.ok) return rep ? text(rep.msg || 'Không xem được cảnh', true) : describe(id, r);
@@ -190,6 +240,7 @@ async function callTool(name, args = {}) {
   }
   if (name === 'framelab_result') {
     const id = String(args.id || '').replace(/[^\w-]/g, '');
+    if (args.stop) { const k = send([{ type: 'job', op: 'stop', id }], `${agent} dừng một việc`, { stepDelayMs: 0 }); const r = await waitResult(k, 8000); return text((r && r.results && r.results[0] && r.results[0].msg) || 'Đã gửi yêu cầu dừng'); }
     return describe(id, await waitResult(id, WAIT_MS));
   }
   throw Object.assign(new Error(`Không có công cụ ${name}`), { rpc: -32602 });
@@ -198,11 +249,14 @@ async function callTool(name, args = {}) {
 async function handle(msg) {
   const { method, params = {} } = msg;
   if (method === 'initialize') {
+    const who = String((params.clientInfo && (params.clientInfo.title || params.clientInfo.name)) || '');
+    if (!process.env.FRAMELAB_AGENT) agent = /claude/i.test(who) || !who ? 'Claude' : /antigravity/i.test(who) ? 'Antigravity' : /gemini/i.test(who) ? 'Gemini' : who.replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 24) || 'Agent';
+    present();
     return {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'framelab', title: 'FrameLab', version: VERSION },
-      instructions: 'Điều khiển trình dựng video FrameLab đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong FrameLab, chỉ dựng ngoài khi họ yêu cầu. Xem framelab_state trước (có agentNote và guide), tìm tài nguyên bằng framelab_search, chỉnh bằng framelab_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng framelab_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra framelab_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng framelab_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Dựng xong bắt buộc framelab_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
+      instructions: 'Điều khiển trình dựng video FrameLab đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong FrameLab, chỉ dựng ngoài khi họ yêu cầu. Xem framelab_state trước (có agentNote và guide), tìm tài nguyên bằng framelab_search, chỉnh bằng framelab_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng framelab_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra framelab_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng framelab_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Có tư liệu thì xem và nghe bằng framelab_footage trước khi cắt. Cần thứ app chưa có thì tự viết mã trong framelab_code. Yêu cầu còn thiếu nơi đăng, độ dài, giọng điệu, phụ đề hoặc nhạc thì hỏi người dùng một lần, tối đa 3 câu ngắn kèm lựa chọn, rồi mới dựng; đọc framelab_extras {kind: "channel"} trước vì gu của kênh có thể đã trả lời sẵn. Lệnh báo bản dựng đã đổi thì đọc clips mới rồi gửi lại. Dựng xong nghe thử bằng framelab_draft và bắt buộc framelab_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
     };
   }
   if (method === 'ping') return {};

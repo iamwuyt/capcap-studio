@@ -647,8 +647,13 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     { id: 'nhac-ai', g: 1, name: 'Tạo nhạc bằng AI', icon: I.ai, note: 'Google tính phí theo lượt', opts: [txt('p', 'Mô tả nhạc', 'Ví dụ: lo-fi thư giãn, piano nhẹ', 3), seg('len', 'Độ dài', [['lyria-3-clip-preview', '30 giây'], ['lyria-3.5', 'Cả bài']]), chk('song', 'Có giọng hát', false)], async run(v) {
       if (!v.p.trim()) throw new Error('Hãy mô tả bản nhạc');
       if (!ctx.state.aiConfig.geminiKey) { ctx.openKeys('geminiKeyInput'); throw new Error('Cần Gemini API Key đã bật thanh toán'); }
+      const Gen = root.FrameLabGen;
+      Gen.gate('google', 'audio');
+      if (job.agent && !await Gen.askGen({ platform: 'google', as: 'audio', prompt: v.p, model: v.len }, 'Agent')) throw new Error('Người dùng không cho phép');
+      check();
       say('AI đang viết nhạc', null);
       const res = await ctx.api.generateMusic({ apiKey: ctx.state.aiConfig.geminiKey, model: v.len, prompt: `${v.p.trim()}. ${v.song ? '' : 'Instrumental only, no vocals.'}` });
+      if (res.ok) Gen.charge('google', 'audio');
       check();
       if (!res.ok) throw new Error(res.error);
       const saved = await ctx.api.saveMediaBuffer({ filename: `Nhac_AI_${Date.now()}.${/wav/.test(res.mimeType) ? 'wav' : 'mp3'}`, base64: res.base64 });
@@ -999,13 +1004,14 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
   async function start(tool, act) {
     if (job) return ctx.toast('Đang có một công cụ chạy');
     job = { id: tool.id, note: 'Đang chuẩn bị', value: null, stopped: false };
+    paintJob();
     rerender();
     try {
       const msg = await tool.run(valuesOf(tool), act);
       if (msg) ctx.toast(msg);
     } catch (err) {
       ctx.toast(/Đã dừng|Đã hủy xuất/.test(err.message) ? 'Đã dừng' : err.message);
-    } finally { job = null; rerender(); }
+    } finally { job = null; paintJob(); rerender(); }
   }
   // Agent chạy công cụ: trả lời nhắn hoặc ném lỗi, không mở hộp chọn tệp, vùng chọn lấy từ region
   async function call(id, values = {}, act = 'run', region = null) {
@@ -1173,7 +1179,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     run: (id, values, act = 'run') => { const t = byId.get(id); Object.assign(valuesOf(t), values || {}); view.open = id; return start(t, act); },
     call, describe,
     busy: () => Boolean(job),
-    status: () => (job ? { id: job.id, note: job.note, value: job.value } : null),
+    status: () => (job ? { id: job.id, note: job.note, value: job.value, agent: Boolean(job.agent) } : null),
     stop: halt,
     context: () => ctx
   };

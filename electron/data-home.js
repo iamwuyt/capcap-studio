@@ -6,7 +6,7 @@ const path = require('path');
 const DIRS = {
   projects: 'Du-an', exports: 'Video-xuat', shared: 'Kho-chung', bridge: '_gemini_bridge',
   library: 'Tai-nguyen/Thu-vien', online: 'Tai-nguyen/Tai-ve', tools: 'Tai-nguyen/Cong-cu', ext: 'Tai-nguyen/Mo-rong', cache: 'Tai-nguyen/Giong-ghi-am',
-  proxy: 'He-thong/Xem-nhe', trash: 'He-thong/Thung-rac', history: 'He-thong/Lich-su', updates: 'He-thong/Cap-nhat'
+  proxy: 'He-thong/Xem-nhe', trash: 'He-thong/Thung-rac', history: 'He-thong/Lich-su', lab: 'He-thong/Phong-AI', draft: 'He-thong/Ban-nhap', know: 'Kho-chung/AI', updates: 'He-thong/Cap-nhat'
 };
 // Chỗ cũ -> chỗ mới; thư mục con phải đứng trước thư mục mẹ
 const MOVES = [

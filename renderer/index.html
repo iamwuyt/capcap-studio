@@ -120,6 +120,7 @@
 
     <div class="topbar-right">
       <button type="button" class="update-pill" data-update-btn hidden></button>
+      <div class="jobs-wrap"><button id="btnJobs" class="ai-status-pill" type="button" title="Việc đang chạy" hidden><span class="status-dot busy"></span><span id="jobsLabel"></span></button><div id="jobsPop" class="dropdown-menu jobs-pop"></div></div>
       <button id="btnToggleAiEditor" class="ai-status-pill ai-editor-top-btn" title="Mở hoặc thu gọn AI Editor">
         <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8L19 16z"/></svg>
         <span>AI Editor</span>
@@ -221,6 +222,7 @@
 
       <!-- BOTTOM TIMELINE PANEL -->
       <section class="timeline-panel">
+        <div id="variantBar" class="variant-bar" hidden></div>
         <div class="timeline-toolbar">
           <div class="tl-tools-left">
             <button class="tl-btn" id="btnAddTrack" title="Thêm tệp vào dòng thời gian"><em class="ic ic-plus"></em></button>
@@ -1066,6 +1068,8 @@
 
         <!-- TAB 5: HƯỚNG DẪN AGENT -->
         <div class="settings-pane" data-spane="agent">
+          <div class="agent-guide-card agent-link"><div id="agentLinks" class="agent-links"></div><button class="btn-primary" id="btnLinkAll" type="button">Nối AI</button></div>
+          <details class="agent-more"><summary>Hướng dẫn</summary>
           <div class="agent-guide-card">
             <div class="agent-guide-title">Kết nối FrameLab với Gemini Task trên máy tính</div>
             <ol class="agent-step-list">
@@ -1098,6 +1102,7 @@
               <div class="agent-legend-item"><span class="agent-dot red"></span><span><strong>Chấm đỏ</strong>: Tạm dừng khi bạn bấm ô Agent hoặc chạm vào thanh timeline. Nếu không có thao tác mới trên timeline trong 10 giây, Agent tự tiếp tục lại.</span></div>
             </div>
           </div>
+          </details>
         </div>
 
         <!-- TAB 5: CHUNG -->
@@ -1361,6 +1366,9 @@
   <script src="js/motion-fx-engine.js"></script>
   <script src="js/color-voice-tts.js"></script>
   <script src="js/ai-automation-engine.js"></script>
+  <script src="js/ai-core.js"></script>
+  <script src="js/agent-room.js"></script>
+  <script src="js/so-tay.js"></script>
   <script src="js/ai-editor.js"></script>
   <script src="js/bridge-edit.js"></script>
   <script src="js/bridge-assets.js"></script>
@@ -1380,9 +1388,11 @@
   <script src="js/scene-ai.js"></script>
   <script src="js/scene-panel.js"></script>
   <script src="js/point-edit.js"></script>
-  <script src="js/bridge-scene.js"></script>
   <script src="js/gen-list.js"></script>
   <script src="js/gen-panel.js"></script>
+  <script src="js/lab-bridge.js"></script>
+  <script src="js/bridge-scene.js"></script>
+  <script src="js/ai-kho.js"></script>
   <script src="js/anh-core.js"></script>
   <script src="js/anh-tools.js"></script>
   <script src="js/ext-panel.js"></script>

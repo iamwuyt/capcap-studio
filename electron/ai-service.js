@@ -419,6 +419,18 @@ async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt, more
   return { ok: true, text, provider: 'gemini', model };
 }
 
+// Gửi cả đoạn video kèm tiếng cho Gemini xem và nghe; bản nháp nhỏ nên gửi thẳng trong một lần gọi
+async function watchVideo({ provider, apiKey, model, videoPath, prompt }) {
+  if (provider !== 'gemini' || !apiKey) throw new Error('Chỉ Gemini xem được video có tiếng');
+  if (fs.statSync(videoPath).size > 14 * 1024 * 1024) throw new Error('Bản nháp quá lớn để gửi');
+  const body = Buffer.from(JSON.stringify({ contents: [{ role: 'user', parts: [{ inlineData: { mimeType: 'video/mp4', data: fs.readFileSync(videoPath).toString('base64') } }, { text: prompt }] }] }), 'utf8');
+  const res = await httpsRequest(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Content-Length': body.length, 'x-goog-api-key': apiKey.trim() } }, body);
+  if (res.status !== 200) throw apiError(res, 'Gemini');
+  const text = (res.json?.candidates?.[0]?.content?.parts || []).map((x) => x.text || '').join('\n').trim();
+  if (!text) throw new Error('Gemini không trả lời về đoạn video');
+  return { ok: true, text, provider, model };
+}
+
 async function generateImage({ apiKey, model, prompt }) {
   if (!apiKey) throw new Error('Thiếu Gemini API Key cho tính năng tạo ảnh AI.');
   const body = Buffer.from(JSON.stringify({
@@ -642,6 +654,7 @@ module.exports = {
   transcribeAudio,
   attachWordTimes,
   analyzeFrame,
+  watchVideo,
   generateImage,
   generateMusic,
   textToSpeech,

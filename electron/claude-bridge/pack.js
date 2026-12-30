@@ -58,6 +58,9 @@ function buildManifest(bridgeDir, version) {
       { name: 'framelab_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
       { name: 'framelab_extras', description: 'Tra cảnh mẫu, phong cách, dạng video, công cụ' },
       { name: 'framelab_scene_look', description: 'Xem thử cảnh chuyển động' },
+      { name: 'framelab_code', description: 'Ghi tệp, chạy mã và FFmpeg trong phòng riêng' },
+      { name: 'framelab_footage', description: 'Xem và nghe tư liệu gốc' },
+      { name: 'framelab_draft', description: 'Dựng bản nháp có tiếng để tự kiểm' },
       { name: 'framelab_result', description: 'Lấy kết quả lệnh chạy lâu' }
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'] },
