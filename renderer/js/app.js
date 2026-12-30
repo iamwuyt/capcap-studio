@@ -707,7 +707,7 @@
     return state.clips.filter((c) => c.caption && c.track === clip.track);
   }
 
-  const PLACE_KEYS = ['posX', 'posY', 'yPos', 'scale', 'rotation'];
+  const PLACE_KEYS = ['posX', 'posY', 'yPos', 'scale', 'rotation', 'uniformScale', 'stretchX', 'stretchY'];
   function syncPlace(clip) {
     if (clip.type !== 'text') return;
     const place = Object.fromEntries(PLACE_KEYS.filter((k) => clip[k] !== undefined).map((k) => [k, clip[k]]));
@@ -2865,6 +2865,8 @@
             <span class="cc-label">Thu phóng đồng nhất</span>
             <label class="cc-switch"><input type="checkbox" id="inspTextUniform" ${clip.uniformScale !== false ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
+          ${clip.uniformScale === false ? [['stretchX', 'Rộng'], ['stretchY', 'Cao']].map(([k, n]) => `
+          <div class="cc-row"><span class="cc-label">${n}</span><input type="range" class="cc-slider" data-tstretch="${k}" min="10" max="300" value="${Number(clip[k]) || 100}" /><input type="number" class="cc-num-box" data-tstretch="${k}" min="10" max="300" value="${Number(clip[k]) || 100}" /></div>`).join('') : ''}
           <div class="cc-row">
             <span class="cc-label">Vị trí</span>
             <span style="color:var(--text-muted);font-size:11px;">X</span>
@@ -2946,11 +2948,16 @@
       const syncTScale = (v) => { applyTextStyle(clip, { scale: Math.max(20, Math.min(300, Number(v) || 100)) }); $('inspTextScale').value = clip.scale; $('inspTextScaleNum').value = clip.scale; };
       $('inspTextScale').addEventListener('input', (e) => syncTScale(e.target.value));
       $('inspTextScaleNum').addEventListener('change', (e) => syncTScale(e.target.value));
-      $('inspTextUniform').addEventListener('change', (e) => { clip.uniformScale = e.target.checked; });
+      $('inspTextUniform').addEventListener('change', (e) => { applyTextStyle(clip, { uniformScale: e.target.checked }, 'Thu phóng đồng nhất'); renderInspector(); });
+      bodyEl.querySelectorAll('input[data-tstretch]').forEach((inp) => inp.addEventListener(inp.type === 'range' ? 'input' : 'change', () => {
+        const k = inp.dataset.tstretch;
+        applyTextStyle(clip, { uniformScale: false, [k]: Math.max(10, Math.min(300, Number(inp.value) || 100)) });
+        bodyEl.querySelectorAll(`input[data-tstretch="${k}"]`).forEach((x) => { x.value = clip[k]; });
+      }));
       $('inspTextPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; syncPlace(clip); renderPreview(); });
       $('inspTextPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; syncPlace(clip); renderPreview(); });
       $('inspTextRot').addEventListener('input', (e) => { clip.rotation = Number(e.target.value) || 0; renderInspector(); syncPlace(clip); renderPreview(); });
-      $('btnResetTextTrans').addEventListener('click', () => { clip.scale = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; syncPlace(clip); renderInspector(); renderPreview(); });
+      $('btnResetTextTrans').addEventListener('click', () => { clip.scale = 100; clip.stretchX = 100; clip.stretchY = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; syncPlace(clip); renderInspector(); renderPreview(); });
       $('inspTextBlend').addEventListener('change', (e) => { clip.blendEnabled = e.target.checked; renderPreview(); });
       const syncTOp = (v) => { clip.opacity = Math.max(0, Math.min(100, Number(v) || 100)); $('inspTextOpacity').value = clip.opacity; $('inspTextOpacityNum').value = clip.opacity; renderPreview(); };
       $('inspTextOpacity').addEventListener('input', (e) => syncTOp(e.target.value));
@@ -4356,6 +4363,7 @@
       onProgress(n, list.length);
       const look = ['text', 'mg', 'fontFamily', 'fontSize', 'color', 'duration', 'wrapWidth', 'posX', 'posY', 'yPos', 'scale', 'rotation', 'opacity', 'blendEnabled', 'caption', 'textCase', 'caseMode'].map((k) => clip[k]);
       const own = Painted.isPainted(clip);
+      if (Painted.isStretched(clip)) look.push('gian', ...Painted.stretchOf(clip));
       if (own) look.push('painted', ...['follow', 'wave', 'behind', 'captionAnim', 'karaoke', 'hot', 'hotColor', 'strokeWidth', 'strokeColor', 'strokeEnabled', 'bgColor', 'bgEnabled', 'shadow', 'alignH', 'lineHeight', 'letterSpacing', 'italic'].map((k) => clip[k]));
       const words = clip.caption || own ? CaptionAss.getTimedWords(clip).map((w) => Math.round((w.start - clip.start) * 1000)) : [];
       const begun = await api.motionBegin({ key: JSON.stringify([Motion.RENDER_VERSION, width, height, fps, W, H, look, words]), fps });
@@ -4428,9 +4436,26 @@
   }
 
   function renderAnimatedCaption(ctx, canvas, tc, t) {
+    if (!Painted.isStretched(tc)) return drawCaption(ctx, canvas, tc, t);
+    // Kéo giãn quanh điểm neo của chữ, theo trục của chữ khi chữ đang xoay
+    const [kx, ky] = Painted.stretchOf(tc);
+    const st = CaptionAss.getStaticStyle(Painted.at(tc, t - tc.start, canvas.width, canvas.height), canvas.width, canvas.height);
+    const x = Motion.isMotion(tc) || Painted.isWave(tc) ? canvas.width / 2 + (Number(tc.posX) || 0) : st.x;
+    const rad = (st.rotation * Math.PI) / 180;
+    ctx.save();
+    ctx.translate(x, st.y);
+    ctx.rotate(rad);
+    ctx.scale(kx, ky);
+    ctx.rotate(-rad);
+    ctx.translate(-x, -st.y);
+    const b = drawCaption(ctx, canvas, tc, t);
+    ctx.restore();
+    return b && { ...b, w: b.w * kx, h: b.h * ky };
+  }
+  function drawCaption(ctx, canvas, tc, t) {
     requestCaptionFont(tc);
     if (Motion.isMotion(tc)) {
-      const b = Motion.draw(ctx, tc, t - tc.start, canvas.width, canvas.height);
+      const b = Motion.draw(ctx, tc, t - tc.start, canvas.width, canvas.height, ctx.capK || 1);
       return { clipId: tc.id, cx: b.cx, cy: b.cy, w: b.w, h: b.h, rotDeg: b.rotDeg };
     }
     if (Painted.isWave(tc)) return Painted.drawWave(ctx, tc, t - tc.start, canvas.width, canvas.height);

@@ -1361,6 +1361,21 @@ const tests = [
     await js(`document.getElementById('chkAudioBypass').click();0`);
     await until(async () => (await js(wave)) === before, 'nghe gốc thì sóng về như cũ');
   }],
+  ['Chữ: tắt Thu phóng đồng nhất thì giãn riêng rộng và cao, hoàn tác được', async () => {
+    await openProject(makeProject('GIAN', [text('gian', 'KÉO GIÃN')]));
+    await js(`(() => { const C = CapCapTools.context(); C.seek(1); })();0`);
+    await until(() => js(`Boolean(document.querySelector('[data-clip-id="gian"]'))`), 'clip chữ');
+    await js(`document.querySelector('[data-clip-id="gian"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup'));0`);
+    await sleep(400);
+    const size = () => js(`(() => { const c = document.getElementById('previewCanvas'); const S = CapCapTools.context(); S.seek(1); const l = S.state.renderedLayers.find((x) => x.clipId === 'gian'); return [Math.round(l.w), Math.round(l.h)]; })()`);
+    const before = await size();
+    await js(`document.getElementById('inspTextUniform').click();0`);
+    for (const [k, v] of [['stretchX', 50], ['stretchY', 200]]) await js(`(() => { const x = document.querySelector('input[type=range][data-tstretch="${k}"]'); x.value = ${v}; x.dispatchEvent(new Event('input', { bubbles: true })); })();0`);
+    const after = await size();
+    assert(Math.abs(after[0] - before[0] / 2) <= 2 && Math.abs(after[1] - before[1] * 2) <= 2, JSON.stringify([before, after]));
+    await js(`document.getElementById('inspTextUniform').click();0`);
+    assert.deepStrictEqual(await size(), before);
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

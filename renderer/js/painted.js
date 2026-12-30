@@ -4,7 +4,10 @@
   else root.CapCapPainted = factory(root.CapCapToolsCore);
 })(typeof self !== 'undefined' ? self : this, function (Core) {
   const isWave = (c) => Boolean(c && c.wave && c.wave.data);
-  const isPainted = (c) => Boolean(c && c.type === 'text' && (c.behind || isWave(c) || (c.follow && c.follow.path && c.follow.path.length)));
+  // Kéo giãn riêng bề rộng, bề cao khi tắt Thu phóng đồng nhất
+  const stretchOf = (c) => (c.uniformScale === false ? [c.stretchX, c.stretchY].map((v) => Math.max(0.1, Math.min(3, (Number(v) || 100) / 100))) : [1, 1]);
+  const isStretched = (c) => stretchOf(c).some((v) => Math.abs(v - 1) > 0.001);
+  const isPainted = (c) => Boolean(c && c.type === 'text' && (isStretched(c) || c.behind || isWave(c) || (c.follow && c.follow.path && c.follow.path.length)));
 
   // Vị trí tại thời điểm t: cộng độ dời của vật so với lúc bắt đầu bám. Tọa độ đường đi tính theo phần của khung hình
   function at(c, localT, W, H) {
@@ -13,7 +16,7 @@
     const p0 = c.follow.path[0];
     return { ...c, posX: (Number(c.posX) || 0) + (p[1] - p0[1]) * W, posY: (Number(c.posY) || 0) + (p[2] - p0[2]) * H, scale: (Number(c.scale) || 100) * (c.follow.zoom ? p[3] / p0[3] : 1) };
   }
-  const still = (c) => !isWave(c) && !c.follow && (!c.captionAnim || c.captionAnim === 'none') && !c.karaoke;
+  const still = (c) => !c.mg && !isWave(c) && !c.follow && (!c.captionAnim || c.captionAnim === 'none') && !c.karaoke;
 
   const cache = new Map();
   function bytesOf(c) {
@@ -110,5 +113,5 @@
     return { data: btoa(s), fps, bars };
   }
 
-  return { isPainted, isWave, at, still, drawWave, analyse, levels };
+  return { stretchOf, isStretched, isPainted, isWave, at, still, drawWave, analyse, levels };
 });
