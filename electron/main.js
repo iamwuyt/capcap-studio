@@ -266,13 +266,6 @@ ipcMain.handle('library:import', async (_e, relPath) => {
   return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
 });
 
-ipcMain.handle('music:scan', async (_e, dir) => {
-  try {
-    if (!dir || !fs.existsSync(dir)) return { ok: false, error: 'Không thấy thư mục nhạc' };
-    const items = await require('./music-folder').scan(dir, path.join(app.getPath('userData'), 'nhac-cua-toi.json'), ffmpegEngine.probeMedia);
-    return { ok: true, items };
-  } catch (err) { return { ok: false, error: err.message }; }
-});
 ipcMain.handle('audio:search-free', (_e, params) => freeAudio.search(params || {}));
 ipcMain.handle('audio:download-free', async (_e, item) => {
   try {
@@ -311,20 +304,28 @@ ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
 function fontsDir() { const dir = path.join(app.getPath('userData'), 'phong'); fs.mkdirSync(dir, { recursive: true }); return dir; }
 // Motion graphics của người dùng
 function motionDir() { return path.join(app.getPath('userData'), 'motion-cua-ban'); }
-ipcMain.handle('mau:list', () => motionLocal.list(motionDir()));
-ipcMain.handle('mau:remove', (_e, id) => motionLocal.remove(String(id || ''), motionDir()));
+// Phông và motion mới tải hoặc mới thêm nằm trong Kho chung; thứ có từ trước vẫn dùng tại chỗ cũ để dự án đang trỏ tới không mất tệp
+const sharedDir = (cat) => path.join(getSharedAssetsDir(), cat);
+const bothOf = (now, old, key) => [...now, ...old.filter((x) => !now.some((y) => y[key] === x[key]))];
+const allFonts = () => bothOf(fontTools.list(sharedDir('font')), fontTools.list(fontsDir()), 'face');
+const allMotions = () => bothOf(motionLocal.list(sharedDir('motion')), motionLocal.list(motionDir()), 'id');
+ipcMain.handle('mau:list', () => allMotions());
+ipcMain.handle('mau:remove', (_e, id) => { [sharedDir('motion'), motionDir()].forEach((d) => { if (motionLocal.list(d).some((x) => x.id === id)) motionLocal.remove(String(id), d); }); return allMotions(); });
 ipcMain.handle('mau:cancel', () => motionLocal.cancel());
 ipcMain.handle('mau:import', async (e) => {
   const res = await dialog.showOpenDialog(mainWindow, { title: 'Thêm motion graphics', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Video nền trong suốt', extensions: ['mov', 'webm', 'mp4', 'm4v'] }] });
   if (res.canceled || !res.filePaths.length) return { ok: false };
-  return motionLocal.importFiles(ffmpegEngine.resolveBinary('ffmpeg'), ffmpegEngine.probeMedia, res.filePaths, motionDir(), (p) => { if (!e.sender.isDestroyed()) e.sender.send('mau:progress', p); });
+  const r = await motionLocal.importFiles(ffmpegEngine.resolveBinary('ffmpeg'), ffmpegEngine.probeMedia, res.filePaths, sharedDir('motion'), (p) => { if (!e.sender.isDestroyed()) e.sender.send('mau:progress', p); });
+  return { ...r, items: allMotions() };
 });
-ipcMain.handle('fonts:list', () => fontTools.list(fontsDir()));
-ipcMain.handle('fonts:remove', (_e, face) => fontTools.remove(String(face || ''), fontsDir()));
-ipcMain.handle('fonts:import', async (_e, taken) => {
-  const res = await dialog.showOpenDialog(mainWindow, { title: 'Thêm phông', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Phông chữ', extensions: ['ttf', 'otf', 'zip'] }] });
+ipcMain.handle('fonts:list', () => allFonts());
+ipcMain.handle('fonts:remove', (_e, face) => { [sharedDir('font'), fontsDir()].forEach((d) => fontTools.remove(String(face || ''), d)); return allFonts(); });
+ipcMain.handle('fonts:import', async (_e, taken, file) => {
+  // Tệp phông người dùng tự bỏ vào thư mục Kho chung thì nạp thẳng, không hỏi lại
+  const res = file && isInside(sharedDir('font'), path.resolve(file)) ? { filePaths: [path.resolve(file)] } : await dialog.showOpenDialog(mainWindow, { title: 'Thêm phông', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Phông chữ', extensions: ['ttf', 'otf', 'zip'] }] });
   if (res.canceled || !res.filePaths.length) return { ok: false };
-  return fontTools.importFiles(res.filePaths, fontsDir(), Array.isArray(taken) ? taken.map(String) : []);
+  const r = fontTools.importFiles(res.filePaths, sharedDir('font'), Array.isArray(taken) ? taken.map(String) : []);
+  return { ...r, fonts: allFonts() };
 });
 
 // Kho riêng tư trên GitHub của người dùng
@@ -337,39 +338,16 @@ ipcMain.handle('rieng:font', khoTry(async (_e, face) => {
   const a = khoAuth();
   const item = privateKho.cached(khoDir(), a.repo).fonts.find((f) => f.face === face);
   if (!item) throw new Error('Không còn trong kho');
-  return { ok: true, fonts: fontTools.add(await privateKho.getFont(a, item, fontsDir()), fontsDir()) };
+  fontTools.add(await privateKho.getFont(a, item, sharedDir('font')), sharedDir('font'));
+  return { ok: true, fonts: allFonts() };
 }));
 ipcMain.handle('rieng:motion', khoTry(async (e, id) => {
   const a = khoAuth();
   const item = privateKho.cached(khoDir(), a.repo).motion.find((m) => m.id === id);
   if (!item) throw new Error('Không còn trong kho');
-  const got = await privateKho.getMotion(a, item, motionDir(), (percent) => { if (!e.sender.isDestroyed()) e.sender.send('rieng:progress', { id, percent }); });
-  return { ok: true, items: motionLocal.add(got, motionDir()) };
-}));
-
-// Nhạc của tôi: sao lưu lên kho riêng và tải lại từng bài
-const musicCloud = require('./music-cloud');
-let musicSync = null;
-ipcMain.handle('nhac:cached', () => { const a = khoAuth(); return a.repo && a.token ? musicCloud.cached(khoDir(), a.repo) : []; });
-ipcMain.handle('nhac:list', khoTry(async () => ({ ok: true, songs: await musicCloud.list(khoAuth(), khoDir()) })));
-ipcMain.handle('nhac:stop', () => { if (musicSync) musicSync.stop = true; });
-ipcMain.handle('nhac:sync', async (e) => {
-  if (musicSync) return { ok: false, error: 'Đang sao lưu' };
-  const job = { stop: false };
-  musicSync = job;
-  try {
-    const dir = (loadConfig().settings || {}).musicDir;
-    if (!dir || !fs.existsSync(dir)) throw new Error('Không thấy thư mục nhạc');
-    const items = await require('./music-folder').scan(dir, path.join(app.getPath('userData'), 'nhac-cua-toi.json'), ffmpegEngine.probeMedia);
-    const r = await musicCloud.sync(khoAuth(), items, khoDir(), (p) => { if (!e.sender.isDestroyed()) e.sender.send('nhac:progress', p); }, () => job.stop);
-    return { ok: true, songs: r.songs, stopped: Boolean(r.stopped) };
-  } catch (err) { return { ok: false, error: err.message, needSetup: Boolean(err.needSetup) }; } finally { musicSync = null; }
-});
-ipcMain.handle('nhac:get', khoTry(async (_e, rel) => {
-  const a = khoAuth();
-  const song = musicCloud.cached(khoDir(), a.repo).find((s) => s.rel === rel);
-  if (!song) throw new Error('Không còn trong kho');
-  return { ok: true, filePath: await musicCloud.get(a, song, khoDir()) };
+  const got = await privateKho.getMotion(a, item, sharedDir('motion'), (percent) => { if (!e.sender.isDestroyed()) e.sender.send('rieng:progress', { id, percent }); });
+  motionLocal.add(got, sharedDir('motion'));
+  return { ok: true, items: allMotions() };
 }));
 
 // ===== Tab Công cụ =====
@@ -612,9 +590,9 @@ ipcMain.handle('project:delete', (_e, dirPath) => {
   return { ok: true };
 });
 
-ipcMain.handle('dialog:pick-folder', async (_e, defaultPath, title) => {
+ipcMain.handle('dialog:pick-folder', async (_e, defaultPath) => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: title || 'Chọn thư mục lưu trữ CapCap',
+    title: 'Chọn thư mục lưu trữ CapCap',
     defaultPath: defaultPath || getDefaultProjectDir(),
     properties: ['openDirectory', 'createDirectory']
   });
@@ -1063,7 +1041,8 @@ ipcMain.handle('bridge:probe-file', async (_e, filePath) => {
 });
 
 // ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\_shared_assets) =================
-const SHARED_ASSET_CATS = ['audio', 'sfx', 'overlay', 'bg'];
+const SHARED_ASSET_CATS = ['audio', 'sfx', 'font', 'motion', 'effect', 'transition', 'filter', 'sticker', 'overlay', 'bg'];
+const SHARED_TYPES = [['audio', /\.(mp3|wav|aac|m4a|flac|ogg)$/i], ['image', /\.(png|jpe?g|webp|gif|bmp)$/i], ['video', /\.(mp4|mov|webm|m4v|mkv|avi)$/i], ['lut', /\.cube$/i], ['font', /\.(ttf|otf|zip)$/i]];
 
 function getSharedAssetsDir() {
   const root = path.join(getDefaultProjectDir(), '_shared_assets');
@@ -1087,51 +1066,66 @@ ipcMain.handle('ffmpeg:detect-scenes', async (_e, { filePath, threshold, startSe
   return ffmpegEngine.detectScenes(filePath, threshold, startSec, durationSec);
 });
 
+// Quét cả thư mục con: bỏ nguyên một thư mục nhạc vào là thấy, tên thư mục con thành nhãn
 ipcMain.handle('shared-assets:list', async () => {
   const root = getSharedAssetsDir();
   const items = [];
+  // Tệp do app tự quản lý trong mục phông và motion đã có danh sách riêng
+  const own = (cat, rel) => (cat === 'font' && /^[0-9a-f]{8}\.(ttf|otf)$/.test(rel)) || (cat === 'motion' && (/^goc[\\/]/.test(rel) || /^[0-9a-f]{12}\./.test(rel)));
   for (const cat of SHARED_ASSET_CATS) {
-    const dir = path.join(root, cat);
-    if (!fs.existsSync(dir)) continue;
-    for (const name of fs.readdirSync(dir)) {
-      const full = path.join(dir, name);
-      try {
-        const st = fs.statSync(full);
-        if (!st.isFile()) continue;
-        const ext = path.extname(name).toLowerCase();
-        const type = ['.mp3', '.wav', '.aac', '.m4a', '.flac', '.ogg'].includes(ext)
-          ? 'audio'
-          : (['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp'].includes(ext) ? 'image' : 'video');
-        items.push({ name, filePath: full, category: cat, type, size: st.size, mtimeMs: st.mtimeMs });
-      } catch (_) {}
+    const base = path.join(root, cat);
+    const queue = [base];
+    while (queue.length && items.length < 20000) {
+      const dir = queue.shift();
+      const l = await fs.promises.readdir(dir, { withFileTypes: true }).catch(() => []);
+      for (const e of l) {
+        const full = path.join(dir, e.name);
+        if (e.name.startsWith('.')) continue;
+        if (e.isDirectory()) { queue.push(full); continue; }
+        const rel = path.relative(base, full);
+        const hit = e.isFile() && !own(cat, rel) && SHARED_TYPES.find(([, re]) => re.test(e.name));
+        if (!hit) continue;
+        const st = await fs.promises.stat(full).catch(() => null);
+        if (st) items.push({ name: e.name, filePath: full, folder: path.dirname(rel) === '.' ? '' : path.dirname(rel).normalize('NFC').split(/[\\/]/).join(' · '), category: cat, type: hit[0], size: st.size, mtimeMs: st.mtimeMs });
+      }
     }
   }
-  items.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const vi = new Intl.Collator('vi', { numeric: true });
+  items.sort((a, b) => vi.compare(a.folder, b.folder) || vi.compare(a.name, b.name));
   return { ok: true, rootDir: root, items };
 });
 
 ipcMain.handle('shared-assets:save', async (_e, { sourcePath, category }) => {
   const root = getSharedAssetsDir();
-  const cat = SHARED_ASSET_CATS.includes(category) ? category : 'audio';
-  let src = sourcePath;
-  if (!src) {
-    const pick = await dialog.showOpenDialog(mainWindow, {
-      title: 'Thêm vào kho tài nguyên chung',
-      properties: ['openFile', 'multiSelections']
-    });
+  let files = sourcePath ? [sourcePath] : [];
+  if (!files.length) {
+    const pick = await dialog.showOpenDialog(mainWindow, { title: 'Thêm vào kho chung', properties: ['openFile', 'multiSelections'] });
     if (pick.canceled || !pick.filePaths || pick.filePaths.length === 0) return { ok: false, canceled: true };
-    const saved = [];
-    for (const fp of pick.filePaths) {
-      const dest = path.join(root, cat, path.basename(fp));
-      fs.copyFileSync(fp, dest);
+    files = pick.filePaths;
+  }
+  const { classifyAsset } = require('../renderer/js/shared-assets');
+  const saved = [];
+  try {
+    for (const src of files) {
+      const cat = SHARED_ASSET_CATS.includes(category) ? category : classifyAsset(src);
+      if (!SHARED_TYPES.some(([, re]) => re.test(src))) continue;
+      const { name, ext } = path.parse(src);
+      const size = (await fs.promises.stat(src)).size;
+      // Trùng tên mà khác nội dung thì thêm số, không ghi đè tệp đang có
+      let dest = path.join(root, cat, name + ext);
+      for (let i = 2; fs.existsSync(dest) && fs.statSync(dest).size !== size; i++) dest = path.join(root, cat, `${name} (${i})${ext}`);
+      if (!fs.existsSync(dest)) await fs.promises.copyFile(src, dest);
       saved.push(dest);
     }
-    return { ok: true, saved, rootDir: root };
-  }
-  if (!fs.existsSync(src)) return { ok: false, error: 'Không tìm thấy tệp nguồn' };
-  const dest = path.join(root, cat, path.basename(src));
-  fs.copyFileSync(src, dest);
-  return { ok: true, saved: [dest], rootDir: root };
+  } catch (err) { return { ok: false, error: err.code === 'ENOENT' ? 'Không tìm thấy tệp nguồn' : err.message }; }
+  return saved.length ? { ok: true, saved, rootDir: root } : { ok: false, error: 'Không có tệp dùng được' };
+});
+
+// Bỏ vào thùng rác chứ không xóa hẳn
+ipcMain.handle('shared-assets:remove', async (_e, filePath) => {
+  const target = path.resolve(String(filePath || ''));
+  if (!isInside(getSharedAssetsDir(), target)) return { ok: false };
+  return shell.trashItem(target).then(() => ({ ok: true }), (err) => ({ ok: false, error: err.message }));
 });
 
 ipcMain.handle('shared-assets:open-dir', async () => {

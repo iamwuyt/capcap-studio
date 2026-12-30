@@ -41,8 +41,6 @@ const jsFiles = [
   'electron/stabilizer.js',
   'renderer/js/audio-fx.js',
   'electron/audio-fx.js',
-  'electron/music-folder.js',
-  'electron/music-cloud.js',
   'renderer/js/motion-count.js',
   'renderer/js/fx-transitions.js',
   'renderer/js/motion-pack.js',
@@ -663,6 +661,14 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
 
   assert.strictEqual(SharedMod.classifyAsset('bgm.mp3'), 'audio');
   assert.strictEqual(SharedMod.classifyAsset('logo.png'), 'overlay');
+  assert.deepStrictEqual(['a.cube', 'a.ttf', 'a.mov', 'a.mp4'].map((x) => SharedMod.classifyAsset(x)), ['filter', 'font', 'motion', 'bg']);
+  assert(['font', 'motion', 'effect', 'transition', 'filter', 'sticker'].every((k) => SharedMod.CATEGORIES.some((c) => c.id === k)), 'Kho chung phai du muc');
+  {
+    const l = ['Đón xuân.m4a', 'Indonesia.m4a', 'Don gian.m4a'].map((name) => ({ name: name.normalize('NFD') }));
+    const n = (q) => SharedMod.searchAssets(l, q).map((x) => x.name.normalize('NFC'));
+    assert.deepStrictEqual([n('đón'), n('don xuan'), n('don')], [['Đón xuân.m4a'], ['Đón xuân.m4a'], ['Don gian.m4a']]);
+    assert.strictEqual(SharedMod.titleOf('Baby-剪辑版-剪辑版.m4a'), 'Baby (bản cắt)');
+  }
   assert.strictEqual(SharedMod.filterAssets([{ category: 'sfx' }, { category: 'bg' }], 'sfx').length, 1);
 
   const ioCmd = ffmpegEngine.buildExportCommand({
@@ -945,73 +951,6 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     assert(Math.abs(muc(chuan, 0.2, 0.6) - muc(nho, 0.2, 0.6) - 10) < 1, 'Chuan hoa roi van chinh duoc am luong');
     fsx.rmSync(dir, { recursive: true, force: true });
     console.log(`  OK Xu ly tieng: nen on ${nen.join(' / ')} dB`);
-  }
-
-  // Sao luu nhac len kho rieng: gop goi, bo trung, dut mang giua chung chay tiep duoc, tai lai dung tung bai
-  {
-    const Cloud = require('../electron/music-cloud');
-    const osx = require('os'); const fsx = require('fs'); const px = require('path');
-    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'capcap_thu_kho_'));
-    const items = Array.from({ length: 12 }, (_, i) => {
-      const f = px.join(dir, `bài ${i}.m4a`);
-      fsx.writeFileSync(f, Buffer.alloc(3000 + (i === 11 ? 5 : i) * 10, (i === 11 ? 5 : i) + 65));
-      return { filePath: f, rel: `Du-lich\\${'Dân gian'.normalize('NFD')}\\bài ${i}.m4a`, duration: 5 };
-    });
-    const g = { rel: null, assets: new Map(), n: 1, isPrivate: true, write: true, posts: 0, failAt: 0 };
-    const rep = (status, b, headers = {}) => ({ status, headers, body: Buffer.isBuffer(b) ? b : Buffer.from(b === undefined ? '' : JSON.stringify(b)) });
-    const giu = [Cloud.send, Cloud.pause, Cloud.packSize];
-    Cloud.pause = 0; Cloud.packSize = 10000;
-    Cloud.send = async (token, { method = 'GET', url, body, headers = {}, accept }) => {
-      const u = new URL(url);
-      if (method !== 'GET' && !g.write) return rep(403, { message: 'Resource not accessible by personal access token' });
-      if (u.hostname === 'uploads.github.com') {
-        if (++g.posts === g.failAt) throw new Error('Không kết nối được GitHub');
-        if (g.dead && g.posts > g.dead) throw new Error('Không kết nối được GitHub');
-        const a = { id: g.n++, name: u.searchParams.get('name'), state: 'uploaded', body: Buffer.from(body) };
-        g.assets.set(a.id, a);
-        return rep(201, { id: a.id, name: a.name, state: a.state });
-      }
-      const p = u.pathname.replace('/repos/a/b', '');
-      if (p === '') return rep(200, { private: g.isPrivate });
-      if (p === '/releases/tags/nhac-cua-toi') return g.rel ? rep(200, g.rel) : rep(404, {});
-      if (p === '/releases') { g.rel = { id: 7 }; return rep(201, g.rel); }
-      if (p === '/releases/7/assets') return rep(200, [...g.assets.values()].map(({ body: _b, ...x }) => x));
-      const id = Number(p.split('/').pop());
-      if (method === 'DELETE') return rep(g.assets.delete(id) ? 204 : 404);
-      assert.strictEqual(accept, 'application/octet-stream');
-      const a = g.assets.get(id);
-      const r = headers.Range && headers.Range.match(/bytes=(\d+)-(\d+)/);
-      return r ? rep(206, a.body.subarray(Number(r[1]), Number(r[2]) + 1)) : rep(200, a.body);
-    };
-    const auth = { repo: 'https://github.com/a/b', token: 't' };
-    g.isPrivate = false;
-    await assert.rejects(Cloud.sync(auth, items, dir), /công khai/, 'Repo cong khai thi khong duoc dua nhac len');
-    assert.strictEqual(g.assets.size, 0);
-    g.isPrivate = true; g.write = false;
-    await assert.rejects(Cloud.sync(auth, items, dir), /Read and write/);
-    g.write = true; g.failAt = 2; g.dead = 4;
-    await assert.rejects(Cloud.sync(auth, items, dir), /Không kết nối/);
-    const dang = Cloud.cached(dir, 'a/b').length;
-    assert(dang > 0 && dang < 12, `Dut mang van giu phan da dua len: ${dang}`);
-    g.dead = 0;
-    const muc = [];
-    const r = await Cloud.sync(auth, items, dir, (x) => muc.push(x.percent));
-    assert(r.songs.length === 12 && muc.every((x, i) => !i || x >= muc[i - 1]), JSON.stringify(muc));
-    assert.strictEqual([...g.assets.values()].filter((a) => a.name.startsWith('danh-muc')).length, 1, 'Chi giu danh muc moi nhat');
-    const bytes = [...g.assets.values()].filter((a) => a.name.startsWith('goi')).reduce((s, a) => s + a.body.length, 0);
-    assert(bytes <= items.slice(0, 11).reduce((s, x) => s + fsx.statSync(x.filePath).size, 0) + 3100, 'Bai trung chi dua len mot lan');
-    const truoc = g.posts;
-    await Cloud.sync(auth, items, dir);
-    assert.strictEqual(g.posts, truoc, 'Khong co bai moi thi khong dua len gi');
-    const songs = await Cloud.list(auth, dir);
-    for (const it of items) {
-      const s = songs.find((x) => x.rel === Cloud.relKey(it.rel));
-      assert(fsx.readFileSync(await Cloud.get(auth, s, dir)).equals(fsx.readFileSync(it.filePath)), it.rel);
-    }
-    assert.strictEqual(Cloud.normalize({ songs: [{ ...songs[0], rel: '../../x.mp3' }, { ...songs[0], rel: 'a/b.exe' }] }).songs.length, 0);
-    [Cloud.send, Cloud.pause, Cloud.packSize] = giu;
-    fsx.rmSync(dir, { recursive: true, force: true });
-    console.log('  OK Sao luu nhac len kho rieng');
   }
 
   // 13E. Free TTS catalog & chunk splitter

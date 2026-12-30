@@ -1130,44 +1130,68 @@ const tests = [
     assert(p.speed === 2 && Math.abs(p.duration - 0.75) < 0.01 && p.voiceEnhance, `Dán thuộc tính: ${p.speed} ${p.duration} ${p.voiceEnhance}`);
     await js(`(() => { const c = CapCapTools.context(); c.state.clips = window.keepClips; c.select(null); c.seek(0); })();0`);
   }],
-  ['Nhạc của tôi: đọc thư mục có dấu, tìm có dấu và không dấu, thêm vào timeline, không sửa thư mục', async () => {
-    const dir = path.join(TMP, 'Nhạc nền'.normalize('NFD'));
-    const sub = path.join(dir, 'Du-lich', 'Dân gian'.normalize('NFD'));
-    fs.mkdirSync(sub, { recursive: true });
+  ['Kho chung: đủ mục, quét thư mục con, thêm và dùng được từng loại, thứ tải từ kho riêng lưu vào đây', async () => {
+    const { dialog, shell } = require('electron');
+    const Kho = require('../../electron/private-kho');
+    const keep = { ...Kho };
     const ff = require('../../electron/ffmpeg-engine').resolveBinary('ffmpeg');
-    const mk = (name, sec) => require('child_process').execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', `sine=440:d=${sec}`, path.join(sub, name)]);
-    mk('Đón xuân 100% #1.m4a'.normalize('NFD'), 2); mk('Indonesia.m4a', 1); mk('Bigbaby-剪辑版-剪辑版.wav', 1);
-    fs.writeFileSync(path.join(sub, 'hỏng.m4a'), Buffer.alloc(400, 1));
-    const before = fs.readdirSync(sub).join('|');
-    await js(`CapCapTools.context().state.settings.musicDir = ${JSON.stringify(dir)}; capcapAPI.saveConfig({ settings: CapCapTools.context().state.settings });0`);
-    await openTab('audio');
-    await js(`document.querySelector('[data-audiosub="mine"]').click();0`);
-    await until(() => js(`document.querySelectorAll('.bgm-row').length === 3`), 'đọc thư mục nhạc');
-    const r = JSON.parse(await js(`(() => { const L = CapCapLibraryPanel; const n = (q) => L.searchMine(q).map((x) => x.name); return JSON.stringify({ co: n('đón'), khong: n('don xuan'), cat: [...new Set(L.mine.items.map((x) => x.cat))], ten: n('bigbaby'), dai: L.searchMine('đón')[0].duration }); })()`));
-    assert.deepStrictEqual([r.co, r.khong, r.cat, r.ten], [['Đón xuân 100% #1'], ['Đón xuân 100% #1'], ['Du lịch · Dân gian'], ['Bigbaby (bản cắt)']], JSON.stringify(r));
-    assert(Math.abs(r.dai - 2) < 0.1, `Thời lượng: ${r.dai}`);
-    const had = await js(`CapCapTools.context().state.clips.length`);
-    await js(`[...document.querySelectorAll('.bgm-row')].find((x) => x.innerText.includes('Đón')).querySelector('[data-add]').click();0`);
-    await until(() => js(`CapCapTools.context().state.clips.length === ${had} + 1`), 'thêm nhạc');
-    assert.strictEqual(fs.readdirSync(sub).join('|'), before, 'Chỉ được đọc thư mục nhạc');
-    // Sao lưu lên kho riêng (máy chủ giả): xong thì nút báo đã sao lưu; bỏ thư mục thì vẫn thấy bài trong kho và tải về được
-    const Cloud = require('../../electron/music-cloud');
-    const keep = { ...Cloud };
-    const row = (x) => ({ rel: Cloud.relKey(x), duration: 2, size: 9, sha: 'a'.repeat(40), asset: 1, off: 0 });
-    let songs = [];
-    Cloud.list = async () => songs;
-    Cloud.cached = () => songs;
-    Cloud.sync = async (_a, items, _d, tell) => { tell({ percent: 40 }); await sleep(300); songs = items.map((x) => row(x.rel)); return { songs }; };
-    Cloud.get = async (_a, s) => path.join(sub, fs.readdirSync(sub).find((f) => s.rel.endsWith(f.normalize('NFC'))));
-    await js(`document.querySelector('[data-up]').click();0`);
-    await until(() => js(`document.querySelector('[data-up]').textContent === 'Đang đưa lên 40%'`), 'tiến độ sao lưu');
-    await until(() => js(`document.querySelector('[data-up]').textContent === 'Đã sao lưu'`), 'sao lưu xong');
-    await js(`CapCapTools.context().state.settings.musicDir = '';document.querySelector('[data-again]').click();0`);
-    await until(() => js(`CapCapLibraryPanel.mine.local.length === 0 && document.querySelectorAll('.bgm-row').length === 3`), 'nhạc từ kho riêng');
-    const have = await js(`CapCapTools.context().state.clips.length`);
-    await js(`[...document.querySelectorAll('.bgm-row')].find((x) => x.innerText.includes('Indonesia')).querySelector('[data-add]').click();0`);
-    await until(() => js(`CapCapTools.context().state.clips.length === ${have} + 1`), 'tải bài từ kho rồi thêm');
-    Object.assign(Cloud, keep);
+    const src = path.join(TMP, 'khochung');
+    fs.mkdirSync(src, { recursive: true });
+    const mk = (name, ...a) => { const f = path.join(src, name); require('child_process').execFileSync(ff, ['-v', 'error', '-y', ...a, f]); return f; };
+    const hat = mk('Hạt phim.mp4', '-f', 'lavfi', '-i', 'color=black:s=320x180:d=1', '-pix_fmt', 'yuv420p');
+    const nhan = mk('sao.png', '-f', 'lavfi', '-i', 'color=red:s=64x64', '-frames:v', '1');
+    const nhac = mk('Đón xuân #1.wav', '-f', 'lavfi', '-i', 'sine=440:d=1');
+    const mau = path.join(src, 'Phim ấm.cube');
+    fs.writeFileSync(mau, 'LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n');
+    await openProject(makeProject('KC', [{ ...video, duration: 3 }], media));
+    await openTab('media');
+    await js(`document.querySelector('[data-msub="shared"]').click();0`);
+    await until(() => js(`document.querySelectorAll('[data-scat]').length === 11`), 'đủ mục kho chung');
+    const cat = async (id) => { await js(`document.querySelector('[data-scat="${id}"]').click();0`); await sleep(120); };
+    const openWas = dialog.showOpenDialog;
+    const trashWas = shell.trashItem;
+    const st = async () => JSON.parse(await js(`JSON.stringify(CapCapTools.context().state.clips)`));
+    try {
+      const add = async (id, f) => { await cat(id); dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [f] }); await js(`document.getElementById('btnSharedAddFile').click();0`); await until(() => js(`document.querySelectorAll('[data-shared]').length === 1`), `thêm vào mục ${id}`); };
+      await add('effect', hat); await add('sticker', nhan); await add('filter', mau); await add('audio', nhac);
+      const rootDir = (await js(`capcapAPI.listSharedAssets()`)).rootDir;
+      fs.mkdirSync(path.join(rootDir, 'audio', 'Du lịch', 'Dân gian'), { recursive: true });
+      fs.copyFileSync(nhac, path.join(rootDir, 'audio', 'Du lịch', 'Dân gian', 'Indonesia.wav'));
+      await js(`document.querySelector('[data-msub="shared"]').click();0`);
+      await until(() => js(`document.querySelectorAll('.bgm-row').length === 2 && document.getElementById('sharedAssetsMount').innerText.includes('Du lịch · Dân gian')`), 'quét thư mục con');
+      await js(`document.querySelector('[data-shared-use]').click();0`);
+      await until(async () => (await st()).some((c) => c.type === 'audio'), 'thêm nhạc');
+      await cat('effect'); await js(`document.querySelector('[data-shared]').click();0`);
+      const e = await until(async () => (await st()).find((c) => c.name.normalize('NFC').startsWith('Hạt phim')), 'thêm hiệu ứng');
+      assert(e.blendMode === 'screen' && e.track !== 'V1' && e.scale > 200, JSON.stringify([e.blendMode, e.track, e.scale]));
+      await cat('sticker'); await js(`document.querySelector('[data-shared]').click();0`);
+      await until(async () => (await st()).some((c) => c.name.startsWith('sao') && c.scale === 30), 'thêm nhãn dán');
+      await cat('filter'); await js(`document.querySelector('[data-shared]').click();0`);
+      await until(async () => (await st()).some((c) => c.lutName === 'Phim ấm' && c.lutPath), 'gắn bộ lọc');
+      // Kho GitHub riêng (giả): tải xong phải nằm trong thư mục kho chung
+      const webm = mk('m.webm', '-f', 'lavfi', '-i', 'color=red:s=64x64:d=1', '-c:v', 'libvpx-vp9');
+      const item = { id: 'abcdef012345', ext: 'webm', name: 'Mẫu GitHub', duration: 1, width: 64, height: 64, hasAlpha: false, hasAudio: false, size: 9, thumb: 'data:image/webp;base64,AAAAAAAAAAAAAAAAAAAAAAAA' };
+      Kho.refresh = async () => ({ fonts: [], motion: [item] });
+      Kho.cached = () => ({ fonts: [], motion: [item] });
+      Kho.getMotion = async (_a, it, dir) => { fs.mkdirSync(path.join(dir, 'goc'), { recursive: true }); const to = path.join(dir, 'goc', `${it.id}.webm`); [to, path.join(dir, `${it.id}.webm`)].forEach((f) => fs.copyFileSync(webm, f)); fs.copyFileSync(nhan, path.join(dir, `${it.id}.webp`)); const { thumb: _t, ext: _e, size: _s, ...r } = it; return { ...r, src: to }; };
+      await js(`document.getElementById('btnTestKhoRieng').click();0`); await sleep(500);
+      await js(`document.querySelectorAll('.modal-backdrop.open').forEach((x) => x.classList.remove('open'));0`);
+      await cat('motion');
+      await until(() => js(`Boolean(document.getElementById('btnSharedBulk'))`), 'nút tải hết');
+      await js(`document.getElementById('btnSharedBulk').click();0`);
+      await until(() => js(`!document.getElementById('btnSharedBulk') && document.querySelector('[data-shared="motion:abcdef012345"]:not(.far)') !== null`), 'tải về kho chung');
+      assert(fs.existsSync(path.join(rootDir, 'motion', 'goc', 'abcdef012345.webm')), 'Tệp tải về phải nằm trong kho chung');
+      await js(`document.querySelector('[data-shared="motion:abcdef012345"]').click();0`);
+      await until(async () => (await st()).some((c) => c.name === 'Mẫu GitHub'), 'đặt motion lên timeline');
+      const bin = [];
+      shell.trashItem = async (f) => { bin.push(f); fs.unlinkSync(f); };
+      await cat('sticker'); await js(`document.querySelector('[data-shared-del]').click();0`);
+      await until(() => js(`document.querySelectorAll('[data-shared]').length === 0`), 'xóa khỏi kho chung');
+      assert(bin.length === 1 && (await js(`capcapAPI.removeSharedAsset(${JSON.stringify(nhac)})`)).ok === false, 'Chỉ xóa trong kho chung');
+      await cat('all');
+      fs.writeFileSync(path.join(TMP, 'khochung.png'), (await win.webContents.capturePage()).toPNG());
+    } finally { dialog.showOpenDialog = openWas; shell.trashItem = trashWas; Object.assign(Kho, keep); }
+    assert(!(await js(`Boolean(document.querySelector('[data-audiosub="mine"]'))`)), 'Đã bỏ mục Của tôi');
   }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

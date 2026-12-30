@@ -27,14 +27,6 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     cancel: () => ipcRenderer.invoke('mau:cancel'),
     onProgress: (cb) => ipcRenderer.on('mau:progress', (_e, d) => cb(d))
   },
-  musicCloud: {
-    cached: () => ipcRenderer.invoke('nhac:cached'),
-    list: () => ipcRenderer.invoke('nhac:list'),
-    sync: () => ipcRenderer.invoke('nhac:sync'),
-    stop: () => ipcRenderer.invoke('nhac:stop'),
-    get: (rel) => ipcRenderer.invoke('nhac:get', rel),
-    onProgress: (cb) => ipcRenderer.on('nhac:progress', (_e, d) => cb(d))
-  },
   privateKho: {
     cached: () => ipcRenderer.invoke('rieng:cached'),
     refresh: () => ipcRenderer.invoke('rieng:refresh'),
@@ -43,7 +35,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     onProgress: (cb) => ipcRenderer.on('rieng:progress', (_e, d) => cb(d))
   },
   listFonts: () => ipcRenderer.invoke('fonts:list'),
-  importFonts: (taken) => ipcRenderer.invoke('fonts:import', taken),
+  importFonts: (taken, file) => ipcRenderer.invoke('fonts:import', taken, file),
   removeFont: (face) => ipcRenderer.invoke('fonts:remove', face),
 
   // Tab Công cụ
@@ -96,8 +88,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   listTrashProjects: () => ipcRenderer.invoke('project:list-trash'),
   restoreProject: (dirPath) => ipcRenderer.invoke('project:restore', dirPath),
   emptyTrash: () => ipcRenderer.invoke('project:empty-trash'),
-  pickFolder: (defaultPath, title) => ipcRenderer.invoke('dialog:pick-folder', defaultPath, title),
-  scanMusic: (dir) => ipcRenderer.invoke('music:scan', dir),
+  pickFolder: (defaultPath) => ipcRenderer.invoke('dialog:pick-folder', defaultPath),
   getCacheInfo: () => ipcRenderer.invoke('app:get-cache-info'),
   clearCache: (target) => ipcRenderer.invoke('app:clear-cache', target),
 
@@ -121,6 +112,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   // Shared Assets Library (D:\CapCap\_shared_assets)
   listSharedAssets: () => ipcRenderer.invoke('shared-assets:list'),
   saveToSharedAssets: (payload) => ipcRenderer.invoke('shared-assets:save', payload),
+  removeSharedAsset: (filePath) => ipcRenderer.invoke('shared-assets:remove', filePath),
   openSharedAssetsDir: () => ipcRenderer.invoke('shared-assets:open-dir'),
 
   // AI Services (Gemini & Groq)

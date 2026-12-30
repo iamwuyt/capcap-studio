@@ -3,7 +3,7 @@
   const CaptionAss = root.CapCapCaptionAss;
   const Catalog = root.CapCapCatalog;
   const FontCatalog = root.CapCapFontCatalog;
-  const MINE = 'Của bạn';
+  const MINE = 'Kho chung';
   const api = () => root.capcapAPI || null;
 
   FontCatalog.FONTS.forEach((f) => { if (!CaptionAss.FONTS[f.name]) CaptionAss.FONTS[f.name] = f; });

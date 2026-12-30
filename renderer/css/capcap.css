@@ -4231,18 +4231,13 @@ input, textarea, select {
   cursor: pointer;
 }
 .shared-cat-chip.active { border-color: var(--cyan); color: var(--cyan); background: rgba(0, 196, 204, 0.12); }
-.shared-actions { display: flex; gap: 4px; }
-.shared-empty-box {
-  padding: 28px 12px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
+.shared-cat-chip.none:not(.active) { opacity: 0.5; }
+#sharedAssetsMount { display: flex; flex-direction: column; gap: 8px; }
+#btnSharedBulk { align-self: flex-start; }
+.shared-lut { display: grid; place-items: center; color: #ffffff; font-weight: 700; background: linear-gradient(120deg, #1f4e79, #c2703d); }
+.shared-list .bgm-row { position: relative; }
+.shared-list .bgm-row .mine-del { position: static; }
+.shared-list .bgm-row:hover .mine-del { display: flex; }
 
 /* Stage 2 Minimalist UI: Media Color Tags & Filter, Proxy Badge, Beat Markers, V1 Audio Waveform */
 .media-filter-bar {
@@ -4843,7 +4838,4 @@ img.motion-demo { object-fit: contain; display: block; }
   .tool-tab { flex: 1 1 0; min-width: 0; }
   .tool-tab span { display: none; }
 }
-
-.mine-dir { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-muted); }
-.mine-dir span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mine-dir .btn-secondary { padding: 4px 10px; font-size: 11px; }
+.shared-list .lib-group + .lib-group { margin-top: 12px; }

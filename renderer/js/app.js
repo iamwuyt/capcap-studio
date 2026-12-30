@@ -949,7 +949,7 @@
         </div>
         <textarea id="inpMotionLines" class="textarea-input" rows="2" placeholder="Chữ lớn">${escapeHtml(lay.lines.join('\n'))}</textarea>
         <input type="text" id="inpMotionSub" class="text-input" placeholder="Dòng phụ" value="${escapeHtml(lay.sub)}" />` : ''}
-      ${listBar('motion', [MINE, ...Motion.GROUPS], `<button type="button" class="btn-secondary" id="btnMotionMine" title="Thêm tệp .mov, .webm của bạn">${localBusy ? `Dừng ${localBusy.done}/${localBusy.total}` : '+ Tệp'}</button>`)}
+      ${listBar('motion', [MINE, ...Motion.GROUPS], `<button type="button" class="btn-secondary" id="btnMotionMine" title="Thêm tệp .mov, .webm vào Kho chung">${localBusy ? `Dừng ${localBusy.done}/${localBusy.total}` : '+ Tệp'}</button>`)}
       ${gridHtml('motion', 'motion-grid', [listView.motion, favList('motion'), mineList.map((x) => x.id), farList.map((x) => x.id), [...remoteBusy.keys()]], () => `${card('none', 'Không')}${mineList.map(mineCard).join('')}${farList.map(farCard).join('')}${shown.map((t) => card(t.id, t.name)).join('')}`)}`;
   }
 
@@ -1135,6 +1135,37 @@
     $('inpMotionSub')?.addEventListener('input', editLayout);
   }
 
+  // Chọn phông: chưa có trên máy thì tải, rồi đổi cho chữ đang chọn hoặc thêm chữ mới
+  async function pickFont(fontId, btn) {
+    const far = Fonts.shown().find((f) => f.id === fontId && f.remote);
+    if (far) {
+      btn?.classList.add('loading');
+      const res = await api.privateKho.font(far.remote).catch((err) => ({ ok: false, error: err.message }));
+      btn?.classList.remove('loading');
+      if (!res.ok) return showToast(res.error);
+      Fonts.setMine(res.fonts);
+      renderMediaPanel();
+    }
+    if (!Fonts.isReady(fontId)) {
+      btn?.classList.add('loading');
+      const err = await Fonts.load(fontId).then(() => null, (e) => e);
+      btn?.classList.remove('loading');
+      if (err) return showToast(`${err.message}, kiểm tra mạng`);
+    }
+    state.selectedFontId = fontId;
+    const c = getSelectedClip();
+    if (c && c.type === 'text') {
+      applyTextStyle(c, { fontFamily: fontId }, 'Đổi phông chữ');
+      renderMediaPanel();
+      renderInspector();
+      renderPreview();
+      showToast(`Đã đổi phông chữ ${fontId}`);
+    } else {
+      addTextClip(DEFAULT_TEXT, null, 3, fontId);
+      showToast(`Đã thêm chữ phông ${fontId}`);
+    }
+  }
+
   // Phông của người dùng có thể nặng nên chỉ nạp khi ô hiện ra
   const lazyFonts = new IntersectionObserver((l) => l.forEach((e) => { if (e.isIntersecting) { lazyFonts.unobserve(e.target); Fonts.load(e.target.dataset.lazyFont).catch(() => {}); } }));
   function bindFontList(box) {
@@ -1202,13 +1233,6 @@
   async function addLibraryItem(id, atSec = null, track = null) {
     const item = LibraryPanel.find(id);
     if (!item || !api) return;
-    if (LibraryPanel.isMine(item)) {
-      const file = await mineFile(item);
-      if (!file) return;
-      const [m] = addMediaItems([{ name: item.name, filePath: file, type: 'audio', duration: item.duration }]);
-      if (m) addMediaToTimeline(m.id, atSec === null ? state.currentTime : Math.max(0, atSec), track && getTrackFamily(track) === 'A' ? track : null);
-      return;
-    }
     const kho = LibraryPanel.isKho(item);
     const res = await (kho ? api.getKhoAsset(item.file) : api.importLibraryAsset(item.file)).catch(() => null);
     if (!res || !res.ok) return showToast(kho ? 'Không tải được từ kho, kiểm tra mạng' : 'Không lấy được tệp từ thư viện');
@@ -1228,54 +1252,6 @@
       renderInspector();
       renderPreview();
     }
-  }
-
-  // Nhạc của tôi: chỉ nhớ đường dẫn thư mục, mỗi lần mở app đọc lại nên thêm bài vào thư mục là thấy
-  async function scanMusic() {
-    const box = LibraryPanel.mine;
-    if (!api || box.busy) return;
-    box.dir = state.settings.musicDir || '';
-    box.ready = true;
-    box.busy = true;
-    box.note = '';
-    renderMediaPanel();
-    const show = () => { if (state.activeTab === 'audio' && LibraryPanel.view.audioTab === 'mine') renderMediaPanel(); };
-    const [res, had] = await Promise.all([box.dir ? api.scanMusic(box.dir).catch(() => null) : { ok: true, items: [] }, api.musicCloud.cached().catch(() => [])]);
-    box.busy = false;
-    LibraryPanel.setMine(res && res.ok ? res.items : [], had);
-    if (!res || !res.ok) box.note = (res && res.error) || 'Không đọc được thư mục nhạc';
-    show();
-    const far = await api.musicCloud.list().catch(() => null);
-    if (far && far.ok && !box.sync) { LibraryPanel.setMine(undefined, far.songs); show(); }
-  }
-  // Bài chỉ có trong kho riêng thì tải về rồi mới nghe hoặc thêm
-  async function mineFile(item) {
-    if (item.filePath) return item.filePath;
-    const res = await api.musicCloud.get(item.rel).catch(() => null);
-    if (!res || !res.ok) { showToast((res && res.error) || 'Không tải được bài này'); return ''; }
-    item.filePath = res.filePath;
-    return item.filePath;
-  }
-  async function syncMusic() {
-    const box = LibraryPanel.mine;
-    if (box.sync) { api.musicCloud.stop(); return showToast('Đang dừng sau gói hiện tại'); }
-    box.sync = { percent: 0 };
-    renderMediaPanel();
-    const res = await api.musicCloud.sync().catch((err) => ({ ok: false, error: err.message }));
-    box.sync = null;
-    if (res.ok) LibraryPanel.setMine(undefined, res.songs);
-    if (state.activeTab === 'audio') renderMediaPanel();
-    if (res.needSetup) { openModal('aiModal'); $('khoRepoInput').scrollIntoView({ block: 'center' }); }
-    showToast(res.ok ? (res.stopped ? 'Đã dừng, bấm Sao lưu để đưa tiếp' : `Đã sao lưu ${res.songs.length} bài`) : res.error);
-  }
-  async function pickMusicDir() {
-    if (!api) return;
-    const dir = await api.pickFolder(state.settings.musicDir || '', 'Chọn thư mục nhạc');
-    if (!dir) return;
-    state.settings.musicDir = dir;
-    api.saveConfig({ settings: state.settings });
-    LibraryPanel.view.mineCat = 'Tất cả';
-    scanMusic();
   }
 
   async function addOnlineAudio(item) {
@@ -1313,11 +1289,6 @@
       openPage: (url) => api && api.openSourcePage(url),
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
-      fileUrl: toFileUrl,
-      onPickMusicDir: pickMusicDir,
-      onScanMusic: scanMusic,
-      onSyncMusic: syncMusic,
-      mineFile,
       searchOnline: (q) => (api ? (q.kind === 'freesound' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchFreeAudio(q)).catch(() => null) : Promise.resolve(null)),
       onAddOnline: addOnlineAudio,
       onCopyCredit: (text) => navigator.clipboard.writeText(text).then(() => showToast('Đã chép dòng ghi nguồn')),
@@ -2083,34 +2054,14 @@
 
       if (state.mediaSubTab === 'pixabay') {
         body.innerHTML = `<div class="media-content">${subBarHtml}<div id="libraryMount" class="library-mount"></div></div>`;
-        body.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { state.mediaSubTab = b.dataset.msub; renderMediaPanel(); }));
+        body.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); state.mediaSubTab = b.dataset.msub; renderMediaPanel(); if (b.dataset.msub === 'shared') refreshSharedAssetsList(); }));
         return LibraryPanel.renderPixabay($('libraryMount'), libraryContext());
       }
 
       if (state.mediaSubTab === 'shared' && SharedAssetsMod) {
         body.innerHTML = `<div class="media-content">${subBarHtml}<div id="sharedAssetsMount"></div></div>`;
-        body.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { state.mediaSubTab = b.dataset.msub; renderMediaPanel(); }));
-        SharedAssetsMod.renderSharedPanel($('sharedAssetsMount'), {
-          assets: state.sharedAssets,
-          activeCat: state.sharedAssetCat,
-          onSelectCat: (cat) => { state.sharedAssetCat = cat; renderMediaPanel(); },
-          onOpenDir: () => { if (api && api.openSharedAssetsDir) api.openSharedAssetsDir(); },
-          onSaveNewAsset: async (cat) => {
-            if (!api || !api.saveToSharedAssets) return;
-            const res = await api.saveToSharedAssets({ category: cat });
-            if (res && res.ok) {
-              await refreshSharedAssetsList();
-              showToast('Đã thêm vào kho chung');
-            }
-          },
-          onImportAsset: async (asset) => {
-            if (!asset || !asset.filePath) return;
-            addMediaItems([{ name: asset.name, filePath: asset.filePath, type: asset.type }]);
-            state.mediaSubTab = 'project';
-            renderMediaPanel();
-            showToast(`Đã đưa ${asset.name} vào dự án`);
-          }
-        });
+        body.querySelectorAll('[data-msub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); state.mediaSubTab = b.dataset.msub; renderMediaPanel(); if (b.dataset.msub === 'shared') refreshSharedAssetsList(); }));
+        renderSharedAssets();
         return;
       }
 
@@ -2319,7 +2270,7 @@
             }).join('')}
             <input type="color" id="inpTextColorCustom" class="text-color-custom" value="${escapeHtml((cur && cur.type === 'text' && cur.color) || state.selectedTextColor || '#ffffff')}" title="Chọn màu chữ tùy chỉnh" />
           </div>
-          ${listBar('font', Fonts.cats(), '<button type="button" class="btn-secondary" id="btnAddFonts" title="Thêm tệp .ttf, .otf hoặc .zip của bạn">+ Phông</button>')}
+          ${listBar('font', Fonts.cats(), '<button type="button" class="btn-secondary" id="btnAddFonts" title="Thêm tệp .ttf, .otf hoặc .zip vào Kho chung">+ Phông</button>')}
           <div class="font-preview-strip">
             ${favFirst('font', Fonts.shown()).filter((f) => inView('font', f.name, f.cat)).map((f) => `
               <div role="button" tabindex="0" class="font-card ${curFont === f.id ? 'active' : ''}" data-pick-font="${escapeHtml(f.id)}">
@@ -2448,34 +2399,7 @@
       body.querySelectorAll('[data-pick-font]').forEach((btn) => {
         btn.addEventListener('click', async (ev) => {
           if (ev.target.dataset.fontDel) { Fonts.setMine(await api.removeFont(ev.target.dataset.fontDel)); return renderMediaPanel(); }
-          const fontId = btn.dataset.pickFont;
-          const far = Fonts.shown().find((f) => f.id === fontId && f.remote);
-          if (far) {
-            btn.classList.add('loading');
-            const res = await api.privateKho.font(far.remote).catch((err) => ({ ok: false, error: err.message }));
-            btn.classList.remove('loading');
-            if (!res.ok) return showToast(res.error);
-            Fonts.setMine(res.fonts);
-            renderMediaPanel();
-          }
-          if (!Fonts.isReady(fontId)) {
-            btn.classList.add('loading');
-            const err = await Fonts.load(fontId).then(() => null, (e) => e);
-            btn.classList.remove('loading');
-            if (err) return showToast(`${err.message}, kiểm tra mạng`);
-          }
-          state.selectedFontId = fontId;
-          const c = getSelectedClip();
-          if (c && c.type === 'text') {
-            applyTextStyle(c, { fontFamily: fontId }, 'Đổi phông chữ');
-            renderMediaPanel();
-            renderInspector();
-            renderPreview();
-            showToast(`Đã đổi phông chữ ${fontId}`);
-          } else {
-            addTextClip(DEFAULT_TEXT, null, 3, fontId);
-            showToast(`Đã thêm chữ phông ${fontId}`);
-          }
+          pickFont(btn.dataset.pickFont, btn);
         });
       });
       $('btnGenScriptAi')?.addEventListener('click', runScriptAi);
@@ -2515,11 +2439,11 @@
           <button class="btn-secondary ${state.isRecording ? 'recording' : ''}" id="btnRecordAudioTab" style="align-self:flex-start;">${state.isRecording ? 'Dừng ghi' : 'Ghi âm'}</button>`;
       body.innerHTML = `
         <div class="subtool-pane">
-          ${subTabs([['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng'], ['mine', 'Của tôi'], ['online', 'Tìm online'], ['voice', 'Giọng đọc']], audioTab, 'audiosub')}
+          ${subTabs([['music', 'Nhạc nền'], ['sfx', 'Hiệu ứng'], ['online', 'Tìm online'], ['voice', 'Giọng đọc']], audioTab, 'audiosub')}
           ${audioTab === 'voice' ? voiceHtml() : '<div id="libraryMount" class="library-mount"></div>'}
         </div>
       `;
-      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); if (b.dataset.audiosub === 'mine' && (!LibraryPanel.mine.ready || LibraryPanel.mine.dir !== (state.settings.musicDir || ''))) scanMusic(); }));
+      body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); }));
       if (audioTab !== 'voice') return LibraryPanel.renderAudio($('libraryMount'), libraryContext());
       $('selFreeTtsVoice')?.addEventListener('change', (e) => { state.freeTtsVoice = e.target.value; });
       $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });
@@ -6829,6 +6753,111 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     }
   }
 
+  // ===== KHO CHUNG =====
+  // Gộp tệp trong thư mục kho chung với phông và motion, kể cả thứ còn nằm trên kho GitHub riêng
+  let sharedBulk = null;
+  function sharedItems() {
+    const files = state.sharedAssets.map((a) => ({ ...a, key: a.filePath }));
+    const fonts = Fonts.shown().filter((f) => f.cat === MINE).map((f) => ({ key: `font:${f.id}`, name: f.id, category: 'font', type: 'font', fontId: f.id, face: f.face || '', far: Boolean(f.remote), remote: f.remote }));
+    const motions = localMotions.map((m) => ({ key: `motion:${m.id}`, name: m.name, category: 'motion', type: 'video', motionId: m.id, poster: m.thumb, preview: m.preview }));
+    const far = remoteMotions.filter((x) => !localMotions.some((m) => m.id === x.id)).map((x) => ({ key: `motion:${x.id}`, name: x.name, category: 'motion', type: 'video', motionId: x.id, thumb: x.thumb, far: true }));
+    return [...files, ...fonts, ...motions, ...far];
+  }
+  function renderSharedAssets() {
+    const box = $('sharedAssetsMount');
+    if (!box) return;
+    SharedAssetsMod.renderSharedPanel(box, {
+      assets: sharedItems(),
+      activeCat: state.sharedAssetCat,
+      bulk: sharedBulk,
+      busy: (key) => (remoteBusy.has(key.slice(7)) ? `${remoteBusy.get(key.slice(7))}%` : ''),
+      playing: LibraryPanel.playingId,
+      onPlay: (key, url) => LibraryPanel.togglePreview(key, url, renderSharedAssets),
+      onFonts: (el) => el.querySelectorAll('[data-lazy-font]').forEach((x) => lazyFonts.observe(x)),
+      onSelectCat: (cat) => { state.sharedAssetCat = cat; renderMediaPanel(); },
+      onOpenDir: () => api && api.openSharedAssetsDir(),
+      onImportAsset: useSharedAsset,
+      onRemove: async (a) => {
+        if (a.fontId) Fonts.setMine(await api.removeFont(a.face));
+        else if (a.motionId) localMotions = await api.localMotion.remove(a.motionId);
+        else { const r = await api.removeSharedAsset(a.filePath); if (!r.ok) return showToast('Không xóa được tệp này'); }
+        refreshSharedAssetsList();
+      },
+      onSaveNewAsset: async (cat) => {
+        if (!api) return;
+        if (cat === 'motion') { await importLocalMotions(); return refreshSharedAssetsList(); }
+        const res = cat === 'font' ? await api.importFonts(Object.keys(CaptionAss.FONTS)) : await api.saveToSharedAssets({ category: cat });
+        if (!res || !res.ok) { if (res && res.error) showToast(res.error); return; }
+        if (res.fonts) Fonts.setMine(res.fonts);
+        await refreshSharedAssetsList();
+        const n = (res.saved || res.added).length;
+        showToast(`Đã thêm ${n} tệp vào kho chung${res.failed && res.failed.length ? `, bỏ qua ${res.failed.length}` : ''}`);
+      },
+      onBulk: async (cat) => {
+        if (sharedBulk) { sharedBulk.stop = true; return; }
+        const list = sharedItems().filter((a) => a.far && a.category === cat);
+        const job = { done: 0, total: list.length, stop: false };
+        sharedBulk = job;
+        let bad = '';
+        for (const a of list) {
+          renderSharedAssets();
+          if (job.stop) break;
+          const res = await (a.fontId ? api.privateKho.font(a.remote) : api.privateKho.motion(a.motionId)).catch((err) => ({ ok: false, error: err.message }));
+          if (res.ok) { if (a.fontId) Fonts.setMine(res.fonts); else localMotions = res.items; job.done += 1; } else { bad = res.error; if (!navigator.onLine || /Mã truy cập|kết nối/.test(bad)) break; }
+        }
+        sharedBulk = null;
+        renderMediaPanel();
+        showToast(bad ? `Đã tải ${job.done}/${job.total}. ${bad}` : `Đã lưu ${job.done} mục vào kho chung`);
+      }
+    });
+  }
+
+  async function useSharedAsset(a) {
+    if (a.fontId) return pickFont(a.fontId, document.querySelector(`[data-shared="${CSS.escape(a.key)}"]`));
+    if (a.motionId) return a.far ? takeRemoteMotion(a.motionId) : placeLocalMotion(a.motionId);
+    if (a.type === 'font') {
+      const res = await api.importFonts(Object.keys(CaptionAss.FONTS), a.filePath).catch(() => null);
+      if (!res || !res.ok || !res.added.length) return showToast(`Không dùng được phông này${res && res.failed && res.failed[0] ? `: ${res.failed[0].why}` : ''}`);
+      Fonts.setMine(res.fonts);
+      renderMediaPanel();
+      return pickFont(res.added[0].name, null);
+    }
+    if (a.type === 'lut') {
+      const clip = getSelectedClip();
+      if (!clip || !['video', 'image', 'adjustment'].includes(clip.type)) return showToast('Chọn một clip video, ảnh hoặc lớp màu trước');
+      const res = await api.readLut(a.filePath);
+      if (!res || !res.ok) return showToast('Không đọc được tệp màu này');
+      try { state.lutCache.set(a.filePath, ColorVoiceTts.parseCubeLut(res.content)); } catch (err) { return showToast(`Lỗi đọc LUT: ${err.message}`); }
+      pushHistory('Gắn bộ lọc');
+      Object.assign(clip, { lutPath: a.filePath, lutName: SharedAssetsMod.titleOf(a.name), lutIntensity: 100 });
+      renderTimeline();
+      renderInspector();
+      return renderPreview();
+    }
+    const probe = a.type === 'image' ? null : await api.probeMedia(a.filePath).catch(() => null);
+    if (a.type !== 'image' && !probe) return showToast('Không đọc được tệp này');
+    const [m] = addMediaItems([{ name: a.name, filePath: a.filePath, type: a.type, probe }]);
+    if (!m) return;
+    if (a.type === 'audio' || a.category === 'bg') return addMediaToTimeline(m.id, state.currentTime);
+    // Chuyển tiếp dạng video: đặt giữa đúng chỗ cắt gần kim phát nhất
+    let at = state.currentTime;
+    if (a.category === 'transition') {
+      const cuts = state.clips.filter((c) => c.track === 'V1' && c.start > 0.05).map((c) => c.start);
+      if (cuts.length) at = Math.max(0, cuts.reduce((p, c) => (Math.abs(c - state.currentTime) < Math.abs(p - state.currentTime) ? c : p)) - m.duration / 2);
+    }
+    addMediaToTimeline(m.id, at, freeOverlayTrack(at, m.duration));
+    const clip = getSelectedClip();
+    if (!clip) return;
+    if (a.category === 'sticker') clip.scale = 30;
+    // Hiệu ứng nền đen (hạt phim, lóe sáng) phải hòa kiểu Screen mới thấy video bên dưới
+    if (['effect', 'transition'].includes(a.category) && a.type === 'video') {
+      if (!probe.hasAlpha) Object.assign(clip, { blendEnabled: true, blendMode: 'screen' });
+      if (m.width && m.height) clip.scale = coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height);
+    }
+    renderInspector();
+    renderPreview();
+  }
+
   async function refreshSharedAssetsList() {
     if (!api || !api.listSharedAssets) return;
     const res = await api.listSharedAssets().catch(() => ({ ok: false, items: [] }));
@@ -7629,7 +7658,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     if (api && api.privateKho) {
       await loadPrivateKho(false);
       if (state.khoRieng) loadPrivateKho(true);
-      api.privateKho.onProgress((p) => { if (!remoteBusy.has(p.id)) return; remoteBusy.set(p.id, p.percent); const el = document.querySelector(`[data-far="${p.id}"] .far-get`); if (el) el.textContent = `${p.percent}%`; });
+      api.privateKho.onProgress((p) => { if (!remoteBusy.has(p.id)) return; remoteBusy.set(p.id, p.percent); const el = document.querySelector(`:is([data-far="${p.id}"], [data-shared="motion:${p.id}"]) .far-get`); if (el) el.textContent = `${p.percent}%`; });
     }
     updateAiStatusPill();
     renderAiAssignmentTable();
@@ -7898,12 +7927,6 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       openModal('aiModal');
     });
     $('btnCheckUpdate')?.addEventListener('click', () => checkAppUpdate(true));
-    if (api && api.musicCloud) api.musicCloud.onProgress((p) => {
-      if (!LibraryPanel.mine.sync) return;
-      LibraryPanel.mine.sync = p;
-      const b = document.querySelector('[data-up]');
-      if (b) b.textContent = `Đang đưa lên ${p.percent}%`;
-    });
     if (api && api.onUpdateProgress) api.onUpdateProgress((pct) => { appUpdate.percent = pct; paintUpdateButtons(); });
     const autoCheck = () => { if (state.settings.autoUpdate !== false) checkAppUpdate(); };
     setTimeout(autoCheck, 4000);
