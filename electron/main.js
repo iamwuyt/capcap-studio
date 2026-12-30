@@ -1081,7 +1081,8 @@ ipcMain.handle('bridge:commands', () => require('./claude-bridge/actions.js').AC
 ipcMain.handle('bridge:publish-assets', (_e, files) => {
   const dir = path.join(ensureGeminiBridgeDirs().root, 'kho');
   fs.mkdirSync(dir, { recursive: true });
-  for (const [k, v] of Object.entries(files || {})) if (/^[a-z_]{2,20}$/.test(k)) fs.writeFileSync(path.join(dir, `${k}.txt`), String(v).slice(0, 8e6));
+  if (files && files.guide) fs.writeFileSync(path.join(dir, '..', 'XUONG-CANH.md'), String(files.guide).slice(0, 2e5));
+  for (const [k, v] of Object.entries(files || {})) if (k !== 'guide' && /^[a-z_]{2,20}$/.test(k)) fs.writeFileSync(path.join(dir, `${k}.txt`), String(v).slice(0, 8e6));
   return { ok: true };
 });
 

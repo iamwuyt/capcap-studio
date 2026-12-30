@@ -362,9 +362,10 @@
   let agentBatch = null;
   const held = () => Boolean(agentBatch && agentBatch.hold);
   const batchCtl = {
-    begin: (label) => { agentBatch = { label, saved: Boolean(agentBatch && agentBatch.saved), hold: false }; },
+    // Lồng được: dựng cả video gọi thêm một loạt lệnh bên trong mà vẫn là một lần hoàn tác
+    begin: (label) => { agentBatch = { label: agentBatch ? agentBatch.label : label, saved: Boolean(agentBatch && agentBatch.saved), hold: false, depth: ((agentBatch && agentBatch.depth) || 0) + 1 }; },
     hold: (on) => { if (agentBatch) agentBatch.hold = on; },
-    end: () => { agentBatch = null; }
+    end: () => { if (agentBatch && agentBatch.depth > 1) { agentBatch.depth -= 1; agentBatch.hold = false; } else agentBatch = null; }
   };
   function pushHistory(label = 'Chỉnh sửa', source = 'user') {
     if (agentBatch) {
@@ -1240,7 +1241,8 @@
 
   // Nhạc, âm thanh, nhãn dán có sẵn của CapCap không hiện trong kho phương tiện của người dùng
   const isBuiltinMedia = (m) => Boolean(m.bgmTrackId) || /\/_library\/[^/]+$/.test(normalizeMediaPath(m.filePath));
-  const userMedia = () => state.mediaLibrary.filter((m) => !isBuiltinMedia(m));
+  // Bản cũ của cảnh đã sửa (cu) không hiện nữa, trừ khi hoàn tác đưa nó về dòng thời gian
+  const userMedia = () => state.mediaLibrary.filter((m) => !isBuiltinMedia(m) && (!m.cu || state.clips.some((c) => c.mediaId === m.id)));
 
   // ===== THƯ VIỆN TÍCH HỢP =====
   let _dragLibraryId = null;
@@ -2719,6 +2721,13 @@
     keepScroll($('inspectorBody'), c ? [c.type, c.type === 'text' ? state.textInspectorTab : state.inspectorTab].join('|') : 'project', drawInspector);
     const key = c ? `${c.id}|${c.type === 'text' ? state.textInspectorTab : state.inspectorTab}` : '';
     if (c && c.type !== 'audio' && !isLook(c) && (c.type !== 'text' || state.textInspectorTab !== 'effects')) showApplied(c, $('inspectorBody'));
+    // Cảnh của Xưởng cảnh giữ nguồn trong dự án, mở lại sửa được
+    if (c && c.type === 'video' && window.CapCapStudio && window.CapCapStudio.sceneOf(c) && !$('inspectorBody').querySelector('[data-scene-edit]')) {
+      const b = document.createElement('button');
+      b.className = 'btn-secondary'; b.dataset.sceneEdit = ''; b.textContent = 'Sửa cảnh'; b.style.width = '100%';
+      b.addEventListener('click', () => window.CapCapScenePanel.editClip(c));
+      $('inspectorBody').prepend(b);
+    }
     if (key !== _inspKey) { _inspKey = key; ease($('inspectorBody'), { opacity: 0.2 }, { duration: 130 }); }
     // Chọn clip khác hoặc bỏ chọn thì danh sách mẫu phải sáng đúng theo clip đó
     if (['text', 'filters', 'effects', 'transitions'].includes(state.activeTab) && _textPanelClip !== state.selectedClipId && !$('mediaBody').contains(document.activeElement)) renderMediaPanel();
@@ -7802,6 +7811,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     return { ...c, origin: undefined, mediaId: m.id, filePath: m.filePath, name: m.name, type: m.type, hasAudio: m.hasAudio, trimStart: 0, sourceDuration: m.duration, scale: rel >= 0.98 || old.width === m.width ? rel * coverScaleFor(m, cv.width, cv.height) : 100, speed: m.type === 'video' && m.duration < c.duration ? Math.max(0.25, m.duration / c.duration) : 1 };
   }
 
+  // Chạy lệnh của Agent từ các tab khác; gán khi cầu nối đã sẵn sàng
+  let runAgent = async () => { throw new Error('App đang mở, chờ một chút'); };
   function initTools() {
     if (!api || !api.tools) return;
     Tools.init({
@@ -7818,6 +7829,12 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       total: getTotalDuration,
       clock: formatMmSs,
       hasAi: () => getAiCandidates('script').length > 0,
+      aiReady: (f) => getAiCandidates(f).length > 0,
+      pause: () => { if (state.isPlaying) togglePlay(); },
+      speak,
+      voices: () => ColorVoiceTts.FREE_TTS_VOICES,
+      agent: (acts, o) => runAgent(acts, o),
+      reviewWithUser: (ids, brief) => aiEditorCtrl && aiEditorCtrl.review(ids, brief),
       timedWords: CaptionAss.getTimedWords,
       ensureTrack: ensureTrackState,
       freeOverlay: freeOverlayTrack,
@@ -7890,6 +7907,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       }
     });
     ExtPanel.init(Tools.context());
+    window.CapCapPoint.init(Tools.context());
   }
 
   async function init() {
@@ -7965,6 +7983,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     // Bộ xem lại dùng chung cho cầu nối Agent và AI Editor
     let agentCtx = null;
+    runAgent = (acts, o = {}) => window.CapCapGeminiBridge.executeBridgeActions({ ...agentCtx, onGeminiDiffReady: undefined }, acts, { agent: 'CapCap', stepDelayMs: 0, silentToast: true, ...o });
     const agentReview = window.CapCapReview.create({
       state, api, total: getTotalDuration, draw: renderPreview, canvas: () => $('previewCanvas'),
       stop: () => { if (state.isPlaying) togglePlay(); },
@@ -7975,7 +7994,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     if (window.CapCapAIEditor) {
       aiEditorCtrl = window.CapCapAIEditor.init({
         review: agentReview,
-        run: (acts) => window.CapCapGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true }),
+        run: (acts, onStep) => window.CapCapGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true, onStep }),
         look: (imageBase64, prompt) => (getAiCandidates('vision').length ? callAi('vision', (cfg) => api.analyzeFrame({ ...cfg, imageBase64, prompt })) : null),
         openExport: () => $('btnExportTop').click(),
         $,

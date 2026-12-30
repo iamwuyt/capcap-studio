@@ -33,6 +33,16 @@ filter, effect, transition, captionAnim, motion, fontFamily đều nhận mã, t
 
 CHỮ: add_text {text, start, duration, + thuộc tính} · batch_captions {captions: [{text, start, duration, + thuộc tính}], + thuộc tính chung, clearExisting} · auto_captions · translate_captions
 CẢ LỚP: apply_filter {filterId} · apply_effect {effectId} · apply_transition {transitionId} (cả V1) · set_speed {speed} · trim_silence {minSilenceSec} · update_audio {track: "V1"|"A1"|"all", volumeDb, denoise, voiceEnhance, normalizeLoudness} · cut_range {start, end} (chỉ tách ở hai mốc) · add_bgm {genre, volumeDb, fadeIn, fadeOut} · spectral_denoise
+CẢNH CHUYỂN ĐỘNG, DỰNG CẢ VIDEO (tab Mở rộng): dùng cho mọi dạng video, từ giải thích, tin tức, trailer, học tập, podcast, game, ẩm thực, du lịch tới quảng cáo, báo cáo.
+list_extras {kind, query, limit}: template (24 cảnh mẫu và các ô chữ), style (197 phong cách), shot (69 cú máy), form (40 dạng video kèm trình tự), tool (mọi công cụ trong tab Công cụ và Mở rộng), pixel (244 hiệu ứng pixel), guide (cách viết html cho cảnh)
+create_scene {template, values: {ô: chữ}, style, secs, transparent, images: [mediaId], start | after, track, as}: cảnh mẫu, điền chữ là xong
+create_scene {html, secs, transparent, start | after, as}: cảnh do bạn tự viết bằng HTML, CSS, GSAP, SVG, canvas, Three.js; app quay từng khung nên hình sắc nét, chạy đúng mốc. Dùng khi cần hình riêng: hoạt cảnh, bản đồ, sơ đồ, nhân vật, chữ động, 3D. Đọc guide trước lần viết đầu tiên
+create_scene {brief, shot, style, secs}: để AI trong app tự vẽ (cần key trong app)
+update_scene {clipId, values | html | ask, style, secs}: sửa cảnh đã đặt, giữ nguyên vị trí · review_scene {clipId | html | template, times: []}: xem thử, trả ảnh sheet và lỗi, không đổi timeline
+make_video {scenes: [{kind: "canh", tpl, v: {ô: chữ}, secs, say} | {kind: "clip", media: "v1" (video thứ mấy trong dự án) hoặc "anh1", from, secs, say, over: {tpl, v}}], style, voice: "vi-VN-HoaiMyNeural" | true, music: "không khí nhạc", subs}: dựng trọn video từ phân cảnh bạn viết, kèm giọng đọc, phụ đề, nhạc
+make_video {form, brief, style, secs, voice}: để AI trong app lập phân cảnh
+run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, chữ sau người, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
+
 DỰ ÁN: create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project · seek {time} · play · pause · select_clip {clipId}
 snap_to_beat {maxShift}: dời các chỗ cắt trên V1 về nhịp nhạc gần nhất
 
@@ -42,7 +52,8 @@ KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, ite
 
 const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
   'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
-  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat'];
+  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat',
+  'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool'];
 
 // Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
 const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư mục này
@@ -51,17 +62,18 @@ const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư 
 2. Ghi lệnh vào \`commands/<ten-bat-ky>.json\` (ghi ra tệp .tmp rồi đổi tên). App chạy ngay khi thấy tệp:
 \`\`\`json
 {"id": "mo_dau", "label": "Dựng đoạn mở đầu", "actions": [
-  {"type": "add_clip", "mediaName": "xe chay", "as": "a", "start": 0, "duration": 2.5, "fit": "cover"},
-  {"type": "add_clip", "mediaName": "can canh", "as": "b", "after": "$a", "duration": 2, "transition": "lia máy mờ"},
+  {"type": "create_scene", "template": "mo-dau", "values": {"chinh": "Vì sao bầu trời màu xanh?"}, "style": "cuc-quang", "secs": 3, "start": 0, "as": "a"},
+  {"type": "add_clip", "mediaName": "bau troi", "as": "b", "after": "$a", "duration": 2, "fit": "cover", "transition": "lia máy mờ"},
   {"type": "add_clip", "asset": "whoosh", "kind": "sfx", "before": "$b", "duration": 0.4},
   {"type": "add_clip", "asset": "vui tươi", "kind": "music", "start": 0, "end": "video", "volumeDb": -14, "fadeOut": 1.5},
-  {"type": "add_text", "text": "Chở 1 tấn nhẹ tênh", "start": 0.3, "end": 2.4, "fontFamily": "Bebas", "yPos": 30, "captionAnim": "nảy"}
+  {"type": "add_text", "text": "Tất cả nằm ở ánh sáng", "start": 3.2, "end": 5, "fontFamily": "Bebas", "yPos": 30, "captionAnim": "nảy"}
 ]}
 \`\`\`
 3. Đọc \`results/res_<id>.json\` khi tệp xuất hiện.
 4. Dựng xong thì gửi \`review_video\`, xem ảnh, sửa, rồi hỏi người dùng trong đoạn chat trước khi xuất (xem mục XEM LẠI RỒI MỚI XUẤT).
 Tùy chọn cạnh actions: \`"atomic": true\` trả lại như cũ nếu có thao tác lỗi; \`"stepDelayMs": 0\` chạy nhanh nhất, không có con trỏ.
 
+Cách viết html cho cảnh nằm trong \`XUONG-CANH.md\`.
 Danh mục tài nguyên nằm trong thư mục \`kho/\`, mỗi loại một tệp chữ, mỗi dòng một mục (Mã | Tên | Nhóm | Thời lượng). Tìm trong tệp hoặc dùng search_assets.
 Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Không dựng thay bằng ffmpeg.
 

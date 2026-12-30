@@ -174,7 +174,7 @@ async function mount(electron, p) {
   if (!info) throw new Error('Cảnh không mở được');
   const shot = async (t, scale = 1, format = 'png') => {
     await call(`CANH.seek(${Number(t) || 0})`);
-    const r = await within(cdp('Page.captureScreenshot', { format, ...(format === 'png' ? { optimizeForSpeed: true } : { quality: 82 }), fromSurface: true, clip: { x: 0, y: 0, width: scene.w, height: scene.h, scale } }), 20000, 'Máy không chụp được cảnh này');
+    const r = await within(cdp('Page.captureScreenshot', { format, ...(format === 'png' ? { optimizeForSpeed: true } : { quality: 95 }), fromSurface: true, clip: { x: 0, y: 0, width: scene.w, height: scene.h, scale } }), 20000, 'Máy không chụp được cảnh này');
     return Buffer.from(r.data, 'base64');
   };
   return { scene, info, call, shot, state, notes: made.notes, done() { scenes.delete(id); cancelNow = null; rest(); } };
@@ -210,7 +210,7 @@ const bake = (electron, p, onProgress = () => {}) => queue(async () => {
     const clear = p.transparent !== false;
     fs.mkdirSync(p.dir, { recursive: true });
     out = path.join(p.dir, `${String(p.name || 'Canh').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'Canh'}_${Date.now()}.${clear ? 'webm' : 'mp4'}`);
-    ff = spawn(deps.ffmpeg(), ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', 'png', '-i', '-', '-an', ...(clear
+    ff = spawn(deps.ffmpeg(), ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', clear ? 'png' : 'mjpeg', '-i', '-', '-an', ...(clear
       ? ['-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0']
       : ['-vf', 'format=yuv420p', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-movflags', '+faststart']), out], { windowsHide: true });
     let log = '';
@@ -220,7 +220,7 @@ const bake = (electron, p, onProgress = () => {}) => queue(async () => {
     for (let i = 0; i < total; i++) {
       if (m.state.stopped) throw new Error('Đã dừng');
       if (ff.exitCode !== null) throw new Error(/No space left/i.test(log) ? 'Ổ đĩa đã đầy' : 'Không ghi được video cảnh');
-      const png = await m.shot(i / fps);
+      const png = await m.shot(i / fps, 1, clear ? 'png' : 'jpeg');
       if (!ff.stdin.write(png)) await Promise.race([new Promise((r) => ff.stdin.once('drain', r)), ended]);
       onProgress((i + 1) / total);
     }

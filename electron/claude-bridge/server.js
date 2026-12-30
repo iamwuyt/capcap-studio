@@ -61,6 +61,18 @@ const tools = () => [
     annotations: { readOnlyHint: true }
   },
   {
+    name: 'capcap_extras',
+    description: 'Tra tab Mở rộng của CapCap trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
+    inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'guide'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'capcap_scene_look',
+    description: 'Xem thử một cảnh chuyển động trước khi đặt hoặc cảnh đã đặt: trả ảnh ghép các mốc và lỗi (chữ tràn, chữ đè, khung trống, mã lỗi). Dùng clipId cho cảnh đã có trên dòng thời gian, hoặc gửi html / template kèm values, style, secs.',
+    inputSchema: { type: 'object', properties: { clipId: { type: 'string' }, html: { type: 'string' }, template: { type: 'string' }, values: { type: 'object' }, style: { type: 'string' }, secs: { type: 'number' }, transparent: { type: 'boolean' }, times: { type: 'array', items: { type: 'number' }, maxItems: 12 } } },
+    annotations: { readOnlyHint: true }
+  },
+  {
     name: 'capcap_result',
     description: 'Lấy kết quả của lệnh chạy lâu (ví dụ xuất video) theo id mà capcap_edit đã trả về.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
@@ -148,6 +160,23 @@ async function callTool(name, args = {}) {
     if (!hit.ok) return text(hit.msg || 'Không tìm được', true);
     return text(hit.items.length ? `${hit.total} mục\n${hit.items.map((x) => [x.id, x.name, x.group, x.duration ? `${x.duration}s` : '', x.from].filter(Boolean).join(' | ')).join('\n')}` : `Không có mục nào khớp. Các nhóm: ${(hit.groups || []).join(', ')}`);
   }
+  if (name === 'capcap_extras') {
+    const id = send([{ type: 'list_extras', ...args }], 'Claude đang tra tab Mở rộng', { stepDelayMs: 0 });
+    const r = await waitResult(id, WAIT_MS);
+    const hit = r && r.ok && r.results && r.results[0];
+    if (!hit) return describe(id, r);
+    if (!hit.ok) return text(hit.msg || 'Không tra được', true);
+    return text(hit.text || `${hit.total} mục\n${(hit.items || []).map((x) => JSON.stringify(x)).join('\n')}`);
+  }
+  if (name === 'capcap_scene_look') {
+    const id = send([{ type: 'review_scene', ...args }], 'Claude đang xem thử cảnh', { stepDelayMs: 0 });
+    const r = await waitResult(id, WAIT_MS);
+    const rep = r && r.ok && r.results && r.results[0];
+    if (!rep || !rep.ok) return rep ? text(rep.msg || 'Không xem được cảnh', true) : describe(id, r);
+    const out = [{ type: 'text', text: JSON.stringify({ issues: rep.issues || [], notes: rep.notes, msg: rep.msg }) }];
+    try { out.push({ type: 'image', data: fs.readFileSync(path.join(ROOT, 'snapshots', path.basename(String(rep.sheet).replace(/\\/g, '/')))).toString('base64'), mimeType: 'image/jpeg' }); } catch (_) { /* vẫn còn phần chữ */ }
+    return { content: out };
+  }
   if (name === 'capcap_catalog') {
     const cat = readJson('catalog.json');
     if (!cat) throw new Error('Chưa có danh mục. Nhờ người dùng cập nhật rồi mở lại CapCap.');
@@ -172,7 +201,7 @@ async function handle(msg) {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'capcap', title: 'CapCap', version: VERSION },
-      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng capcap_snapshot. Dựng xong bắt buộc capcap_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
+      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng capcap_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra capcap_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng capcap_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Dựng xong bắt buộc capcap_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
     };
   }
   if (method === 'ping') return {};

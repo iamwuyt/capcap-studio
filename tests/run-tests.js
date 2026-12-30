@@ -34,6 +34,17 @@ const jsFiles = [
   'renderer/js/px-list.js',
   'renderer/js/scene3d.js',
   'renderer/js/ext-features.js',
+  'renderer/js/speech-clean.js',
+  'renderer/js/style-list.js',
+  'renderer/js/shot-list.js',
+  'renderer/js/scene-templates.js',
+  'renderer/js/scene-forms.js',
+  'renderer/js/scene-ai.js',
+  'renderer/js/scene-panel.js',
+  'renderer/js/point-edit.js',
+  'renderer/js/bridge-scene.js',
+  'renderer/canh/motion.js',
+  'electron/scene-studio.js',
   'renderer/js/ext-panel.js',
   'electron/ext-tools.js',
   'renderer/js/gl-list.js',
@@ -221,7 +232,7 @@ console.log('  OK Source Preview + Smart Cut + Batch Translate + Transcript + GP
 
 console.log('--- 4b. Kiem tra AI Editor v1.7.1 (20 mau lenh, xoay model mien phi, local actions) ---');
 assert(AiEd, 'CapCapAIEditor phai ton tai');
-assert.strictEqual(AiEd.PROMPT_GUIDES.length, 20, 'Phai co dung 20 mau lenh AI Editor');
+assert.strictEqual(AiEd.PROMPT_GUIDES.length, 30, 'Phai co dung 30 mau lenh AI Editor');
 assert.strictEqual(new Set(AiEd.PROMPT_GUIDES.map((x) => x.text)).size, 20, '20 mau lenh khong duoc trung nhau');
 for (const cat of ['cut', 'text', 'audio', 'fx']) {
   assert.strictEqual(AiEd.PROMPT_GUIDES.filter((x) => x.cat === cat).length, 5, `Nhom ${cat} phai co 5 mau lenh`);

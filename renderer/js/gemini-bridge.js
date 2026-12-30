@@ -72,6 +72,8 @@
       totalDuration: Number((typeof getTotalDuration === 'function' ? getTotalDuration() : 0).toFixed(3)),
       isPlaying: Boolean(state.isPlaying),
       selectedClipId: state.selectedClipId || null,
+      // Chỗ người dùng vừa chỉ trên khung hình: "chỗ này" trong câu họ nói là nó
+      pointed: state.pointed || undefined,
       clipCount: clips.length,
       mediaCount: mediaLibrary.length,
       mediaLibrary,
@@ -118,7 +120,13 @@
       arrange: `Sắp xếp ${act.track || 'V1'}`,
       undo: 'Hoàn tác',
       review_video: 'Xem lại bản dựng',
-      snap_to_beat: 'Khớp chỗ cắt theo nhịp'
+      snap_to_beat: 'Khớp chỗ cắt theo nhịp',
+      create_scene: 'Tạo cảnh chuyển động',
+      update_scene: 'Sửa cảnh',
+      review_scene: 'Xem thử cảnh',
+      make_video: 'Dựng cả video',
+      list_extras: 'Tra tab Mở rộng',
+      run_tool: `Chạy công cụ ${act.tool || ''}`
     };
     return map[t] || `Thực thi ${t}`;
   }
@@ -169,6 +177,7 @@
       doc: 'Danh sách lệnh đầy đủ nằm trong HUONG-DAN.md, danh mục tài nguyên trong thư mục kho của cầu nối.',
       nhanh: 'Gộp nhiều thao tác vào một lệnh. Đặt as: "ten" cho clip vừa tạo rồi dùng "$ten" ở các thao tác sau trong cùng lệnh. Mọi thuộc tính của update_clip dùng được ngay trong add_clip, add_text.',
       taiNguyen: 'add_clip {asset: "tên hoặc từ khóa", kind} tìm trong mọi kho rồi tự tải và đặt lên timeline. Xem trước bằng search_assets {query, kind}. fontFamily, captionAnim, motion, lut cũng nhận tên hoặc từ khóa.',
+      dungMoiDangVideo: 'Không có cảnh quay vẫn dựng được: create_scene {template, values} hoặc create_scene {html} do bạn viết (đọc XUONG-CANH.md), make_video {scenes} dựng trọn video có giọng đọc, nhạc, run_tool chạy mọi công cụ. Tra bằng list_extras hoặc các tệp mau_canh, phong_cach, cu_may, dang_video, cong_cu trong thư mục kho.',
       viec: 'Dựng và sửa video ngay trong CapCap bằng capcap_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài CapCap.',
       chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
       hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
@@ -503,6 +512,11 @@
           if (rep.sheet) artifacts.snapshots.push(rep.sheet);
           logs.push(rep.summary);
         }
+      } else if (global.CapCapBridgeScene && global.CapCapBridgeScene.TYPES.has(t)) {
+        // Tab Mở rộng: cảnh, dựng cả video, công cụ. Báo tiến độ lên thanh của Agent
+        try {
+          await global.CapCapBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act) });
+        } catch (err) { fail(String((err && err.message) || err)); }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
       } else if (t === 'update_clip') {
@@ -1074,7 +1088,7 @@
       if (!ctx.assets || !api.bridgePublishAssets) return;
       clearTimeout(assetTimer);
       assetTimer = setTimeout(async () => {
-        const all = ctx.assets.text();
+        const all = { ...ctx.assets.text(), ...(global.CapCapBridgeScene ? global.CapCapBridgeScene.files() : {}) };
         const fresh = Object.fromEntries(Object.entries(all).filter(([k, v]) => written.get(k) !== v));
         if (!Object.keys(fresh).length) return;
         const res = await api.bridgePublishAssets(fresh).catch(() => null);

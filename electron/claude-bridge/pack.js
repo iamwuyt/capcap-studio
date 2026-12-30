@@ -56,6 +56,8 @@ function buildManifest(bridgeDir, version) {
       { name: 'capcap_review', description: 'Xem lại bản dựng trước khi xuất' },
       { name: 'capcap_search', description: 'Tìm nhạc, âm thanh, nhãn dán, phông, motion' },
       { name: 'capcap_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
+      { name: 'capcap_extras', description: 'Tra cảnh mẫu, phong cách, dạng video, công cụ' },
+      { name: 'capcap_scene_look', description: 'Xem thử cảnh chuyển động' },
       { name: 'capcap_result', description: 'Lấy kết quả lệnh chạy lâu' }
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'] },

@@ -185,6 +185,16 @@
   function askRegion(c) {
     const canvas = document.getElementById('previewCanvas');
     const r = canvas.getBoundingClientRect();
+    if (job && job.agent) {
+      const g = job.region;
+      if (!g || !(g.w > 0) || !(g.h > 0)) return Promise.reject(new Error('Cần region {x, y, w, h} theo phần của khung hình, từ 0 đến 1'));
+      const q = ctx.clipRect(c, ctx.state.currentTime);
+      const src = (x, y) => [(x * canvas.width - (q.cx - q.w / 2)) / q.w, (y * canvas.height - (q.cy - q.h / 2)) / q.h];
+      const [[x0, y0], [x1, y1]] = [src(g.x, g.y), src(g.x + g.w, g.y + g.h)];
+      const cl = (v) => Math.max(0, Math.min(1, v));
+      const out = { x: cl(x0), y: cl(y0), w: cl(x1) - cl(x0), h: cl(y1) - cl(y0) };
+      return out.w > 0.004 && out.h > 0.004 ? Promise.resolve(out) : Promise.reject(new Error('Vùng chọn nằm ngoài hình'));
+    }
     const layer = document.createElement('div');
     layer.className = 'tool-region';
     layer.innerHTML = '<span>Quét chuột quanh vật · Esc để hủy</span><i></i>';
@@ -219,6 +229,7 @@
       });
     });
   }
+  const pickFile = (kind) => { if (job && job.agent) throw new Error('Công cụ này cần người dùng tự chọn tệp'); return ctx.api.tools.pick(kind); };
   // Kim phát phải nằm trong clip thì người dùng mới thấy vật để khoanh
   function ensureInside(c) {
     const t = ctx.state.currentTime;
@@ -702,7 +713,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     // --- Chữ ---
     { id: 'srt', g: 2, name: 'Nhập, xuất SRT', icon: I.srt, opts: [], actions: [['in', 'Nhập SRT'], ['out', 'Xuất SRT']], async run(v, act) {
       if (act === 'out') { ctx.saveText(Core.toSrt(needCaptions()), 'srt'); return 'Đã lưu tệp SRT'; }
-      const f = await ctx.api.tools.pick('srt');
+      const f = await pickFile('srt');
       if (!f.ok) { if (f.canceled) return ''; throw new Error(f.error); }
       const list = Core.parseSrt(new TextDecoder(f.bytes[0] === 0xff && f.bytes[1] === 0xfe ? 'utf-16le' : 'utf-8').decode(f.bytes));
       if (!list.length) throw new Error('Tệp không có dòng phụ đề nào');
@@ -817,7 +828,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       const used = new Set(ctx.pickedMedia());
       let list = ctx.userMedia().filter((m) => ['image', 'video'].includes(m.type) && (!used.size || used.has(m.id)));
       if (list.length < 2) {
-        const f = await ctx.api.tools.pick('media');
+        const f = await pickFile('media');
         if (!f.ok) { if (f.canceled) return ''; throw new Error(f.error); }
         list = ctx.addMediaItems(f.files.map((x) => ({ name: x.name, filePath: x.filePath, probe: x.probe })));
       }
@@ -996,11 +1007,47 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       ctx.toast(/Đã dừng|Đã hủy xuất/.test(err.message) ? 'Đã dừng' : err.message);
     } finally { job = null; rerender(); }
   }
+  // Agent chạy công cụ: trả lời nhắn hoặc ném lỗi, không mở hộp chọn tệp, vùng chọn lấy từ region
+  async function call(id, values = {}, act = 'run', region = null) {
+    const tool = byId.get(id);
+    if (!tool) throw new Error(`Không có công cụ "${id}"`);
+    if (job) throw new Error(`Đang chạy ${(byId.get(job.id) || {}).name || 'một công cụ khác'}, chờ xong rồi gửi lại`);
+    const acts = (tool.actions || [['run']]).map((x) => x[0]);
+    if (!acts.includes(act)) act = acts[0];
+    job = { id, note: 'Đang chuẩn bị', value: null, stopped: false, agent: true, region };
+    const keep = { ...valuesOf(tool) };
+    rerender();
+    try {
+      const v = valuesOf(tool);
+      (tool.opts || []).forEach((o) => { if (values[o.key] !== undefined) v[o.key] = o.t === 'rng' ? Math.max(o.min, Math.min(o.max, Number(values[o.key]) || o.min)) : values[o.key]; });
+      const wrong = (tool.opts || []).find((o) => ['seg', 'sel'].includes(o.t) && values[o.key] !== undefined && !o.list.some(([k]) => String(k) === String(values[o.key])));
+      if (wrong) throw new Error(`${wrong.key} chỉ nhận ${wrong.list.map(([k]) => k).slice(0, 20).join(', ')}`);
+      return (await tool.run(v, act)) || 'Đã xong';
+    } finally { job = null; Object.assign(valuesOf(tool), keep); rerender(); }
+  }
+  // Danh sách công cụ cho Agent
+  const describe = (query = '') => {
+    const flat = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    const w = flat(query).split(/\s+/).filter(Boolean);
+    return TOOLS.filter((t) => !t.hand).map((t) => {
+      const options = {};
+      (t.opts || []).forEach((o) => {
+        const label = o.label || o.hint || '';
+        if (o.t === 'seg' || o.t === 'sel') options[o.key] = `${label}: ${o.list.slice(0, 40).map(([k, n]) => (String(k) === String(n) ? k : `${k} (${n})`)).join(', ')}`;
+        else if (o.t === 'rng') options[o.key] = `${label}: ${o.min} đến ${o.max}${o.unit || ''}`;
+        else if (o.t === 'cards') options[o.key] = o.list().map(([k, n]) => `${k} (${n})`).join(', ');
+        else if (o.t === 'chk') options[o.key] = `${label}: true, false`;
+        else if (['txt', 'col'].includes(o.t)) options[o.key] = label || 'chữ';
+        else if (o.agent) options[o.key] = o.agent;
+      });
+      return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || undefined };
+    }).filter((x) => w.every((q) => flat(JSON.stringify(x)).includes(q)));
+  };
   function halt() {
     if (!job) return;
     job.stopped = true;
     if (job.token) ctx.api.tools.cancel(job.token);
-    if (job.ext) ctx.api.ext.cancel(job.ext);
+    if (job.ext === 'canh') ctx.api.scene.cancel(); else if (job.ext) ctx.api.ext.cancel(job.ext);
     if (job.abort) job.abort();
     if (job.onExport) ctx.api.cancelExport();
     ML.stop();
@@ -1106,9 +1153,9 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return addFile(res, name, 'video');
   }
   // Việc chạy ở tiến trình chính của tab Mở rộng: hiện tiến độ và cho dừng như công cụ khác
-  async function runExt(id, call) {
+  async function runExt(id, call, map) {
     job.ext = id;
-    job.onExt = (d) => { if (d.id === id && d.note) say(d.note, d.value); };
+    job.onExt = (d) => { if (d.id === id && d.note) say(map ? job.note : d.note, map && Number.isFinite(d.value) ? map(d.value) : d.value); };
     const res = await call();
     if (job) { job.ext = null; job.onExt = null; }
     check();
@@ -1124,6 +1171,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     render, view, TOOLS,
     open: (id) => { view.open = id; },
     run: (id, values, act = 'run') => { const t = byId.get(id); Object.assign(valuesOf(t), values || {}); view.open = id; return start(t, act); },
+    call, describe,
     busy: () => Boolean(job),
     status: () => (job ? { id: job.id, note: job.note, value: job.value } : null),
     stop: halt,

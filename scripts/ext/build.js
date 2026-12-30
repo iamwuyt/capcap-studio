@@ -110,10 +110,11 @@ for (const f of execFileSync('git', ['-C', CV, 'ls-tree', '-r', '--name-only', '
   if (!names[id]) throw new Error(`Thiếu tên phong cách ${id}`);
   styles.push({ id: `cv-${id}`, name: names[id], group: 'Bộ kỹ năng video', pal, fonts: '', look: CV_LOOK[id] || look, move: 'One strong picture per spoken beat, hard cuts on key words', from: 'skills' });
 }
+require('./style-mythuat').forEach(([id, name, pal, fonts, look, move]) => styles.push({ id: `mt-${id}`, name, group: 'Mỹ thuật', pal: pal.split(' '), fonts, look, move, from: 'huashu' }));
 const dup = styles.map((s) => s.name).filter((n, i, l) => l.indexOf(n) !== i);
 if (dup.length) throw new Error(`Trùng tên phong cách: ${dup}`);
 fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'style-list.js'), `/* CapCap Studio - Phong cách cho Xưởng cảnh. Do scripts/ext/build.js ghi, không sửa tay.
-   Nguồn: CapCap; Explainer Video (MIT, © 2026 Crazy Mei); Claude Video Skills (MIT, © 2026 NiklasMVP) */
+   Nguồn: CapCap; Explainer Video (MIT, © 2026 Crazy Mei); Claude Video Skills (MIT, © 2026 NiklasMVP); Huashu Art Motion (MIT, © 2026 花叔) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.CapCapStyles = factory();

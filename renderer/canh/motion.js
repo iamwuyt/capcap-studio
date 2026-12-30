@@ -626,6 +626,20 @@
     for (let i = 0; i < 12; i++) { const mid = (lo + hi) / 2; el.style.fontSize = `${mid}px`; if (over()) hi = mid; else lo = mid; }
     el.style.fontSize = `${lo}px`;
   }
+  // Cả khung nội dung cao hơn chỗ chứa thì thu nhỏ đều: phần tử có data-fit-box
+  function fitBox(el) {
+    let k = 1;
+    for (let i = 0; i < 6; i++) {
+      const kids = [...el.children].filter((c) => c.offsetHeight && !/absolute|fixed/.test(win.getComputedStyle(c).position));
+      if (!kids.length) return;
+      const s = win.getComputedStyle(el);
+      const have = el.clientHeight - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom);
+      const need = Math.max(...kids.map((c) => c.offsetTop + c.offsetHeight)) - Math.min(...kids.map((c) => c.offsetTop));
+      if (need <= have * 1.01 || k < 0.4) return;
+      k *= Math.max(0.7, (have / need) ** 0.6);
+      el.style.zoom = k;
+    }
+  }
   const quiet = (p, ms) => new Promise((r) => { const real = realTimer(r, ms); p.then(() => { clearReal(real); r(); }, () => { clearReal(real); r(); }); });
   CANH.ready = (async () => {
     if (doc.readyState !== 'complete') await new Promise((r) => win.addEventListener('load', r, { once: true }));
@@ -635,6 +649,7 @@
     // Phần khởi tạo hay nằm trong setTimeout 0 hoặc DOMContentLoaded, đã chạy xong ở đây
     for (let i = 0; i < 3; i++) { const due = timers.filter((x) => !x.every && x.at <= 0.001); if (!due.length) break; due.forEach((x) => { timers.splice(timers.indexOf(x), 1); try { x.fn(); } catch (err) { note(err); } }); }
     [...new Set([...doc.querySelectorAll('[data-fit]'), ...fits])].forEach(fitOne);
+    doc.querySelectorAll('[data-fit-box]').forEach(fitBox);
     clips = [...doc.querySelectorAll('.clip[data-start], [data-composition-id][data-start]')].map((el) => { const s = Number(el.dataset.start) || 0; return { el, from: s, to: s + (Number(el.dataset.duration) || 1e6) }; });
     try { build(); } catch (err) { note(err); }
     built = true;

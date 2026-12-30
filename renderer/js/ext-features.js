@@ -103,7 +103,7 @@
     }).catch((err) => C().toast(err.message));
   }
   const gallery = {
-    t: 'own', key: 'px',
+    t: 'own', key: 'px', agent: 'mã hiệu ứng, tra bằng list_extras {kind: "pixel"}',
     html(v) {
       const words = plain(v.q || '').split(/\s+/);
       const list = Px.filter((x) => (v.group === 'Tất cả' || x.group === v.group) && words.every((w) => plain(`${x.name} ${x.group} ${x.id}`).includes(w)));
@@ -132,6 +132,7 @@
     }
   };
   Tools.add([{ id: 'px', g: 9, name: 'Hiệu ứng pixel', opts: [gallery, { ...rng('secs', 'Độ dài', 1, 12, undefined, 's'), when: (v) => { if (!v.group) v.group = 'Tất cả'; if (!v.px) v.px = 'fire/campfire'; const x = pxOf(v.px); if (!v.secs) v.secs = Math.max(1, Math.round(x.loop ? Math.max(3, x.secs) : x.secs)); return x.loop; } }, rng('hue', 'Đổi màu', 0, 359, 0, '°'), chk('flip', 'Lật ngang', false)], go: 'Chèn', async run(v) {
+    if (!Px.some((q) => q.id === v.px)) throw new Error(`Không có hiệu ứng pixel "${v.px}"`);
     const x = pxOf(v.px);
     say('Đang mở', null);
     const P = await openPx();
@@ -145,6 +146,30 @@
     const full = x.w >= 320 && x.h === 180;
     overlay(item, secs, `Hiệu ứng ${x.name}`, full ? { scale: C().coverScale(item) } : { scale: 70 });
     return `Đã chèn ${x.name}`;
+  } }]);
+
+  // ===== BỎ CÂU NÓI VẤP =====
+  const Speech = root.CapCapSpeech;
+  const slips = { list: [] };
+  const SLIP = { vap: 'Vấp', 'noi-lai': 'Nói lại', 'bo-do': 'Bỏ dở' };
+  const slipView = {
+    t: 'own', key: 'slips',
+    html: () => (slips.list.length ? `<div class="tool-list">${slips.list.map((x, i) => `<label title="${esc(x.keep ? `Giữ: ${x.keep}` : '')}"><input type="checkbox" data-slip="${i}" ${x.on ? 'checked' : ''} /><span>${SLIP[x.kind]}: ${esc(x.text)}</span><time data-seek="${x.from}">${C().clock(x.from)}</time></label>`).join('')}</div>` : ''),
+    bind(el) { el.querySelectorAll('[data-slip]').forEach((x) => x.addEventListener('change', () => { slips.list[Number(x.dataset.slip)].on = x.checked; })); }
+  };
+  Tools.add([{ id: 'cau-vap', g: 9, name: 'Bỏ câu nói vấp', opts: [slipView], actions: [['find', 'Tìm chỗ vấp'], ['run', 'Cắt đã chọn']], async run(_v, act) {
+    if (act === 'run') {
+      const on = slips.list.filter((x) => x.on);
+      if (!on.length) throw new Error(slips.list.length ? 'Chọn ít nhất một chỗ' : 'Bấm Tìm chỗ vấp trước');
+      const out = K.cutTime(on.map((x) => [x.from, x.to]), 'Bỏ câu nói vấp');
+      slips.list = [];
+      return `Đã cắt ${on.length} chỗ, ngắn đi ${out.removed.toFixed(1)} giây`;
+    }
+    const caps = C().state.clips.filter((c) => c.type === 'text' && c.caption && !c.second && !c.disabled && c.words && c.words.length).sort((a, b) => a.start - b.start);
+    let words = caps.flatMap((c) => C().timedWords(c));
+    if (!words.length) words = await K.hearWords(K.pick(['video', 'audio'], 'Chọn một video có lời nói'));
+    slips.list = Speech.find(words);
+    return slips.list.length ? `Thấy ${slips.list.length} chỗ, bỏ chọn chỗ muốn giữ` : 'Không thấy chỗ nào vấp';
   } }]);
 
   // ===== CẢNH 3D (three.js) =====
@@ -459,7 +484,7 @@
     ['robot', 'Giọng robot', '', 'afftfilt=real=\'hypot(re,im)*sin(0)\':imag=\'hypot(re,im)*cos(0)\':win_size=512:overlap=0.75'],
     ['tram', 'Tiếng trầm ấm', '', 'bass=g=7:f=110,treble=g=-2']
   ];
-  const recipe = { t: 'own', key: 'mau', html: (v) => K.field('Mẫu', `<select class="select-input">${RECIPES.map((x) => `<option value="${x[0]}" ${v.mau === x[0] ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</select>`), bind(el, v, redo) { el.querySelector('select').addEventListener('change', (e) => { const x = RECIPES.find((q) => q[0] === e.target.value); v.mau = x[0]; if (x[0]) { v.vf = x[2]; v.af = x[3]; } redo(); }); } };
+  const recipe = { t: 'own', key: 'mau', agent: `mẫu bộ lọc: ${RECIPES.map((x) => `${x[0]} (${x[1]})`).join(', ')}`, html: (v) => K.field('Mẫu', `<select class="select-input">${RECIPES.map((x) => `<option value="${x[0]}" ${v.mau === x[0] ? 'selected' : ''}>${esc(x[1])}</option>`).join('')}</select>`), bind(el, v, redo) { el.querySelector('select').addEventListener('change', (e) => { const x = RECIPES.find((q) => q[0] === e.target.value); v.mau = x[0]; if (x[0]) { v.vf = x[2]; v.af = x[3]; } redo(); }); } };
   Tools.add([{ id: 'ffmpeg-tu-do', g: 9, name: 'Bộ lọc FFmpeg', opts: [recipe, txt('ask', 'Mô tả cho AI', 'Ví dụ: ngả vàng như phim cũ, rung nhẹ, tiếng xa xăm', 2), txt('vf', 'Bộ lọc hình', 'eq=contrast=1.1,vignette', 3), txt('af', 'Bộ lọc tiếng', 'bass=g=5', 2)], actions: [['run', 'Áp dụng'], ['ai', 'AI viết bộ lọc']], async run(v, act) {
     if (act === 'ai') {
       if (!v.ask.trim()) throw new Error('Hãy mô tả hiệu ứng cần làm');

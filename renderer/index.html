@@ -1169,11 +1169,12 @@
 
     <div id="aiEdPromptDrawer" class="ai-ed-prompt-drawer">
       <div class="ai-ed-drawer-head">
-        <span>20 mẫu lệnh AI Editor</span>
+        <span>30 mẫu lệnh AI Editor</span>
         <button id="btnAiEdClosePrompts" class="ai-ed-icon-btn" type="button" title="Đóng danh sách mẫu lệnh"><em class="ic ic-x"></em></button>
       </div>
       <div id="aiEdPromptCats" class="ai-ed-prompt-cats">
-        <button type="button" class="ai-ed-cat-btn active" data-ed-pcat="all">Tất cả 20</button>
+        <button type="button" class="ai-ed-cat-btn active" data-ed-pcat="all">Tất cả</button>
+        <button type="button" class="ai-ed-cat-btn" data-ed-pcat="film">Dựng video</button>
         <button type="button" class="ai-ed-cat-btn" data-ed-pcat="cut">Cắt dựng</button>
         <button type="button" class="ai-ed-cat-btn" data-ed-pcat="text">Chữ</button>
         <button type="button" class="ai-ed-cat-btn" data-ed-pcat="audio">Âm thanh</button>
@@ -1183,13 +1184,15 @@
     </div>
 
     <div class="ai-ed-quick-bar">
-      <button id="btnAiEdPrompts" class="ai-ed-chip prompt-trigger" type="button">20 mẫu lệnh</button>
+      <button id="btnAiEdPrompts" class="ai-ed-chip prompt-trigger" type="button">30 mẫu lệnh</button>
       <button class="ai-ed-chip" type="button" data-ed-quick="silence">Cắt lặng</button>
       <button class="ai-ed-chip" type="button" data-ed-quick="caption">Chữ Anton</button>
       <button class="ai-ed-chip" type="button" data-ed-quick="bgm">Nhạc -18 dB</button>
     </div>
 
+    <div id="aiEdPointed" class="ai-ed-pointed" hidden><span class="sc-chip"><b></b><button type="button" title="Bỏ">✕</button></span></div>
     <form id="aiEdForm" class="ai-ed-input-bar">
+      <button id="btnAiEdPoint" class="ai-ed-point-btn" type="button" title="Chỉ vào hình để sửa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/></svg></button>
       <input id="aiEdInput" class="ai-ed-input" type="text" placeholder="Nhập lệnh dựng video..." autocomplete="off" />
       <button class="ai-ed-send-btn" type="submit" title="Gửi lệnh">↑</button>
     </form>
@@ -1352,7 +1355,16 @@
   <script src="js/filter-guard.js"></script>
   <script src="js/px-list.js"></script>
   <script src="js/scene3d.js"></script>
+  <script src="js/speech-clean.js"></script>
   <script src="js/ext-features.js"></script>
+  <script src="js/style-list.js"></script>
+  <script src="js/shot-list.js"></script>
+  <script src="js/scene-templates.js"></script>
+  <script src="js/scene-forms.js"></script>
+  <script src="js/scene-ai.js"></script>
+  <script src="js/scene-panel.js"></script>
+  <script src="js/point-edit.js"></script>
+  <script src="js/bridge-scene.js"></script>
   <script src="js/ext-panel.js"></script>
   <script src="js/app.js"></script>
 </body>

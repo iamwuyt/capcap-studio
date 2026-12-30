@@ -5,6 +5,16 @@
 
 (function (global) {
   const PROMPT_GUIDES = [
+    { cat: 'film', text: 'Dựng video 30 giây giải thích vì sao bầu trời màu xanh, có giọng đọc và nhạc nhẹ' },
+    { cat: 'film', text: 'Làm video top 3 món ăn đường phố nên thử, đếm ngược từ 3 về 1, phong cách trẻ trung' },
+    { cat: 'film', text: 'Dựng trailer 20 giây từ các video trong dự án, giọng điện ảnh, chữ lớn' },
+    { cat: 'film', text: 'Làm video đố vui 3 câu về địa lý, mỗi câu có đồng hồ đếm ngược' },
+    { cat: 'film', text: 'Làm video học 5 từ tiếng Anh chủ đề nhà bếp, mỗi từ có phiên âm và câu ví dụ' },
+    { cat: 'film', text: 'Tổng kết chuyến đi từ các ảnh trong dự án, thêm tên từng nơi và nhạc vui' },
+    { cat: 'film', text: 'Thêm một biểu đồ cột chuyển động vào chỗ kim phát, số liệu tôi sẽ đưa sau' },
+    { cat: 'film', text: 'Vẽ một hoạt cảnh hệ mặt trời xoay, nền trong suốt, đặt lên trên video đang có' },
+    { cat: 'film', text: 'Thêm thẻ tên người nói vào 4 giây đầu và mũi tên chỉ vào vật ở giữa khung hình' },
+    { cat: 'film', text: 'Xem lại cả video, tự sửa chữ đè hình và chỗ nhạc lệch nhịp' },
     { cat: 'cut', text: 'Cắt bỏ toàn bộ khoảng lặng dài hơn 0.4 giây và dồn khít các đoạn trên V1' },
     { cat: 'cut', text: 'Chọn 3 đoạn nói hay nhất rút gọn video thành bản ngắn 30 giây chuẩn TikTok' },
     { cat: 'cut', text: 'Tách đoạn mở đầu 3 giây đầu tiên làm hook giữ chân người xem' },
@@ -478,6 +488,7 @@
     let activePromptCat = 'all';
     let lastUsedModel = null;
     let isBusy = false;
+    let pointed = null; // chỗ người dùng vừa chỉ trên khung hình
 
     function refreshModelPill() {
       const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
@@ -520,7 +531,13 @@
       // Xuất và xem lại do app giữ, AI không tự gọi được
       const edits = list.filter((a) => !['export_video', 'review_video'].includes(a.type));
       const before = new Map(state.clips.map((c) => [c.id, JSON.stringify(c)]));
-      const logs = !edits.length ? [] : bridge.run ? (await bridge.run(edits)).logs : await executeActions(bridge, edits);
+      // Việc lâu (vẽ cảnh, dựng cả video, chạy công cụ) thì báo đang làm tới đâu ngay trong đoạn chat
+      let wait = null;
+      if (edits.some((a) => ['create_scene', 'update_scene', 'make_video', 'run_tool'].includes(a.type))) { appendMessage('ai', 'Đang làm...'); wait = $('aiEdMessages').lastElementChild; }
+      let logs = [];
+      try {
+        logs = !edits.length ? [] : bridge.run ? (await bridge.run(edits, wait ? (_i, _n, m) => { wait.lastElementChild.textContent = m; } : undefined)).logs : await executeActions(bridge, edits);
+      } finally { if (wait) wait.remove(); }
       return { logs, touched: new Set(state.clips.filter((c) => before.get(c.id) !== JSON.stringify(c)).map((c) => c.id)), changed: state.clips.length !== before.size || state.clips.some((c) => before.get(c.id) !== JSON.stringify(c)), wantExport: edits.length !== list.length };
     }
 
@@ -585,6 +602,18 @@
       });
     }
 
+    // Mã cảnh mẫu, phong cách, dạng video để AI chọn đúng ngay lần đầu
+    const extras = () => {
+      const F = global.CapCapForms;
+      if (!F) return '';
+      const S = global.CapCapScenes;
+      const media = (state.mediaLibrary || []).filter((m) => m.filePath && !m.cu && m.made !== 'xuong-canh');
+      const name = (k, t) => media.filter((m) => m.type === t).slice(0, 12).map((m, i) => `${k}${i + 1} = ${m.name}${t === 'video' ? ` (${Math.round(m.duration)}s)` : ''}`).join('; ');
+      return `Cảnh mẫu: ${S.LIST.map((T) => `${T.id} {${T.f.map((x) => x.k + (x.t === 'lines' ? '[]' : '')).join(', ')}}`).join('; ')}.
+Phong cách hay dùng: ${F.STYLES.filter((s) => s.from === 'capcap').map((s) => `${s.id} (${s.name})`).join(', ')}.
+Tư liệu trong dự án: ${[name('v', 'video'), name('anh', 'image')].filter(Boolean).join('; ') || 'chưa có'}.`;
+    };
+
     async function callWithAutoRotate(promptText) {
       const queue = buildRotationQueue(state.aiConfig, Router, selectedMode);
       if (queue.length === 0) return { noKey: true };
@@ -617,9 +646,21 @@ Các loại action hỗ trợ:
 - {"type":"auto_captions"}
 - {"type":"translate_captions"}
 - {"type":"spectral_denoise"}
-- {"type":"capture_cover"}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
+- {"type":"capture_cover"}
+Dựng được mọi dạng video kể cả khi chưa có cảnh quay. Trong app hãy dùng: create_scene {template, values, style, secs} cho cảnh có mẫu, create_scene {brief, style, secs} cho hình cần vẽ riêng, make_video {scenes: [...], style, voice, music} khi người dùng muốn trọn một video, run_tool {tool, options} cho công cụ. Tự viết chữ cụ thể vào values, không bịa số liệu. Không tự viết html ở đây.
+${extras()}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
 
-      const fullPrompt = `Trạng thái dòng thời gian hiện tại:\n${JSON.stringify(timelineSummary)}\n\nYêu cầu của người dùng:\n${promptText}`;
+      let aim = '';
+      if (pointed) {
+        const { image, ...p } = pointed;
+        // Vật trong cảnh quay thì phải nhìn mới biết là gì
+        if (image && !p.scene && p.type !== 'text' && bridge.look) {
+          const res = await Promise.resolve(bridge.look(image, 'Vật gì nằm trong vòng tròn đỏ, hoặc chiếm phần lớn ảnh này? Trả lời một cụm dưới 15 từ, tiếng Việt.')).catch(() => null);
+          if (res && res.text) p.see = String(res.text).trim().slice(0, 120);
+        }
+        aim = `\n\nNgười dùng đang chỉ vào một chỗ trên khung hình, "chỗ này", "cái này" là nó. Chỉ sửa đúng chỗ đó:\n${JSON.stringify(p)}\nCảnh của Xưởng cảnh (scene: true) sửa bằng update_scene {clipId, values} nếu có template, không thì update_scene {clipId, ask}. region dùng được ngay cho run_tool.`;
+      }
+      const fullPrompt = `Trạng thái dòng thời gian hiện tại:\n${JSON.stringify(timelineSummary)}${aim}\n\nYêu cầu của người dùng:\n${promptText}`;
 
       let lastErr = null;
       for (let i = 0; i < queue.length; i++) {
@@ -678,11 +719,12 @@ Các loại action hỗ trợ:
         }
 
         if (!api || queue.length === 0) {
-          appendMessage('ai', 'Chưa có khóa API Gemini hoặc Groq miễn phí. Bạn mở cài đặt AI để nhập khóa, hoặc dùng các lệnh nhanh cục bộ như Cắt lặng, Phụ đề Anton, Nhạc -18 dB.');
+          appendMessage('ai', 'Chưa gắn API Key (Gemini, Groq miễn phí hoặc Claude). Bạn mở cài đặt AI để nhập, hoặc dùng các lệnh nhanh cục bộ như Cắt lặng, Phụ đề Anton, Nhạc -18 dB.');
           return;
         }
 
         const out = await callWithAutoRotate(clean);
+        aimAt(null);
         if (out && out.parsed) {
           const r = await runActions(out.parsed.actions);
           const { logs } = r;
@@ -706,6 +748,16 @@ Các loại action hỗ trợ:
       }
     }
 
+    function aimAt(p, text) {
+      pointed = p;
+      const box = $('aiEdPointed');
+      if (!box) return;
+      box.hidden = !p;
+      box.querySelector('b').textContent = p ? text : '';
+      if (!p && global.CapCapPoint) global.CapCapPoint.clear();
+      const btn = $('btnAiEdPoint');
+      if (btn) btn.classList.toggle('active', Boolean(p));
+    }
     function openWindow() {
       winEl.classList.add('open');
       $('btnToggleAiEditor')?.classList.add('active');
@@ -771,6 +823,8 @@ Các loại action hỗ trợ:
       });
     });
 
+    $('btnAiEdPoint')?.addEventListener('click', () => global.CapCapPoint.start((p, text) => { aimAt(p, text); $('aiEdInput')?.focus(); }));
+    $('aiEdPointed')?.querySelector('button').addEventListener('click', () => aimAt(null));
     $('aiEdForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const inp = $('aiEdInput');
@@ -789,7 +843,8 @@ Các loại action hỗ trợ:
       openWindow,
       minimizeToFab,
       hideAll,
-      refreshModelPill
+      refreshModelPill,
+      async review(ids, request = '') { if (isBusy) return; isBusy = true; openWindow(); try { await reviewAndAsk(new Set(ids || []), request); } finally { isBusy = false; } }
     };
   }
 
