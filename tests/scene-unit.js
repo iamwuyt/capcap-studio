@@ -164,7 +164,7 @@ module.exports = async function run() {
       const engine = require('../electron/ffmpeg-engine');
       // Phóng to ảnh rồi qua bộ lọc: màu bão hòa không được lệch
       ex(['-f', 'lavfi', '-i', 'color=c=blue:s=36x64,format=rgb24', '-frames:v', '1', path.join(dir, 'x.png')]);
-      const big = ex(['-i', path.join(dir, 'x.png'), '-vf', color.graph(`scale=90:160,${Catalog.COLOR_FILTERS.find((x) => x.id === 'vintage').ffmpeg},scale=60:60,format=rgb24`), '-frames:v', '1', '-f', 'rawvideo', '-']);
+      const big = ex(['-i', path.join(dir, 'x.png'), '-vf', color.line('rgb', `scale=90:160,${Catalog.COLOR_FILTERS.find((x) => x.id === 'vintage').ffmpeg},scale=60:60,format=rgb24`), '-frames:v', '1', '-f', 'rawvideo', '-']);
       [18, 15, 128].forEach((v, i) => assert(Math.abs(big[(30 * 60 + 30) * 3 + i] - v) <= 5, `Phóng to rồi lọc: ${[...big.subarray(5490, 5493)]}`));
       // HDR của điện thoại: trắng chuẩn phải ra gần trắng, xám không bị tối
       for (const [kind, trc, list] of [['hlg', 'arib-std-b67', [[0.75, 244], [0.38, 108]]], ['pq', 'smpte2084', [[0.58, 244], [0.4, 118]]]]) for (const [level, want] of list) {

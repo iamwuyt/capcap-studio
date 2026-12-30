@@ -127,7 +127,7 @@ function buildArgs(p, out) {
   }
   if (p.kind === 'patch') {
     const c = p.crop || {};
-    const g = `${base}[v];[1:v]scale=${Math.round(n(c.w, 2, 8192, 2))}:${Math.round(n(c.h, 2, 8192, 2))},format=rgba[p];[v][p]overlay=${Math.round(n(c.x, 0, 8192, 0))}:${Math.round(n(c.y, 0, 8192, 0))}:eof_action=repeat,format=yuv420p,${color709.MARK}[o]`;
+    const g = `${base}[v];[1:v]format=rgba,scale=${Math.round(n(c.w, 2, 8192, 2))}:${Math.round(n(c.h, 2, 8192, 2))},format=rgba[p];[v][p]overlay=${Math.round(n(c.x, 0, 8192, 0))}:${Math.round(n(c.y, 0, 8192, 0))}:eof_action=repeat,format=yuv420p,${color709.MARK}[o]`;
     return ['-y', '-v', 'error', '-progress', 'pipe:1', ...src, '-i', String(p.patch), '-filter_complex', color709.graph(g), '-map', '[o]', ...audio, ...h264, '-shortest', out];
   }
   throw new Error('Không có công cụ này');
