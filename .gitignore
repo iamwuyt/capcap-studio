@@ -1,4 +1,5 @@
 # Dependencies & Build Output
+node_modules/
 node_modules
 dist/
 out/
