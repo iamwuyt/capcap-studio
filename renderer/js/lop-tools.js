@@ -758,7 +758,7 @@
   const section = (title, body) => `<div class="cc-section lop-sec"><div class="cc-sec-head"><span class="cc-sec-title">${title}</span></div>${body}</div>`;
   let backJob = '';
   const backNote = (c) => { const s = backJob && Tools.status(); return s ? `${s.note}${Number.isFinite(s.value) ? ` ${Math.round(s.value * 100)}%` : '…'}` : !c.behindPerson ? '' : lacking(c) ? 'Cần tách thêm, tự làm khi xuất' : 'Đã áp dụng'; };
-  function showJob() { const el = document.querySelector('[data-lop-sub="back"]'); const c = C() && C().selected(); if (el && c) el.textContent = backNote(c); }
+  function showJob() { if (!C()) return; const el = document.querySelector('[data-lop-sub="back"]'); const c = C() && C().selected(); if (el && c) el.textContent = backNote(c); }
   function maskHtml(c) {
     const m = c.cutMask;
     const has = Core.hasMask(c);
@@ -791,7 +791,7 @@
     el.className = 'lop-wrap';
     const isText = c.type === 'text';
     const art = isText && c.art && artHtml[c.art.kind];
-    el.innerHTML = `${art ? art(c) : ''}${c.track !== 'V1' && !(c.art && ['frame', 'orbit'].includes(c.art.kind)) ? `<div class="cc-section lop-sec">${sw('back', c.behindPerson, 'Sau người', backNote(c))}</div>` : ''}${isText ? '' : maskHtml(c)}`;
+    el.innerHTML = `${art ? art(c) : ''}${c.track !== 'V1' && !(c.art && ['frame', 'orbit'].includes(c.art.kind)) ? `<div class="cc-section lop-sec">${sw('back', c.behindPerson, 'Sau người', backNote(c))}${c.behindPerson && !backJob && lacking(c) ? btns([['more', 'Tách tiếp']]) : ''}</div>` : ''}${isText ? '' : maskHtml(c)}`;
     const near = body.querySelector(isText ? '#inspTextContent' : '#inspMaskShape');
     const home = near && near.closest('.cc-section');
     // Đang có mặt nạ thì đưa lên đầu cho dễ chỉnh
@@ -831,6 +831,7 @@
     const askFile = async (fn) => { const f = await C().api.tools.pick('image'); if (!f.ok) { if (!f.canceled) C().toast(f.error); return; } const [m] = C().addMediaItems([{ name: f.files[0].name, filePath: f.files[0].filePath, probe: f.files[0].probe }]); C().pushHistory('Chỉnh lớp'); fn(live(c.id), m); C().refresh(); };
     const change = (label, fn) => { commit(label, () => fn(live(c.id))); };
     const DO = {
+      more: async () => { backJob = c.id; try { await K.asJob('sau-nguoi', () => ready()); } catch (err) { C().toast(/Đã dừng/.test(err.message) ? 'Đã dừng' : err.message); } finally { backJob = ''; C().refresh(); } },
       off: () => { closeBoard(); change('Xóa mặt nạ', (x) => { delete x.cutMask; }); },
       edit: () => { if (board && board.id === c.id) return closeBoard(); inClip(c); C().pushHistory('Sửa mặt nạ'); openBoard(live(c.id), 'edit').catch(() => {}); C().renderInspector(); },
       chase: () => Tools.run('mat-na-ve', {}, 'chase').then(() => C().renderInspector()),
@@ -931,7 +932,7 @@
       const old = v.kenh && channels().find((c) => c.name === v.kenh);
       if (v.kenh && !old) throw new Error(`Chưa lưu kênh "${v.kenh}"${channels().length ? `, đang có ${channels().map((c) => c.name).join(', ')}` : ''}`);
       const m = v.logo && media(v.logo);
-      const d = old || { name: String(v.name).trim(), sub: String(v.sub).trim(), style: v.style, color: v.color, bar: Boolean(v.bar), logo: m ? m.filePath : v.logo };
+      const d = old || { name: String(v.name).replace(/\s+/g, ' ').trim(), sub: String(v.sub).replace(/\s+/g, ' ').trim(), style: v.style, color: v.color, bar: Boolean(v.bar), logo: m ? m.filePath : v.logo };
       if (!d.name) throw new Error('Nhập tên kênh');
       if (d.logo) d.probe = await C().api.probeMedia(d.logo).catch(() => null);
       if (act === 'save') { const { probe, ...rest } = d; saveChannel(rest); return 'Đã lưu kênh'; }
