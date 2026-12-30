@@ -59,6 +59,7 @@
   function detailOf(clip) {
     const v = read(clip.adjust);
     const out = [];
+    if (clip.enhance) out.push({ a: 0.22, r: 0.022 }, { a: 1.1, r: 0.0014 });
     if (v.clarity > 0.004) out.push({ a: 0.75 * v.clarity, r: 0.022 });
     if (v.sharpen > 0.004) out.push({ a: 2 * v.sharpen, r: 0.0014 });
     return out;

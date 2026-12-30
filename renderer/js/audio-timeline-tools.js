@@ -71,6 +71,7 @@
       out[i] = p;
       if (p > max) max = p;
     }
+    out.peak = max;
     if (max > 0.02) for (let i = 0; i < out.length; i++) out[i] /= max;
     return out;
   }

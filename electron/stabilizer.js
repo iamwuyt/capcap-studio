@@ -76,6 +76,19 @@ function cancel(filePath) {
 }
 
 // Trước khi xuất: bộ lọc đặt lại góc nhìn cho từng clip chống rung, { mã clip: chuỗi lọc }
+const plans = new Map();
+// Clip đã chèn khung có nhịp khung và cỡ khác tệp gốc: dựng lại bộ lọc theo tệp mới
+function refit(job, sourceDuration) {
+  for (const c of [...(job.videoClips || []), ...(job.overlayClips || [])]) {
+    const k = plans.get(c.id);
+    if (!job.stabFilters[c.id] || !k || !c.fxVideo || !c.fxVideo.rate) continue;
+    const s = Math.min(1, 1920 / Math.max(k.info.width, k.info.height));
+    const start = Math.max(0, Number(c.trimStart) || 0);
+    const step = 1 / c.fxVideo.rate;
+    const first = c.fxVideo.from + Math.ceil((c.fxVideo.trimStart - 0.0005) / step) * step;
+    job.stabFilters[c.id] = Stab.toFf(k.plan, first, start + sourceDuration(c), Math.round((k.info.width * s) / 2) * 2, Math.round((k.info.height * s) / 2) * 2, c.fxVideo.rate);
+  }
+}
 async function prepareExport(bin, job, cacheDir, probe, sourceDuration, stopped) {
   const out = {};
   for (const c of [...(job.videoClips || []), ...(job.overlayClips || [])]) {
@@ -87,9 +100,11 @@ async function prepareExport(bin, job, cacheDir, probe, sourceDuration, stopped)
     const fits = o.from <= start + 0.01 && o.to >= end - 0.1;
     const data = await analyze(bin, { filePath: c.filePath, from: fits ? o.from : start, to: fits ? o.to : end }, cacheDir, probe);
     const info = await probe(c.filePath);
-    out[c.id] = Stab.toFf(Stab.plan(data, o), start, end, info.width, info.height);
+    const plan = Stab.plan(data, o);
+    out[c.id] = Stab.toFf(plan, start, end, info.width, info.height);
+    plans.set(c.id, { plan, info });
   }
   return out;
 }
 
-module.exports = { analyze, cancel, prepareExport };
+module.exports = { analyze, cancel, prepareExport, refit };

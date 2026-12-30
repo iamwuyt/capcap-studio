@@ -964,6 +964,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
   };
 
   function paintJob() {
+    if (ctx.onToolProgress) ctx.onToolProgress();
     const el = document.getElementById('toolJob');
     if (!el) return;
     el.hidden = !job;
@@ -1067,6 +1068,8 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     open: (id) => { view.open = id; },
     run: (id, values, act = 'run') => { const t = byId.get(id); Object.assign(valuesOf(t), values || {}); view.open = id; return start(t, act); },
     busy: () => Boolean(job),
+    status: () => (job ? { id: job.id, note: job.note, value: job.value } : null),
+    stop: halt,
     context: () => ctx
   };
 })(window);

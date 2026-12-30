@@ -106,14 +106,22 @@
     const c = Math.cos(a); const s = Math.sin(a);
     return [[-w / 2, -h / 2], [w / 2, -h / 2], [-w / 2, h / 2], [w / 2, h / 2]].flatMap(([px, py]) => [(px * c + py * s) / p.zoom - x + w / 2, (-px * s + py * c) / p.zoom - y + h / 2]);
   }
+  function between(p, s) {
+    const i = indexAt(p.t, s); const j = Math.min(p.t.length - 1, i + 1);
+    return [i, j, j > i ? Math.max(0, Math.min(1, (s - p.t[i]) / (p.t[j] - p.t[i]))) : 0];
+  }
+  function cornersAt(p, s, w, h) { const [i, j, k] = between(p, s); const a = corners(p, i, w, h); const b = corners(p, j, w, h); return a.map((v, n) => v + (b[n] - v) * k); }
+  function atSmooth(p, s) { const [i, j, k] = between(p, s); const v = (n) => p.f[i * 3 + n] + (p.f[j * 3 + n] - p.f[i * 3 + n]) * k; return { x: v(0), y: v(1), a: v(2), z: p.zoom }; }
   // Bộ lọc FFmpeg đặt lại góc nhìn cho từng khung, bắt đầu từ khung nguồn đầu tiên không sớm hơn from, tới hết to
-  function toFf(p, from, to, w, h) {
+  // rate: tệp đã chèn khung thì góc nhìn cũng nội suy giữa hai khung gốc
+  function toFf(p, from, to, w, h, rate) {
     let a = 0;
     while (a < p.n - 1 && p.t[a] < from - 0.0005) a++;
     let b = a;
     while (b < p.n - 1 && p.t[b + 1] < to + 0.1) b++;
     const rows = [];
-    for (let i = a; i <= b; i++) rows.push(corners(p, i, w, h));
+    if (rate) for (let s = from; s < to + 0.1; s += 1 / rate) rows.push(cornersAt(p, s, w, h));
+    else for (let i = a; i <= b; i++) rows.push(corners(p, i, w, h));
     // FFmpeg đọc lại công thức ở mỗi khung: chia thành nhiều đoạn ngắn, mỗi đoạn chỉ bật đúng lúc của nó thì clip dài vẫn nhanh
     const STEP = 200;
     const tree = (k, lo, hi) => { if (lo === hi) return String(Number(rows[lo][k].toFixed(3))); const m = (lo + hi + 1) >> 1; return `if(lt(on,${m + 1}),${tree(k, lo, m - 1)},${tree(k, m, hi)})`; }; // on đếm từ 1
@@ -126,5 +134,5 @@
     }
     return out.join(',');
   }
-  return { MODES, DEFAULT, isOn, optionsOf, plan, at, applyTo, corners, toFf, needZoom };
+  return { MODES, DEFAULT, isOn, optionsOf, plan, at, atSmooth, applyTo, corners, toFf, needZoom };
 });

@@ -9,6 +9,7 @@ const captionAss = require('../renderer/js/caption-ass');
 const fontTools = require('./font-tools');
 const stabilizer = require('./stabilizer');
 const audioFx = require('./audio-fx');
+const videoFx = require('./video-fx');
 const fxPack = require('../renderer/js/fx-pack');
 const adjust = require('../renderer/js/adjust');
 const toolsCore = require('../renderer/js/tools-core');
@@ -281,8 +282,6 @@ function cssMatrix(kind, v) {
 
 function buildColorFilters(clip, w = 1080, h = 1920) {
   const filters = [];
-  if (clip.enhance) filters.push('unsharp=5:5:0.8:5:5:0.0');
-  if (clip.denoiseVideo) filters.push('hqdn3d=1.5:1.5:6:6');
   // Bảng Điều chỉnh: cùng công thức với khung xem trước
   const grade = adjust.colorFfOf(clip);
   if (grade) filters.push(grade);
@@ -404,8 +403,9 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const pre = steady ? Number(motion.scale) : Math.max(0.05, Math.min(2, getMaxScale(clip) * 1.07));
   // Cắt giữa khung khi chia ô: chỉ giữ phần nhìn thấy
   const crop = clip.crop ? { w: Math.max(0.02, Math.min(1, Number(clip.crop.w) || 1)), h: Math.max(0.02, Math.min(1, Number(clip.crop.h) || 1)) } : null;
-  const lw = even(srcW * fit * pre * (crop ? crop.w : 1));
-  const lh = even(srcH * fit * pre * (crop ? crop.h : 1));
+  const [kx, ky] = motionFx.stretchOf(clip);
+  const lw = even(srcW * fit * pre * kx * (crop ? crop.w : 1));
+  const lh = even(srcH * fit * pre * ky * (crop ? crop.h : 1));
 
   const chroma = clip.chromaKey && clip.chromaKey.enabled ? motionFx.buildChromaKeyFfmpegFilter(clip.chromaKey) : '';
   const mask = motionFx.buildMaskFfmpegFilter(clip.mask, lw, lh);
@@ -415,7 +415,6 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
 
   const steadyFf = view.stab && view.stab[clip.id];
   const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
-  if (clip.opticalFlow) head.push(`minterpolate=fps=${fps}:mi_mode=blend`);
   const color = buildColorFilters(clip, srcW * fit * pre, srcH * fit * pre);
   const vig = adjust.vignetteFf(clip);
   const applyVig = () => { if (vig) { parts.push(`[${cur}]${vig}[${key}vg]`); cur = `${key}vg`; } };
@@ -621,8 +620,10 @@ function buildExportCommand(job, srtPath = '') {
   const manyVideos = [...clips, ...overlayClips].filter((c) => c.type !== 'image').length > 6;
   const pushInput = (clip, dur) => {
     if (manyVideos && clip.type !== 'image' && clip.type !== 'audio') args.push('-threads', '2');
-    if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', clip.alphaDecoder);
-    if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', clip.filePath);
+    const pic = clip.type !== 'audio' && clip.fxVideo;
+    if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', pic ? 'libvpx-vp9' : clip.alphaDecoder);
+    if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', pic ? pic.filePath : clip.filePath);
+    else if (pic) args.push('-ss', num(Math.max(0, pic.trimStart - 0.0005), 5), '-t', String(getSourceDuration(clip, dur)), '-i', pic.filePath);
     else args.push('-ss', String(Math.max(0, Number(clip.trimStart) || 0)), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
   const silence = (sec, label) => filterParts.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${sec.toFixed(3)},aformat=sample_fmts=fltp[${label}]`);
@@ -641,11 +642,12 @@ function buildExportCommand(job, srtPath = '') {
   view.fxFiles = job.fxFiles || {};
   view.addInput = (list) => { args.push(...list); return nextInputIdx++; };
   // Tiếng đã xử lý nằm ở tệp riêng, bắt đầu đúng từ đầu clip
-  const soundOf = (clip, i) => (clip.fxAudio ? view.addInput(['-i', clip.fxAudio]) : i);
+  const rawSound = (clip, dur) => { pushInput({ ...clip, type: 'audio' }, dur); return nextInputIdx++; };
+  const soundOf = (clip, i, dur) => (clip.fxAudio ? view.addInput(['-i', clip.fxAudio]) : clip.fxVideo ? rawSound(clip, dur) : i);
   clips.forEach((clip, idx) => {
     buildV1Segment(filterParts, `${idx}:v`, clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
-      filterParts.push(`[${soundOf(clip, idx)}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
+      filterParts.push(`[${soundOf(clip, idx, durs[idx])}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
     } else {
       silence(durs[idx], `a${idx}`);
     }
@@ -725,7 +727,7 @@ function buildExportCommand(job, srtPath = '') {
   const mixLabels = [];
   const pushMixAudio = (clip, inputIndex, dur, label) => {
     const delayMs = Math.max(0, Math.round((Number(clip.start) || 0) * 1000));
-    filterParts.push(`[${soundOf(clip, inputIndex)}:a]${buildAudioFilterForClip(clip, dur, job.targetLoudness)},adelay=${delayMs}|${delayMs}[${label}]`);
+    filterParts.push(`[${soundOf(clip, inputIndex, dur)}:a]${buildAudioFilterForClip(clip, dur, job.targetLoudness)},adelay=${delayMs}|${delayMs}[${label}]`);
     mixLabels.push(`[${label}]`);
   };
 
@@ -946,6 +948,8 @@ async function exportTimelineInner(job, onProgress) {
   job = await attachMediaInfo(job);
   job.stabFilters = await stabilizer.prepareExport(ffmpegBin, job, job.stabDir || path.join(os.tmpdir(), 'capcap_chong_rung'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
+  job = await videoFx.prepareExport(ffmpegBin, job, job.videoFxDir || path.join(os.tmpdir(), 'capcap_hinh'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+  if (Object.keys(job.stabFilters).length) await stabilizer.refit(job, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)));
   job = await audioFx.prepareExport(ffmpegBin, job, job.audioFxDir || path.join(os.tmpdir(), 'capcap_tieng'), (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
   const totalDuration = Math.max(0.5, Number(job.totalDuration) || 1);

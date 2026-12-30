@@ -59,6 +59,7 @@
     volumeDb: setVolume, fadeIn: num('fadeIn', 0, 60), fadeOut: num('fadeOut', 0, 60), normalizeLoudness: bool('normalizeLoudness'), voiceEnhance: bool('voiceEnhance'), voiceFx: str('voiceFx'), voiceMode: str('voiceMode'),
     denoise: (c, v) => { c.denoise = yes(v); c.denoiseMode = plain(v) === 'deep' || plain(v) === 'ky' ? 'deep' : 'fast'; }, dnLevel: num('dnLevel', 0, 100),
     stabilize: (c, v) => { c.stabilize = yes(v); c.stab = { crop: 15, ...(c.stab || {}), mode: pickOf(STAB, v, 'mid') }; },
+    enhance: bool('enhance'), denoiseVideo: bool('denoiseVideo'), opticalFlow: bool('opticalFlow'),
     filter: str('filterPreset'), effect: str('effect'), transition: str('transition'), disabled: bool('disabled'), name: str('name')
   };
   // Khóa điều khiển lệnh, không phải thuộc tính của clip

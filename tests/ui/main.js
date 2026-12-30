@@ -1325,6 +1325,42 @@ const tests = [
     await js(`document.getElementById('btnUndo').click();0`);
     assert.strictEqual(await js(`CapCapTools.context().state.clips[0].adjust.temp || 0`), 0, 'Hoàn tác phải trả lại màu cũ');
   }],
+  ['Nút Nâng cao của Video và Âm thanh: bấm là có tác dụng, xem trước đổi theo', async () => {
+    const src = file('nhieu.mp4');
+    require('child_process').execFileSync(require('../../electron/ffmpeg-engine').resolveBinary('ffmpeg'), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x240:r=25:d=2', '-f', 'lavfi', '-i', 'sine=300:d=2', '-vf', 'noise=alls=30:allf=t', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', '-c:a', 'aac', src]);
+    await js(`(() => { const C = CapCapTools.context(); const S = C.state; S.clips = [];
+      const m = C.addMediaItems([{ name: 'nhieu.mp4', filePath: ${JSON.stringify(src)}, type: 'video', duration: 2, probe: { width: 320, height: 240, hasAudio: true, hasVideo: true, duration: 2, type: 'video' } }])[0];
+      S.clips.push({ id: 'nc', mediaId: m.id, name: m.name, filePath: m.filePath, type: 'video', track: 'V1', start: 0, trimStart: 0, duration: 2, speed: 0.5, scale: 100, opacity: 100, adjust: {}, transition: 'none', hasAudio: true, srcWidth: 320, srcHeight: 240 });
+      C.select(null); C.seek(1); document.getElementById('btnZoomIn').click(); })();0`);
+    await sleep(900);
+    await js(`document.querySelector('[data-clip-id="nc"]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup'));0`);
+    await js(`document.querySelector('[data-itab="video"]').click();0`);
+    const grab = `(() => { const c = document.getElementById('previewCanvas'); return c.getContext('2d').getImageData(0, 0, c.width, c.height).data; })()`;
+    const diff = () => js(`(() => { const d = ${grab}; let n = 0; for (let i = 0; i < d.length; i++) n += Math.abs(d[i] - window._goc[i]); return n / d.length; })()`);
+    const again = async () => { await js('CapCapTools.context().seek(1);0'); await sleep(500); };
+    await again(); await js(`window._goc = ${grab};0`);
+    await js(`document.getElementById('chkVidDenoise').closest('.cc-feature-row').querySelector('.cc-feature-title').click();0`); // bấm vào chữ cũng được
+    await until(() => js(`document.getElementById('dnInfo').textContent === 'Đã áp dụng'`), 'giảm nhiễu', 60000);
+    await again(); assert(await diff() > 0.4, `Giảm nhiễu phải thấy ở xem trước: ${await diff()}`);
+    await js(`document.getElementById('chkVidOptFlow').click();0`);
+    await until(() => js(`document.getElementById('flowInfo').textContent === 'Đã áp dụng'`), 'luồng quang học', 60000);
+    await js(`document.getElementById('chkVidOptFlow').click(); document.getElementById('chkVidDenoise').click();0`);
+    await again();
+    await js(`document.getElementById('chkVidEnh').click();0`);
+    await again(); assert(await diff() > 0.5, 'Cải thiện chất lượng phải thấy rõ');
+    await js(`document.getElementById('chkVidEnh').click(); document.getElementById('inspUniformScale').click();0`);
+    await js(`(() => { const x = document.querySelector('input[type=range][data-stretch="stretchX"]'); x.value = 50; x.dispatchEvent(new Event('input', { bubbles: true })); })();0`);
+    await again(); assert(await diff() > 3, 'Tắt thu phóng đồng nhất phải kéo giãn được');
+    await js(`document.querySelector('[data-itab="audio"]').click();0`);
+    const wave = `(() => { const c = document.querySelector('[data-clip-id="nc"] .tl-v-wave'); return c ? c.toDataURL() : ''; })()`;
+    await until(() => js(`${wave}.length > 400`), 'sóng âm'); await sleep(600);
+    const before = await js(wave);
+    await js(`document.getElementById('chkNormLoud').click();0`);
+    await until(() => js(`document.getElementById('fxInfo').textContent === 'Đã áp dụng'`), 'chuẩn hóa', 30000);
+    await until(async () => (await js(wave)) !== before, 'sóng âm đổi theo tiếng mới');
+    await js(`document.getElementById('chkAudioBypass').click();0`);
+    await until(async () => (await js(wave)) === before, 'nghe gốc thì sóng về như cũ');
+  }],
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

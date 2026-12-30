@@ -709,6 +709,16 @@ ipcMain.handle('audio:fx', async (_e, req) => {
     return { ok: true, filePath: await audioFx.bake(ffmpegBin(), { ...req, mono: info.mono }, audioFxDir()) };
   } catch (err) { return { ok: false, error: err.message }; }
 });
+const videoFx = require('./video-fx');
+const videoFxDir = () => path.join(app.getPath('userData'), 'hinh-xu-ly');
+app.whenReady().then(() => videoFx.prune(videoFxDir()));
+ipcMain.handle('video:fx', async (e, { key, req }) => {
+  try {
+    const send = (percent) => { if (!e.sender.isDestroyed()) e.sender.send('video:fx-progress', { key, percent }); };
+    return { ok: true, ...await videoFx.bake(ffmpegBin(), req, videoFxDir(), ffmpegEngine.probeMedia, send) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('video:fx-cancel', (_e, filePath) => videoFx.cancel(String(filePath || '')));
 ipcMain.handle('stab:analyze', async (e, req) => {
   try {
     const send = (percent) => { if (!e.sender.isDestroyed()) e.sender.send('stab:progress', { key: req.key, percent }); };
@@ -721,6 +731,7 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
   try {
     job.stabDir = stabDir();
     job.audioFxDir = audioFxDir();
+    job.videoFxDir = videoFxDir();
     const res = await ffmpegEngine.exportTimeline(job, (progress) => {
       if (!mainWindow || mainWindow.isDestroyed()) return;
       mainWindow.setProgressBar(progress.percent / 100);

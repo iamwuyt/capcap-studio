@@ -90,6 +90,8 @@ const jsFiles = [
   'renderer/js/bridge-assets.js',
   'renderer/js/review.js',
   'renderer/js/adjust.js',
+  'renderer/js/video-fx.js',
+  'electron/video-fx.js',
   'electron/claude-bridge/actions.js',
   'renderer/js/app.js'
 ];
@@ -333,6 +335,23 @@ const vFilter = ffmpegEngine.buildVideoFilterForClip({
   adjust: { temp: 20, tint: -10, saturation: 15, exposure: 12, contrast: 10, highlights: 5, shadows: 8, whites: 4, blacks: -4, brilliance: 6, sharpen: 25, clarity: 15, grain: 10, fade: 5, vignette: 20 }
 }, 1080, 1920, 30);
 assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=') && vFilter.includes('gblur=') && vFilter.includes('mix=inputs=2') && vFilter.includes('vignette=') && vFilter.includes('reverse'));
+
+// Giảm nhiễu, luồng quang học: dựng ra tệp riêng rồi thay phần hình, tiếng vẫn lấy từ tệp gốc
+{
+  const VideoFx = require('../renderer/js/video-fx');
+  const { flowRate } = require('../electron/video-fx');
+  const mfx = require('../renderer/js/motion-fx-engine');
+  const c = { type: 'video', filePath: 'a.mp4', opticalFlow: true, speed: 0.5, trimStart: 3.2, duration: 2 };
+  assert(VideoFx.needs(c) && !VideoFx.needs({ ...c, opticalFlow: false }) && !VideoFx.needs({ type: 'image', filePath: 'a', opticalFlow: true }));
+  const q = VideoFx.request(c, { from: 3.2, dur: 1 }, 30, mfx);
+  assert(q.rate === 60 && q.from <= 2.95 && q.to >= 4.45);
+  assert(flowRate({ rate: 60 }, { fps: 30 }) === 60 && flowRate({ rate: 30 }, { fps: 30 }) === 0 && flowRate({ rate: 300 }, { fps: 30 }) === 240);
+  assert.deepStrictEqual(mfx.stretchOf({ uniformScale: false, stretchX: 50 }), [0.5, 1]);
+  assert.deepStrictEqual(mfx.stretchOf({ stretchX: 50 }), [1, 1]);
+  const cmd = ffmpegEngine.buildExportCommand({ width: 1080, height: 1920, fps: 30, codec: 'libx264', outputPath: 'o.mp4', audioClips: [], videoClips: [{ ...c, start: 0, hasAudio: true, fxVideo: { filePath: 'moi.mp4', trimStart: 0.2, rate: 60 } }] });
+  const [pic, raw] = [cmd.indexOf('moi.mp4'), cmd.indexOf('a.mp4')];
+  assert(pic > 0 && raw > pic && cmd[cmd.indexOf('-filter_complex') + 1].includes('[1:a]') && !cmd[cmd.indexOf('-filter_complex') + 1].includes('[0:a]'));
+}
 
 // Bảng Điều chỉnh: mỗi thanh tác động đúng vùng sáng tối của nó, hạt đi bằng lớp dựng sẵn
 {

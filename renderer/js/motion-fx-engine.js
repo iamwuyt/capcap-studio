@@ -1,5 +1,7 @@
 /* CapCap Studio - Stage 3 Motion & FX Engine (Keyframes, Compound Clip, Speed Ramp, Mask, Chroma Key) */
 (function initCapCapMotionFx(root) {
+  // Thu phóng riêng bề rộng và bề cao khi tắt Thu phóng đồng nhất
+  const stretchOf = (c) => (c.uniformScale === false ? [c.stretchX, c.stretchY].map((v) => Math.max(0.1, Math.min(3, (Number(v) || 100) / 100))) : [1, 1]);
   const SPEED_RAMP_PRESETS = [
     { id: 'none', label: 'Đều', points: [[0, 1], [1, 1]] },
     { id: 'montage', label: 'Montage', points: [[0, 2.2], [0.25, 0.55], [0.7, 0.6], [1, 2.4]] },
@@ -333,6 +335,7 @@
     groupClipsToCompound,
     ungroupCompoundClip,
     getSpeedAtProgress,
+    stretchOf,
     mapSpeedRampTime,
     buildSpeedRampFfmpegExpr,
     buildSpeedRampAudioFilter,

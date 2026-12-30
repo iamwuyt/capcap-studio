@@ -9,6 +9,7 @@
   const Stab = window.CapCapStabilize;
   const Adjust = window.CapCapAdjust;
   const AudioFx = window.CapCapAudioFx;
+  const VideoFx = window.CapCapVideoFx;
   const Fonts = window.CapCapFonts;
   const CaptionSplit = window.CapCapCaptionSplit;
   const Catalog = window.CapCapCatalog;
@@ -2947,6 +2948,8 @@
             <span class="cc-label">Thu phóng đồng nhất</span>
             <label class="cc-switch"><input type="checkbox" id="inspUniformScale" ${clip.uniformScale !== false ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
+          ${clip.uniformScale === false ? [['stretchX', 'Rộng'], ['stretchY', 'Cao']].map(([k, n]) => `
+          <div class="cc-row"><span class="cc-label">${n}</span><input type="range" class="cc-slider" data-stretch="${k}" min="10" max="300" value="${Number(clip[k]) || 100}" /><input type="number" class="cc-num-box" data-stretch="${k}" min="10" max="300" value="${Number(clip[k]) || 100}" /></div>`).join('') : ''}
           <div class="cc-row">
             <span class="cc-label">Vị trí</span>
             <span style="color:var(--text-muted);font-size:11px;">X</span>
@@ -3024,7 +3027,7 @@
         <div class="cc-section">
           <div class="cc-sec-head"><span class="cc-sec-title">Nâng cao</span></div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Ổn định hình ảnh</span><span class="cc-feature-sub" id="stabInfo"></span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">Ổn định hình ảnh</span><span class="cc-feature-sub" id="stabInfo">${clip.type === 'video' ? '' : 'Chỉ dùng cho video'}</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkVidStab" ${clip.stabilize ? 'checked' : ''} ${clip.type === 'video' ? '' : 'disabled'} /><span class="cc-switch-slider"></span></label>
           </div>
           ${Stab.isOn(clip) ? `
@@ -3035,18 +3038,18 @@
             <label class="cc-switch"><input type="checkbox" id="chkVidEnh" ${clip.enhance ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Giảm nhiễu hình ảnh</span><span class="cc-feature-sub">Làm mịn hạt nhiễu thiếu sáng hqdn3d</span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">Giảm nhiễu hình ảnh</span><span class="cc-feature-sub" id="dnInfo">Làm mịn hạt nhiễu khi quay thiếu sáng</span></div>
             <label class="cc-switch"><input type="checkbox" id="chkVidDenoise" ${clip.denoiseVideo ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Luồng quang học</span><span class="cc-feature-sub">Bù chuyển động mượt khi thay đổi tốc độ</span></div>
-            <label class="cc-switch"><input type="checkbox" id="chkVidOptFlow" ${clip.opticalFlow ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
+            <div class="cc-feature-info"><span class="cc-feature-title">Luồng quang học</span><span class="cc-feature-sub" id="flowInfo">${clip.type === 'video' ? 'Chèn thêm khung để làm chậm vẫn mượt' : 'Chỉ dùng cho video'}</span></div>
+            <label class="cc-switch"><input type="checkbox" id="chkVidOptFlow" ${clip.opticalFlow ? 'checked' : ''} ${clip.type === 'video' ? '' : 'disabled'} /><span class="cc-switch-slider"></span></label>
           </div>
           <div class="cc-feature-row">
-            <div class="cc-feature-info"><span class="cc-feature-title">Xóa bằng AI</span><span class="cc-feature-sub">Đánh dấu tách nền hoặc xóa vật thể bằng AI</span></div>
+            <div class="cc-feature-info"><span class="cc-feature-title">Xóa bằng AI</span><span class="cc-feature-sub" id="aiRemInfo">Tách người hoặc vật khỏi nền</span></div>
             <div style="display:flex;align-items:center;gap:4px;">
               <button class="cc-icon-btn" id="btnResetAiRem" title="Đặt lại"><em class="ic ic-reset"></em></button>
-              <label class="cc-switch"><input type="checkbox" id="chkVidAiRem" ${clip.origin ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
+              <label class="cc-switch"><input type="checkbox" id="chkVidAiRem" ${clip.origin || _aiRem === clip.id ? 'checked' : ''} /><span class="cc-switch-slider"></span></label>
             </div>
           </div>
         </div>
@@ -3055,7 +3058,11 @@
       const syncScale = (v) => { clip.scale = Math.max(10, Math.min(300, Number(v) || 100)); $('inspScale').value = clip.scale; $('inspScaleNum').value = clip.scale; renderPreview(); };
       $('inspScale').addEventListener('input', (e) => syncScale(e.target.value));
       $('inspScaleNum').addEventListener('change', (e) => syncScale(e.target.value));
-      $('inspUniformScale').addEventListener('change', (e) => { clip.uniformScale = e.target.checked; });
+      $('inspUniformScale').addEventListener('change', (e) => { pushHistory('Thu phóng đồng nhất'); clip.uniformScale = e.target.checked; renderInspector(); renderPreview(); });
+      bodyEl.querySelectorAll('input[data-stretch]').forEach((inp) => {
+        inp.addEventListener('pointerdown', () => pushHistory('Thu phóng'));
+        inp.addEventListener(inp.type === 'range' ? 'input' : 'change', () => { const k = inp.dataset.stretch; clip[k] = Math.max(10, Math.min(300, Number(inp.value) || 100)); bodyEl.querySelectorAll(`input[data-stretch="${k}"]`).forEach((x) => { x.value = clip[k]; }); scheduleAutosave(); renderPreview(); });
+      });
       $('inspPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; renderPreview(); });
       $('inspPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; renderPreview(); });
       $('inspRot').addEventListener('input', (e) => { clip.rotation = Number(e.target.value) || 0; renderInspector(); renderPreview(); });
@@ -3090,7 +3097,7 @@
       $('chkChromaKey')?.addEventListener('change', updateChroma);
       $('inspChromaColor')?.addEventListener('input', updateChroma);
       $('inspChromaSim')?.addEventListener('input', updateChroma);
-      $('btnResetVidTrans').addEventListener('click', () => { clip.scale = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; clip.flipH = false; clip.flipV = false; clip.keyframes = []; renderTimeline(); renderInspector(); renderPreview(); });
+      $('btnResetVidTrans').addEventListener('click', () => { clip.scale = 100; clip.stretchX = 100; clip.stretchY = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; clip.flipH = false; clip.flipV = false; clip.keyframes = []; renderTimeline(); renderInspector(); renderPreview(); });
       bodyEl.querySelectorAll('[data-valign]').forEach((b) => {
         b.addEventListener('click', () => {
           const a = b.dataset.valign;
@@ -3126,18 +3133,27 @@
       $('stabCrop')?.addEventListener('input', (e) => setCrop(e.target.value));
       $('stabCropNum')?.addEventListener('change', (e) => setCrop(e.target.value));
       showStab();
-      $('chkVidEnh').addEventListener('change', (e) => { clip.enhance = e.target.checked; renderPreview(); });
-      $('chkVidDenoise').addEventListener('change', (e) => { clip.denoiseVideo = e.target.checked; });
-      $('chkVidOptFlow').addEventListener('change', (e) => { clip.opticalFlow = e.target.checked; });
-      // Bật: tách nền thật bằng AI trên máy. Tắt: trả lại tệp gốc
-      const backToOrigin = () => { if (!clip.origin) return; pushHistory('Về bản gốc'); const { origin } = clip; delete clip.origin; Object.assign(clip, origin); refreshAll(); };
+      const flip = (id, key, label, types) => $(id).addEventListener('change', (e) => {
+        const on = e.target.checked;
+        pushHistory(label);
+        const list = getSelectedClips().filter((c) => types.includes(c.type));
+        (list.includes(clip) ? list : [clip]).forEach((c) => { c[key] = on; if (!on && key !== 'enhance' && api && api.videoFx) api.videoFx.cancel(c.filePath); });
+        scheduleAutosave(); renderPreview(); showPic();
+      });
+      flip('chkVidEnh', 'enhance', 'Cải thiện chất lượng', ['video', 'image']);
+      flip('chkVidDenoise', 'denoiseVideo', 'Giảm nhiễu hình ảnh', ['video', 'image']);
+      flip('chkVidOptFlow', 'opticalFlow', 'Luồng quang học', ['video']);
+      showPic();
+      // Bật: tách nền thật bằng AI trên máy. Tắt: dừng hoặc trả lại tệp gốc
+      const backToOrigin = () => { if (_aiRem) Tools.stop(); if (!clip.origin) return; pushHistory('Về bản gốc'); const { origin } = clip; delete clip.origin; Object.assign(clip, origin); refreshAll(); };
       $('chkVidAiRem').addEventListener('change', async (e) => {
         if (!e.target.checked) return backToOrigin();
         if (Tools.busy()) { e.target.checked = false; return showToast('Đang có một công cụ chạy'); }
-        setActiveTab('tools');
-        await Tools.run(clip.type === 'image' ? 'xoa-nen-anh' : 'xoa-nen-video', {});
+        _aiRem = clip.id;
+        try { await Tools.run(clip.type === 'image' ? 'xoa-nen-anh' : 'xoa-nen-video', {}); } finally { _aiRem = ''; }
         renderInspector();
       });
+      showAiRem();
       $('btnResetAiRem').addEventListener('click', backToOrigin);
       return;
     }
@@ -3263,7 +3279,7 @@
       $('inspFadeOut').addEventListener('input', (e) => syncFo(e.target.value));
       $('inspFadeOutNum').addEventListener('change', (e) => syncFo(e.target.value));
       $('btnResetAudioBasic').addEventListener('click', () => { clip.audioBasicEnabled = true; clip.volumeDb = 0; clip.volume = 100; clip.fadeIn = 0; clip.fadeOut = 0; renderInspector(); repaintWave(clip); renderPreview(); });
-      const refreshLiveFx = () => { scheduleAutosave(); showFx(); };
+      const refreshLiveFx = () => { scheduleAutosave(); showFx(); repaintWave(clip); };
       // Chỉnh mức của một bộ lọc đang tắt thì bật luôn bộ lọc đó, để kéo là có tác dụng
       const needDenoise = () => { if (!clip.denoise) { clip.denoise = true; $('selDenoise').value = clip.denoiseMode === 'deep' ? 'deep' : 'fast'; } };
       const needVoice = () => { if (!clip.voiceEnhance) { clip.voiceEnhance = true; $('chkVoiceEnh').checked = true; } };
@@ -3509,10 +3525,20 @@
     const m = state.mediaLibrary.find((x) => x.id === clip.mediaId);
     const wave = m ? AudioTools.getWave(m.id, m.filePath, getMediaSrc(m), scheduleTimelineRefresh) : null;
     const muted = (state.trackState[clip.track] || {}).muted || clip.audioBasicEnabled === false;
-    const gain = muted ? 0 : Number(clip.volumeDb) <= -59.5 ? 0 : (clip.volume ?? 100) / 100;
-    AudioTools.drawClipWave(canvas, wave, clip, clip.duration * state.pxPerSec, (t) => gain * Playback.fadeGain(clip, t) * (clip.duck ? Core.duckGain(clip.duck, clip.start + t) : 1),
+    const job = clip.audioBypass ? null : fxPeek(clip);
+    const wet = job && job.url ? AudioTools.getWave(`fx:${job.path}`, job.path, job.url, () => repaintWave(clip)) : null;
+    const lift = wet && wave && wave.peak ? wet.peak / wave.peak : 1;
+    const gain = lift * (muted ? 0 : Number(clip.volumeDb) <= -59.5 ? 0 : (clip.volume ?? 100) / 100);
+    AudioTools.drawClipWave(canvas, wet || wave, wet ? { ...clip, trimStart: 0 } : clip, clip.duration * state.pxPerSec, (t) => gain * Playback.fadeGain(clip, t) * (clip.duck ? Core.duckGain(clip.duck, clip.start + t) : 1),
       clip.type === 'audio' ? '#6fb4ee' : 'rgba(130, 245, 250, 0.72)');
   }
+  // Bấm vào đâu trên hàng tính năng cũng bật tắt được, không cần trúng đúng công tắc nhỏ
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest && e.target.closest('.cc-feature-row');
+    if (!row || e.target.closest('label, button, select, input')) return;
+    const box = row.querySelector('.cc-switch input');
+    if (box && !box.disabled) box.click();
+  });
   function repaintWave(clip) {
     const el = $('tracksContainer').querySelector(`[data-clip-id="${CSS.escape(clip.id)}"]`);
     if (el) paintWave(el.querySelector('.tl-wave-canvas, .tl-v-wave'), clip);
@@ -4104,13 +4130,16 @@
   function drawClipFrame(target, clip, el, x, y, w, h) {
     const job = el instanceof HTMLVideoElement ? stabJob(clip) : null;
     if (!job || !job.data) return drawFrame(target, el, x, y, w, h);
-    const { img, sec } = el.paused ? { img: el, sec: el.currentTime } : grabFrame(el, w, h);
+    const { img, sec: shown } = el.paused ? { img: el, sec: el.currentTime } : grabFrame(el, w, h);
+    const pic = picPeek(clip);
+    const swapped = pic && pic.url && el.src === new URL(pic.url, location.href).href;
+    const sec = shown + (swapped ? pic.from : 0);
     target.save();
     target.beginPath();
     target.rect(x, y, w, h);
     target.clip();
     target.translate(x + w / 2, y + h / 2);
-    Stab.applyTo(target, Stab.at(Stab.plan(job.data, Stab.optionsOf(clip)), sec), w, h);
+    Stab.applyTo(target, (swapped && pic.rate ? Stab.atSmooth : Stab.at)(Stab.plan(job.data, Stab.optionsOf(clip)), sec), w, h);
     drawFrame(target, img, -w / 2, -h / 2, w, h);
     target.restore();
   }
@@ -4896,7 +4925,7 @@
         job.start = null;
         const o = AudioFx.optionsOf(clip);
         api.audioFx({ clip: { filePath: clip.filePath, ...o, denoise: Boolean(o.denoise), denoiseMode: o.denoise, normalizeLoudness: o.normalize }, from, dur, target }).then((r) => {
-          if (r.ok) job.url = toFileUrl(r.filePath); else { job.error = r.error; showToast(`Chưa xử lý được tiếng: ${r.error}`); }
+          if (r.ok) { job.path = r.filePath; job.url = toFileUrl(r.filePath); getFlatClips().filter((c) => fxPeek(c) === job).forEach(repaintWave); } else { job.error = r.error; showToast(`Chưa xử lý được tiếng: ${r.error}`); }
           showFx();
           if (state.isPlaying) syncPlaybackMedia(true);
         });
@@ -4919,15 +4948,80 @@
     const clip = getSelectedClip();
     if (!box || !clip) return;
     const job = fxJob(clip);
-    box.textContent = !job ? '' : job.error ? 'Không xử lý được' : clip.audioBypass ? 'Đang nghe tiếng gốc' : job.url ? 'Đã áp dụng' : 'Đang xử lý…';
+    const media = state.mediaLibrary.find((m) => m.id === clip.mediaId);
+    box.textContent = clip.hasAudio === false || (media && media.hasAudio === false) ? 'Clip không có tiếng' : !job ? (clip.audioBypass ? 'Chưa bật mục nào để so sánh' : '') : job.error ? 'Không xử lý được' : clip.audioBypass ? 'Đang nghe tiếng gốc' : job.url ? 'Đã áp dụng' : 'Đang xử lý…';
   }
+  // ===== HÌNH ĐÃ XỬ LÝ =====
+  // Giảm nhiễu và luồng quang học: dựng thành tệp rồi chiếu thay hình gốc, đúng tệp đó sẽ được xuất
+  const picStore = new Map();
+  let _picTimer = null;
+  const picReq = (clip) => (VideoFx.needs(clip) && api && api.videoFx ? VideoFx.request(clip, fxRange(clip), state.project.fps || 30, MotionFx) : null);
+  function picPeek(clip) { const req = picReq(clip); return req ? picStore.get(JSON.stringify(req)) || null : null; }
+  function picJob(clip) {
+    const req = picReq(clip);
+    if (!req) return null;
+    const key = JSON.stringify(req);
+    let job = picStore.get(key);
+    if (job) return job;
+    job = { percent: 0 };
+    picStore.set(key, job);
+    job.start = () => {
+      job.start = null;
+      api.videoFx.bake(key, req).then(async (r) => {
+        if (!r.ok) {
+          if (r.error === 'Đã hủy') picStore.delete(key); else { job.error = r.error; showToast(`Chưa xử lý được hình: ${r.error}`); }
+        } else if (r.skip) job.skip = true;
+        else {
+          Object.assign(job, { from: r.from, rate: r.rate });
+          const url = toFileUrl(r.filePath);
+          if (req.type === 'image') { const img = new Image(); img.src = url; await img.decode().catch(() => {}); job.img = img; }
+          job.url = url;
+        }
+        showPic();
+        renderPreview();
+        if (state.isPlaying) syncPlaybackMedia(true);
+      });
+    };
+    clearTimeout(_picTimer);
+    _picTimer = setTimeout(() => {
+      const live = new Set(getFlatClips().map(picPeek).filter(Boolean));
+      for (const [k, j] of picStore) if (j.start) { if (live.has(j)) j.start(); else picStore.delete(k); }
+    }, 350);
+    return job;
+  }
+  if (api && api.videoFx) api.videoFx.onProgress((d) => { const job = picStore.get(d.key); if (job) { job.percent = d.percent; showPic(); } });
+  function showPic() {
+    const clip = getSelectedClip();
+    if (!clip || !$('dnInfo')) return;
+    const job = picJob(clip);
+    const word = !job ? '' : job.error ? 'Không xử lý được' : job.url ? 'Đã áp dụng' : `Đang xử lý ${job.percent}%`;
+    $('dnInfo').textContent = clip.denoiseVideo && word ? word : 'Làm mịn hạt nhiễu khi quay thiếu sáng';
+    if (clip.type === 'video') $('flowInfo').textContent = !clip.opticalFlow || !word ? 'Chèn thêm khung để làm chậm vẫn mượt' : job.skip || (job.url && !job.rate) ? 'Hãy giảm tốc độ dưới 1x để thấy' : word;
+  }
+  // Clip đang tách nền bằng công tắc trong bảng Video
+  let _aiRem = '';
+  function showAiRem() {
+    const box = $('aiRemInfo');
+    const clip = getSelectedClip();
+    if (!box || !clip) return;
+    const s = _aiRem === clip.id ? Tools.status() : null;
+    box.textContent = s ? `${s.note}${s.value === null || s.value === undefined ? '…' : ` ${Math.round(s.value * 100)}%`}` : clip.origin ? 'Đã áp dụng' : 'Tách người hoặc vật khỏi nền';
+  }
+  function playVideo(clip) {
+    const job = clip.type === 'video' && !clip.disabled ? picJob(clip) : null;
+    return job && job.url ? { ...clip, fxUrl: job.url, trimStart: Math.max(0, (Number(clip.trimStart) || 0) - job.from), fromPic: true } : clip;
+  }
+
   // Danh sách clip cho bộ phát: clip có tiếng đã xử lý thì tắt tiếng gốc và phát kèm tệp mới
   function playbackClips() {
     return getFlatClips().flatMap((c) => {
       const job = AudioFx.needs(c) && !c.disabled ? fxJob(c) : null;
-      if (!job || !job.url || c.audioBypass) return [c];
-      const sound = { ...c, id: `${c.id}~tieng`, type: 'audio', fxUrl: job.url, trimStart: 0 };
-      return c.type === 'audio' ? [sound] : [{ ...c, audioBasicEnabled: false }, sound];
+      const v = playVideo(c);
+      const media = v.fromPic ? state.mediaLibrary.find((m) => m.id === c.mediaId) : null;
+      const wet = job && job.url && !c.audioBypass;
+      if (!wet && (!v.fromPic || !media || media.hasAudio === false)) return [v];
+      const sound = { ...c, id: `${c.id}~tieng`, type: 'audio', ...(wet ? { fxUrl: job.url, trimStart: 0 } : { fxUrl: getMediaSrc(media) }) };
+      return c.type === 'audio' ? [sound] : [{ ...v, audioBasicEnabled: false }, sound];
     });
   }
 
@@ -4956,8 +5050,8 @@
   // Ảnh dùng chung một phần tử, video mỗi clip một trình phát
   function getClipVisual(clip) {
     if (clip._frame) return clip._frame;
-    if (clip.type !== 'video') return state.mediaElements.get(clip.mediaId);
-    return getPlayback().get(clip.id) || getPlayback().ensure(clip) || state.mediaElements.get(clip.mediaId);
+    if (clip.type !== 'video') { const job = clip.type === 'image' ? picJob(clip) : null; return (job && job.img) || state.mediaElements.get(clip.mediaId); }
+    return getPlayback().get(clip.id) || getPlayback().ensure(playVideo(clip)) || state.mediaElements.get(clip.mediaId);
   }
 
   // Clip V1 có chuyển tiếp thuộc gói mở rộng và nối liền clip trước: trả về clip trước cùng số khung chuyển
@@ -5067,8 +5161,9 @@
 
         const kfVal = MotionFx ? MotionFx.evaluateKeyframes(activeVideo, localT) : { posX: Number(activeVideo.posX) || 0, posY: Number(activeVideo.posY) || 0, scale: Number(activeVideo.scale) || 100, opacity: activeVideo.opacity ?? 100 };
         const fitScale = Math.min(canvas.width / srcW, canvas.height / srcH) * ((kfVal.scale || 100) / 100) * animScale;
-        const drawW = srcW * fitScale;
-        const drawH = srcH * fitScale;
+        const [kx, ky] = MotionFx ? MotionFx.stretchOf(activeVideo) : [1, 1];
+        const drawW = srcW * fitScale * kx;
+        const drawH = srcH * fitScale * ky;
         const cx = canvas.width / 2 + (Number(kfVal.posX) || 0) + animX;
         const cy = canvas.height / 2 + (Number(kfVal.posY) || 0) + animY;
         ctx.save();
@@ -5615,7 +5710,8 @@
       flipH: c.flipH, flipV: c.flipV, opacity: c.opacity, blendMode: c.blendMode,
       filterPreset: c.filterPreset, effect: c.effect, adjust: c.adjust,
       lutPath: c.lutPath || '', lutName: c.lutName || '', lutIntensity: c.lutIntensity, mask: c.mask, chromaKey: c.chromaKey, blendEnabled: c.blendEnabled,
-      enhance: c.enhance, denoiseVideo: c.denoiseVideo, stabilize: c.stabilize, stab: c.stab && { mode: c.stab.mode, crop: c.stab.crop },
+      uniformScale: c.uniformScale, stretchX: c.stretchX, stretchY: c.stretchY,
+      enhance: c.enhance, denoiseVideo: c.denoiseVideo, opticalFlow: c.opticalFlow, stabilize: c.stabilize, stab: c.stab && { mode: c.stab.mode, crop: c.stab.crop },
       volumeDb: c.volumeDb, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed,
       normalizeLoudness: c.normalizeLoudness, voiceEnhance: c.voiceEnhance, voiceMode: c.voiceMode, voiceAmt: c.voiceAmt, voiceFx: c.voiceFx, denoise: c.denoise, denoiseMode: c.denoiseMode, dnLevel: c.dnLevel, hpFreq: c.hpFreq
     }));
@@ -7548,7 +7644,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   function initTools() {
     if (!api || !api.tools) return;
     Tools.init({
-      state, api, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
+      state, api, onToolProgress: () => showAiRem(), callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
       paintDemo: (kind, ...a) => DEMO_PAINT[kind](...a), fontsOfMotion: Motion.fontsOf, loadFonts: Fonts.loadAll,
       toast: showToast,
       refresh: refreshAll,
