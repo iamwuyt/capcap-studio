@@ -1,7 +1,7 @@
-/* CapCap Studio - 78 cảnh Motion Graphics có đạo cụ: thẻ, bảng, đồ vật... mọi chữ, phông và màu đều sửa được */
+/* FrameLab Studio - 78 cảnh Motion Graphics có đạo cụ: thẻ, bảng, đồ vật... mọi chữ, phông và màu đều sửa được */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-graphics'), require('./caption-ass'));
-  else root.CapCapMotionScenes = factory(root.CapCapMotion, root.CapCapCaptionAss);
+  else root.FrameLabMotionScenes = factory(root.FrameLabMotion, root.FrameLabCaptionAss);
 })(typeof self !== 'undefined' ? self : this, function (Motion, CaptionAss) {
   const TAU = Math.PI * 2;
   const cl = (v) => Math.max(0, Math.min(1, v));

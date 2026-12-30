@@ -1,5 +1,5 @@
-/* CapCap Studio - Kho chung: tài nguyên của người dùng, dùng lại được ở mọi dự án (D:\CapCap\Kho-chung) */
-(function initCapCapSharedAssets(root) {
+/* FrameLab Studio - Kho chung: tài nguyên của người dùng, dùng lại được ở mọi dự án (D:\FrameLab\Kho-chung) */
+(function initFrameLabSharedAssets(root) {
   const CATEGORIES = [
     { id: 'all', label: 'Tất cả' },
     { id: 'audio', label: 'Nhạc' },
@@ -17,7 +17,7 @@
   const PAGE = 120;
   const FEW = 6;
 
-  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.CapCapHtml).escapeHtml;
+  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.FrameLabHtml).escapeHtml;
   const fileUrl = (fp) => `file:///${String(fp).replace(/\\/g, '/').replace(/^\/+/, '').split('/').map((seg, i) => (i === 0 && /^[A-Za-z]:$/.test(seg) ? seg : encodeURIComponent(seg))).join('/')}`;
 
   function classifyAsset(fileName, folderCategory) {
@@ -144,5 +144,5 @@
 
   const exported = { CATEGORIES, classifyAsset, filterAssets, searchAssets, titleOf, renderSharedPanel, view };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapSharedAssets = exported;
+  else root.FrameLabSharedAssets = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

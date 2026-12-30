@@ -1,7 +1,7 @@
-/* CapCap Studio - 200 bộ lọc màu: phim Fujifilm, Kodak, các hãng phim khác, đen trắng, điện ảnh, vintage. Mô phỏng theo đặc tính từng loại, không phải LUT của hãng */
+/* FrameLab Studio - 200 bộ lọc màu: phim Fujifilm, Kodak, các hãng phim khác, đen trắng, điện ảnh, vintage. Mô phỏng theo đặc tính từng loại, không phải LUT của hãng */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'));
-  else factory(root.CapCapFxPack);
+  else factory(root.FrameLabFxPack);
 })(typeof self !== 'undefined' ? self : this, function (X) {
   const { grade, toneMap } = X.kit;
   // Tên | bão hòa, tương phản, sáng, gamma, nhấc đen, hạ trắng | vùng tối | vùng giữa | vùng sáng (đỏ lục lam) | trộn kênh. Đơn vị phần trăm.

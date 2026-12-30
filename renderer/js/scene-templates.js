@@ -1,8 +1,8 @@
-/* CapCap Studio - Cảnh mẫu của Xưởng cảnh: mỗi mẫu là một hàm nhận chữ, ảnh, bảng màu rồi trả về mã cảnh.
+/* FrameLab Studio - Cảnh mẫu của Xưởng cảnh: mỗi mẫu là một hàm nhận chữ, ảnh, bảng màu rồi trả về mã cảnh.
    Dùng được khi chưa có AI, và là khung để AI chỉ cần điền chữ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapScenes = factory();
+  else root.FrameLabScenes = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const esc = (v) => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const lines = (v, max = 8) => (Array.isArray(v) ? v : String(v || '').split('\n')).map((x) => String(x).trim()).filter(Boolean).slice(0, max);

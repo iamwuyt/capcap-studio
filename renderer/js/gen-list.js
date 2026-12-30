@@ -1,7 +1,7 @@
-/* CapCap Studio - Danh sách nền tảng tạo ảnh, video, giọng; phần mềm nối thêm; trang ý tưởng. Chỉ là dữ liệu */
+/* FrameLab Studio - Danh sách nền tảng tạo ảnh, video, giọng; phần mềm nối thêm; trang ý tưởng. Chỉ là dữ liệu */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapGenList = factory();
+  else root.FrameLabGenList = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const PAID = 'Nền tảng tính tiền theo lượt trên tài khoản của bạn.';
   // models: gợi ý, ô nhập nhận mọi tên khác nên model mới ra dùng được ngay
@@ -78,7 +78,7 @@
     },
     {
       id: 'openfilm', name: 'OpenFilm', line: 'Dựng phim bằng AI', repo: 'openfilm/openfilm', by: 'MIT', cmd: 'npx -y openfilm@latest mcp', site: 'https://openfilm.dev/',
-      desc: 'Phần mềm dựng video cho AI, có trình sửa riêng. Nối vào để CapCap và Agent mở dự án OpenFilm, chạy bản dựng rồi lấy video về đây.',
+      desc: 'Phần mềm dựng video cho AI, có trình sửa riêng. Nối vào để FrameLab và Agent mở dự án OpenFilm, chạy bản dựng rồi lấy video về đây.',
       steps: ['Cài Node.js từ nodejs.org.', 'Bấm <b>Kết nối</b>. Muốn sửa bằng tay thì cài thêm app OpenFilm.']
     },
     {
@@ -88,12 +88,12 @@
     },
     {
       id: 'scarlet', name: 'Scarlet', line: 'Sửa video qua trò chuyện', repo: 'Forward-Future/scarlet', by: 'MIT', cmd: 'scarlet-engine mcp', site: 'https://github.com/Forward-Future/scarlet/releases/latest', path: true,
-      desc: 'Trình sửa video AI cho Windows, Mac, Linux. Nối vào để lấy bản dựng của Scarlet về CapCap hoặc nhờ Agent dùng cả hai.',
+      desc: 'Trình sửa video AI cho Windows, Mac, Linux. Nối vào để lấy bản dựng của Scarlet về FrameLab hoặc nhờ Agent dùng cả hai.',
       steps: ['Tải, cài và mở Scarlet.', 'Bấm <b>Kết nối</b>. Tệp <b>scarlet-engine.exe</b> thường nằm trong thư mục Scarlet của AppData, Local.']
     },
     {
       id: 'openscreen', name: 'OpenScreen', line: 'Quay màn hình có phóng to', repo: 'siddharthvaddem/openscreen', by: 'MIT', site: 'https://github.com/siddharthvaddem/openscreen/releases', cmd: '',
-      desc: 'Quay màn hình tự phóng to chỗ bấm chuột, nền đẹp, con trỏ mượt. Không có cổng nối: xuất MP4 rồi kéo vào Tệp phương tiện. Quay nhanh không cần phóng to thì dùng nút Ghi có sẵn trong CapCap.',
+      desc: 'Quay màn hình tự phóng to chỗ bấm chuột, nền đẹp, con trỏ mượt. Không có cổng nối: xuất MP4 rồi kéo vào Tệp phương tiện. Quay nhanh không cần phóng to thì dùng nút Ghi có sẵn trong FrameLab.',
       steps: ['Bấm <b>Trang tải</b>, chọn bản .exe mới nhất.', 'Quay, chỉnh, xuất MP4.', 'Kéo tệp MP4 vào <b>Tệp phương tiện</b> của dự án.']
     }
   ];

@@ -46,9 +46,9 @@ jobs:
       - name: Đóng gói cập nhật nhẹ và mở thử
         run: |
           node scripts/build-light.js "$VERSION"
-          node tests/light-boot.js dist/win-unpacked/CapCap.exe "$(node scripts/build-light.js 99.0.0 thu)" 99.0.0
+          node tests/light-boot.js dist/win-unpacked/FrameLab.exe "$(node scripts/build-light.js 99.0.0 thu)" 99.0.0
       - name: Tạo bản phát hành
         run: |
           ls -la dist
-          gh release create "v$VERSION" "dist/CapCap-Setup-$VERSION.exe" "dist/CapCap-Setup-$VERSION.exe.blockmap" dist/CapCap.exe dist/latest.yml dist/CapCap-goi-*.asar \
-            --target "$GITHUB_SHA" --title "CapCap Studio v$VERSION" --generate-notes --latest
+          gh release create "v$VERSION" "dist/FrameLab-Setup-$VERSION.exe" "dist/FrameLab-Setup-$VERSION.exe.blockmap" dist/FrameLab.exe dist/latest.yml dist/CapCap-goi-*.asar \
+            --target "$GITHUB_SHA" --title "FrameLab Studio v$VERSION" --generate-notes --latest

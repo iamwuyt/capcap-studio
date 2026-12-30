@@ -1,7 +1,7 @@
-/* CapCap Studio - Lựa chọn xử lý hình dựng sẵn ra tệp: giảm nhiễu, luồng quang học. Bảng điều khiển, xem trước và bản xuất dùng chung */
+/* FrameLab Studio - Lựa chọn xử lý hình dựng sẵn ra tệp: giảm nhiễu, luồng quang học. Bảng điều khiển, xem trước và bản xuất dùng chung */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapVideoFx = factory();
+  else root.FrameLabVideoFx = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const needs = (c) => Boolean(c && c.filePath && (((c.type === 'video' || c.type === 'image') && c.denoiseVideo) || (c.type === 'video' && c.opticalFlow)));
   // Chỗ chậm nhất của clip: đường tốc độ thay cho tốc độ đều

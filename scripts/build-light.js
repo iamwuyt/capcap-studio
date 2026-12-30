@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
   const version = process.argv[2] || require('../package.json').version;
   const outDir = path.resolve(process.argv[3] || path.join(root, 'dist'));
   const shell = shellId(root);
-  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-goi-'));
+  const src = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab-goi-'));
   for (const d of ['electron', 'renderer', 'assets']) fs.cpSync(path.join(root, d), path.join(src, d), { recursive: true });
   for (const f of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) fs.copyFileSync(path.join(root, f), path.join(src, f));
   const { name, description, updateRepo, author, license } = require('../package.json');

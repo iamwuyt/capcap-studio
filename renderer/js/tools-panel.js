@@ -1,12 +1,12 @@
-/* CapCap Studio - Tab Công cụ: 30 công cụ dựng nhanh, mỗi công cụ một thẻ nhỏ và một bảng tùy chọn ngắn */
+/* FrameLab Studio - Tab Công cụ: 30 công cụ dựng nhanh, mỗi công cụ một thẻ nhỏ và một bảng tùy chọn ngắn */
 (function (root) {
-  const Core = root.CapCapToolsCore;
-  const ML = root.CapCapML;
-  const Painted = root.CapCapPainted;
-  const Library = root.CapCapLibrary;
-  const Kho = root.CapCapKho;
-  const Html = root.CapCapHtml;
-  const Ratios = root.CapCapRatios;
+  const Core = root.FrameLabToolsCore;
+  const ML = root.FrameLabML;
+  const Painted = root.FrameLabPainted;
+  const Library = root.FrameLabLibrary;
+  const Kho = root.FrameLabKho;
+  const Html = root.FrameLabHtml;
+  const Ratios = root.FrameLabRatios;
   const esc = Html.escapeHtml;
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const endOf = (c) => c.start + c.duration;
@@ -704,7 +704,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       say('Phân tích nhạc', null);
       const pcm = await ctx.api.tools.pcm({ file: c.filePath, start: Number(c.trimStart) || 0, dur: Math.min(600, sourceDur(c)), rate: 22050, ch: 1 });
       if (!pcm.ok) throw new Error(pcm.error);
-      const wave = Painted.analyse(new Float32Array(pcm.data.buffer, pcm.data.byteOffset, pcm.data.byteLength >> 2), 22050, 30 / (Number(c.speed) || 1), v.style === 'tron' ? 32 : 40, root.CapCapProEngine.fftRadix2);
+      const wave = Painted.analyse(new Float32Array(pcm.data.buffer, pcm.data.byteOffset, pcm.data.byteLength >> 2), 22050, 30 / (Number(c.speed) || 1), v.style === 'tron' ? 32 : 40, root.FrameLabProEngine.fftRadix2);
       check();
       commit('Sóng nhạc', () => ctx.addText({ text: 'Sóng nhạc', name: 'Sóng nhạc', start: c.start, duration: Math.min(c.duration, 600), color: v.color, wrapWidth: 80, yPos: v.style === 'tron' ? 50 : 80, wave: { ...wave, fps: 30, style: v.style } }));
       return 'Đã thêm sóng nhạc, kéo trên khung hình để đổi chỗ';
@@ -1162,7 +1162,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     if (!res || !res.ok) throw new Error((res && res.error) || 'Không chạy được');
     return res;
   }
-  root.CapCapTools = {
+  root.FrameLabTools = {
     kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, saveCanvas, commit, place, newId, cutTime, askAi, hearWords, ensureInside, esc, field, icon },
     add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
     renderForm,

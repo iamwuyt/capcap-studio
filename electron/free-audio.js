@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const API = 'https://api.openverse.org/v1/audio/';
-const UA = 'CapCap-Studio (https://github.com/iamwuyt/capcap-studio)';
+const UA = 'FrameLab-Studio (https://github.com/iamwuyt/capcap-studio)';
 // Chỉ giấy phép cho dùng thương mại và cho ghép vào video
 const LICENSES = 'cc0,pdm,by';
 const MAX_BYTES = 80 * 1024 * 1024;

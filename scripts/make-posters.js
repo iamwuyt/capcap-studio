@@ -17,11 +17,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Chạy trong trang: chọn khung đẹp nhất của từng mẫu rồi ghép vào tấm ảnh lớn
 const page = async (COLS, ROWS, MORE) => {
-  const ctx = window.CapCapTools.context();
-  const Fx = window.CapCapFxPack;
-  const Motion = window.CapCapMotion;
-  const Cat = window.CapCapCatalog;
-  const SIZE = window.CapCapPosters.SIZE;
+  const ctx = window.FrameLabTools.context();
+  const Fx = window.FrameLabFxPack;
+  const Motion = window.FrameLabMotion;
+  const Cat = window.FrameLabCatalog;
+  const SIZE = window.FrameLabPosters.SIZE;
   const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
   const data = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
   const diff = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 16) s += Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]); return (s * 16) / a.length / 3 / 255; };
@@ -30,12 +30,12 @@ const page = async (COLS, ROWS, MORE) => {
   const lists = {
     effect: Cat.VIDEO_EFFECTS.filter((e) => e.fx).map((e) => e.id),
     trans: Cat.VIDEO_TRANSITIONS.filter((e) => e.tr).map((e) => e.id),
-    textfx: window.CapCapTextFx.LIST.map((e) => e.id),
+    textfx: window.FrameLabTextFx.LIST.map((e) => e.id),
     motion: Motion.TEMPLATES.map((t) => t.id)
   };
   // Chế độ --them: chỉ dựng mẫu chưa có ảnh, ghi thành tấm mới nối sau các tấm cũ
   const from = {};
-  for (const k of Object.keys(lists)) { from[k] = 0; if (MORE) { from[k] = window.CapCapPosters.LISTS[k].length; lists[k] = lists[k].filter((id) => !window.CapCapPosters.at(k, id)); if (!lists[k].length) delete lists[k]; } }
+  for (const k of Object.keys(lists)) { from[k] = 0; if (MORE) { from[k] = window.FrameLabPosters.LISTS[k].length; lists[k] = lists[k].filter((id) => !window.FrameLabPosters.at(k, id)); if (!lists[k].length) delete lists[k]; } }
   const out = { sheets: [], lists: {}, bad: [] };
   for (const [kind, ids] of Object.entries(lists)) {
     const [w, h] = SIZE[kind];

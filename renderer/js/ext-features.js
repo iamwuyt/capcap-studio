@@ -1,13 +1,13 @@
-/* CapCap Studio - Các tính năng của tab Mở rộng: hiệu ứng pixel, cảnh 3D, cắt khoảng lặng, phân tích nhạc, bộ lọc FFmpeg, tải video, Whisper, Real-ESRGAN, Manim */
+/* FrameLab Studio - Các tính năng của tab Mở rộng: hiệu ứng pixel, cảnh 3D, cắt khoảng lặng, phân tích nhạc, bộ lọc FFmpeg, tải video, Whisper, Real-ESRGAN, Manim */
 (function (root) {
-  const Tools = root.CapCapTools;
+  const Tools = root.FrameLabTools;
   const K = Tools.kit;
   const { seg, sel, rng, col, chk, txt, say, check, esc } = K;
-  const Core = root.CapCapToolsCore;
-  const Px = root.CapCapPxList;
-  const Scene = root.CapCapScene3D;
-  const Guard = root.CapCapFilterGuard;
-  const Ass = root.CapCapCaptionAss;
+  const Core = root.FrameLabToolsCore;
+  const Px = root.FrameLabPxList;
+  const Scene = root.FrameLabScene3D;
+  const Guard = root.FrameLabFilterGuard;
+  const Ass = root.FrameLabCaptionAss;
   const C = () => Tools.context();
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const endOf = (c) => c.start + c.duration;
@@ -149,7 +149,7 @@
   } }]);
 
   // ===== BỎ CÂU NÓI VẤP =====
-  const Speech = root.CapCapSpeech;
+  const Speech = root.FrameLabSpeech;
   const slips = { list: [] };
   const SLIP = { vap: 'Vấp', 'noi-lai': 'Nói lại', 'bo-do': 'Bỏ dở' };
   const slipView = {
@@ -649,5 +649,5 @@ class Canh(Scene):
     return 'Đã chèn cảnh Manim';
   } }]);
 
-  root.CapCapExtFeatures = { analyze, loudRanges, autoDb, mathFn, MANIM: M, RECIPES };
+  root.FrameLabExtFeatures = { analyze, loudRanges, autoDb, mathFn, MANIM: M, RECIPES };
 })(window);

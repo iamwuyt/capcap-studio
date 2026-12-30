@@ -407,7 +407,7 @@ const PROVIDERS = {
     async run(r, { key, signal, onProgress, dir }) {
       if (!/^[^:\s]+:[^:\s]+$/.test(key)) throw new Error('Key Higgsfield gồm hai phần, dán theo dạng ID:SECRET');
       const head = { Authorization: `Key ${key}` };
-      const q = await call('Higgsfield', `https://api.higgsfield.ai/${modelPath(r.model, 'Higgsfield')}`, { method: 'POST', headers: { ...head, 'Idempotency-Key': `capcap-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: plainFill(r), signal });
+      const q = await call('Higgsfield', `https://api.higgsfield.ai/${modelPath(r.model, 'Higgsfield')}`, { method: 'POST', headers: { ...head, 'Idempotency-Key': `framelab-${Date.now()}-${Math.random().toString(36).slice(2)}` }, body: plainFill(r), signal });
       if (!/^[\w-]+$/.test(q.request_id || '')) throw new Error('Higgsfield trả về dữ liệu lạ');
       const at = `https://api.higgsfield.ai/requests/${q.request_id}`;
       r.onCancel = () => call('Higgsfield', `${at}/cancel`, { method: 'POST', headers: head, timeout: 8000 }).catch(() => {});

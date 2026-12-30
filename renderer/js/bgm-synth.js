@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.CapCapBgmSynth = factory();
+    root.FrameLabBgmSynth = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   let activeAudioCtx = null;

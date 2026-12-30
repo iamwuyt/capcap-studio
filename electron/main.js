@@ -15,6 +15,7 @@ const { PAGES: genPages, LINKS: genLinks } = require('../renderer/js/gen-list');
 const { setupRecording } = require('./rec-windows');
 const xuong = require('./scene-studio');
 const dataHome = require('./data-home');
+const kit = require('./project-kit');
 
 protocol.registerSchemesAsPrivileged([xuong.scheme]);
 
@@ -24,13 +25,17 @@ function getConfigPath() {
   return path.join(app.getPath('userData'), 'capcap-config.json');
 }
 
-// D:\CapCap khi máy có ổ D ghi được, ngược lại Documents\CapCap
+// D:\FrameLab khi máy có ổ D ghi được, ngược lại Documents\FrameLab. Cặp [chỗ cũ tên CapCap, chỗ mới]
+const homePairs = () => [
+  process.platform === 'win32' && fs.existsSync('D:\\') ? ['D:\\CapCap', 'D:\\FrameLab'] : null,
+  ['CapCap', 'FrameLab'].map((n) => path.join(app.getPath('documents'), n))
+].filter(Boolean);
+const homeKept = new Map(); // thư mục cũ chưa đổi tên được trong lần mở này
 function getDefaultProjectDir() {
   const cfg = loadConfig();
   const candidates = [
     cfg && cfg.settings && cfg.settings.draftDir,
-    process.platform === 'win32' && fs.existsSync('D:\\') ? 'D:\\CapCap' : '',
-    path.join(app.getPath('documents'), 'CapCap')
+    ...homePairs().map(([, now]) => homeKept.get(now) || now)
   ].filter(Boolean);
   for (const dir of candidates) {
     try {
@@ -44,17 +49,17 @@ function getDefaultProjectDir() {
 
 // Từng loại dữ liệu một thư mục, xem data-home.js
 const homeDirs = () => dataHome.dirsOf(getDefaultProjectDir());
-const fixPaths = (v) => dataHome.fixer(getDefaultProjectDir())(v);
+const fixPaths = (v) => dataHome.fixer(getDefaultProjectDir(), homePairs())(v);
 
 function isInside(rootDir, target) {
   const rel = path.relative(path.resolve(rootDir), path.resolve(String(target || '')));
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
-// Chỉ cho phép thao tác phá hủy trên đúng thư mục dự án có project.capcap
+// Chỉ cho phép thao tác phá hủy trên đúng thư mục dự án có tệp dự án
 function isProjectDir(dirPath) {
   return typeof dirPath === 'string' && isInside(getDefaultProjectDir(), dirPath)
-    && fs.existsSync(path.join(dirPath, 'project.capcap'));
+    && dataHome.isProject(dirPath);
 }
 
 function getDirSizeBytes(dirPath) {
@@ -128,7 +133,7 @@ const ALLOWED_PERMISSIONS = new Set(['media', 'microphone', 'audioCapture', 'dis
 
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'assets', 'icon.ico');
-  const pngIconPath = path.join(__dirname, '..', 'assets', 'capcap.png');
+  const pngIconPath = path.join(__dirname, '..', 'assets', 'framelab.png');
 
   mainWindow = new BrowserWindow({
     width: 1440,
@@ -137,7 +142,7 @@ function createWindow() {
     minHeight: 680,
     frame: false,
     backgroundColor: '#121214',
-    title: 'CapCap',
+    title: 'FrameLab',
     icon: fs.existsSync(iconPath) ? iconPath : pngIconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -160,7 +165,7 @@ function createWindow() {
   });
 }
 
-// Chỉ một cửa sổ CapCap được đọc thư mục commands
+// Chỉ một cửa sổ FrameLab được đọc thư mục commands
 // Trùng appId của bộ cài để thông báo Windows hiện đúng tên và biểu tượng
 if (process.platform === 'win32') app.setAppUserModelId('com.capcap.studio');
 const hasInstanceLock = app.requestSingleInstanceLock();
@@ -173,6 +178,23 @@ app.on('second-instance', () => {
 
 // Dọn cách xếp thư mục cũ trước khi mở cửa sổ, để mọi đường dẫn app đọc ra đã là chỗ mới
 const homeNote = [];
+// Đổi thư mục mặc định từ CapCap sang FrameLab; tệp đang bị mở thì dùng tiếp chỗ cũ, lần mở sau thử lại
+function renameHome() {
+  const own = String((readRawConfig().settings || {}).draftDir || '').replace(/[\\/]+$/, '').toLowerCase();
+  for (const [was, now] of homePairs()) {
+    // Người dùng đã chọn chỗ khác thì không đụng tới thư mục mặc định cũ
+    if (own && ![was, now].some((d) => d.toLowerCase() === own)) continue;
+    try {
+      const r = dataHome.adopt(was, now);
+      if (r.dir !== now) { homeKept.set(now, r.dir); continue; }
+      const raw = readRawConfig();
+      const { secureKeys, ...rest } = raw;
+      const next = r.live ? dataHome.rebase(rest, was, now) : rest;
+      if (JSON.stringify(next) !== JSON.stringify(rest)) writeJsonAtomic(getConfigPath(), { ...next, secureKeys });
+      if (r.renamed) homeNote.push(`Thư mục dữ liệu đã đổi thành ${now}${r.linked ? '' : '. Hãy nối lại Gemini và Claude'}`);
+    } catch (err) { homeKept.set(now, was); console.error('Không đổi được tên thư mục:', err.message); }
+  }
+}
 function tidyHome() {
   try {
     const base = getDefaultProjectDir();
@@ -180,7 +202,7 @@ function tidyHome() {
     if (!log.moved && !log.projects) return;
     const raw = readRawConfig();
     const { secureKeys, ...rest } = raw;
-    const next = dataHome.fixer(base)(rest);
+    const next = dataHome.fixer(base, homePairs())(rest);
     if (JSON.stringify(next) !== JSON.stringify(rest)) writeJsonAtomic(getConfigPath(), { ...next, secureKeys });
     homeNote.push(`Đã xếp lại thư mục dữ liệu${log.projects ? `, ${log.projects} dự án nằm trong Du-an` : ''}`);
   } catch (err) { console.error('Không xếp lại được thư mục:', err.message); }
@@ -190,6 +212,7 @@ app.whenReady().then(async () => {
   // Bản mới đã tải từ lần trước: cài rồi mở lại, không hiện cửa sổ cũ
   if (await applyPendingUpdate()) return;
   finishPortableSwap();
+  renameHome();
   tidyHome();
   // Chuyển khóa API đang lưu dạng chữ sang dạng mã hóa ngay lần mở đầu
   if (canEncrypt() && SECRET_KEYS.some((k) => readRawConfig()[k])) saveConfig({});
@@ -256,7 +279,7 @@ ipcMain.handle('screen:list-sources', async () => {
     name: s.name,
     isScreen: s.id.startsWith('screen:'),
     thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
-  })).filter((s) => s.isScreen || !/^(CapCap|Đang ghi|Chọn vùng)$/.test(s.name));
+  })).filter((s) => s.isScreen || !/^(FrameLab|Đang ghi|Chọn vùng)$/.test(s.name));
 });
 
 const mediaCacheDir = () => homeDirs().cache;
@@ -385,6 +408,37 @@ ipcMain.handle('rieng:pic', khoTry(async (e, id) => {
   return { ok: true, filePath, type: item.type, probe: item.type === 'video' ? await ffmpegEngine.probeMedia(filePath) : null };
 }));
 
+// Nhạc trong kho riêng: xem danh sách, tải từng bài về mục Nhạc của Kho chung, đưa nhạc trên máy lên
+const musicCloud = require('./music-cloud');
+let musicSync = null;
+ipcMain.handle('nhac:cached', () => { const a = khoAuth(); return a.repo && a.token ? musicCloud.cached(khoDir(), a.repo) : []; });
+ipcMain.handle('nhac:list', khoTry(async () => { const a = khoAuth(); return { ok: true, songs: await musicCloud.list(a, khoDir(), privateKho.cached(khoDir(), a.repo).music) }; }));
+ipcMain.handle('nhac:stop', () => { if (musicSync) musicSync.stop = true; });
+ipcMain.handle('nhac:upload', async (e, folder) => {
+  if (musicSync) return { ok: false, error: 'Đang đưa nhạc lên' };
+  const job = { stop: false };
+  musicSync = job;
+  try {
+    const a = khoAuth();
+    if (!a.repo || !a.token) return { ok: false, needSetup: true, error: 'Chưa gắn kho riêng' };
+    const pick = await dialog.showOpenDialog(mainWindow, { title: 'Đưa nhạc lên kho riêng', properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'], ...(folder ? {} : { filters: [{ name: 'Nhạc', extensions: ['mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac'] }] }) });
+    if (pick.canceled || !pick.filePaths.length) return { ok: false, canceled: true };
+    const items = musicCloud.gather(pick.filePaths);
+    if (!items.length) throw new Error('Không có tệp nhạc nào');
+    const tell = (p) => { if (!e.sender.isDestroyed()) e.sender.send('nhac:progress', p); };
+    tell({ percent: 0 });
+    for (const it of items) { if (job.stop) break; it.duration = Number((await ffmpegEngine.probeMedia(it.filePath).catch(() => ({}))).duration) || 0; }
+    return { ok: true, ...(await musicCloud.sync(a, items, khoDir(), tell, () => job.stop)) };
+  } catch (err) { return { ok: false, error: err.message, needSetup: Boolean(err.needSetup) }; } finally { musicSync = null; }
+});
+ipcMain.handle('nhac:get', khoTry(async (_e, rel) => {
+  const a = khoAuth();
+  const song = musicCloud.cached(khoDir(), a.repo).find((s) => s.rel === rel);
+  if (!song) throw new Error('Không còn trong kho');
+  const filePath = await musicCloud.get(a, song, sharedDir('audio'));
+  return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) };
+}));
+
 // ===== Tab Công cụ =====
 const ffmpegBin = () => ffmpegEngine.resolveBinary('ffmpeg');
 const colorOf = async (file) => (await ffmpegEngine.probeMedia(String(file || '')).catch(() => ({}))).color || '';
@@ -416,15 +470,21 @@ ipcMain.handle('mt:save', safely(async ({ name, ext, bytes, from }) => {
   return { ok: true, filePath, probe: ext === 'cube' ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) };
 }));
 ipcMain.handle('mt:pick', safely(async (kind) => {
-  const KINDS = { glb: ['Mô hình 3D', ['glb']], srt: ['Phụ đề', ['srt', 'vtt', 'txt']], table: ['Bảng', ['xlsx', 'csv', 'tsv', 'txt']], image: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp']], media: ['Ảnh và video', ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v']] };
+  const KINDS = { images: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp', 'gif']], glb: ['Mô hình 3D', ['glb']], srt: ['Phụ đề', ['srt', 'vtt', 'txt']], table: ['Bảng', ['xlsx', 'csv', 'tsv', 'txt']], image: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp']], media: ['Ảnh và video', ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v']] };
   const [name, extensions] = KINDS[kind] || KINDS.image;
-  const res = await dialog.showOpenDialog(mainWindow, { properties: kind === 'media' ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name, extensions }] });
+  const res = await dialog.showOpenDialog(mainWindow, { properties: ['media', 'images'].includes(kind) ? ['openFile', 'multiSelections'] : ['openFile'], filters: [{ name, extensions }] });
   if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
   const files = [];
   for (const filePath of res.filePaths) files.push({ filePath, name: path.basename(filePath), probe: ['srt', 'table', 'glb'].includes(kind) ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) });
   if (['srt', 'table', 'glb'].includes(kind) && fs.statSync(res.filePaths[0]).size > (kind === 'glb' ? 80 : 20) * 1024 * 1024) throw new Error('Tệp quá lớn');
   return { ok: true, files, bytes: ['srt', 'table', 'glb'].includes(kind) ? new Uint8Array(fs.readFileSync(res.filePaths[0])) : null };
 }));
+// Tạo ảnh Threads, Ảnh tính năng: thư mục avatar của người dùng và đồ họ đã nạp (icon, ảnh nền, lịch sử) chỉ nằm trên máy này
+const kvFile = (name) => { if (!/^(avatar|threads|icon|nen|slide)$/.test(name || '')) throw new Error('Không hợp lệ'); return path.join(app.getPath('userData'), 'cong-cu-anh', `${name}.json`); };
+ipcMain.handle('anh:get', (_e, name) => { try { return JSON.parse(fs.readFileSync(kvFile(name), 'utf8')); } catch (_) { return null; } });
+ipcMain.handle('anh:set', safely(async (name, value) => { writeJsonAtomic(kvFile(name), value); return { ok: true }; }));
+ipcMain.handle('anh:pick-dir', safely(async (was) => { const r = await dialog.showOpenDialog(mainWindow, { title: 'Chọn thư mục avatar', ...(was && fs.existsSync(was) ? { defaultPath: was } : {}), properties: ['openDirectory'] }); return r.canceled || !r.filePaths[0] ? { ok: false, canceled: true } : { ok: true, dir: r.filePaths[0] }; }));
+ipcMain.handle('anh:list-dir', safely(async (dir) => mediaTools.listImages(String(dir || ''))));
 // Ảnh, video ghi trong bảng tính: đường dẫn đầy đủ, hoặc tên tệp nằm cạnh bảng
 ipcMain.handle('mt:resolve', safely(async ({ base, names }) => ({ ok: true, files: await Promise.all((names || []).slice(0, 500).map(async (nm) => {
   const p = path.isAbsolute(nm) ? nm : path.join(path.dirname(base), nm);
@@ -434,7 +494,7 @@ ipcMain.handle('mt:resolve', safely(async ({ base, names }) => ({ ok: true, file
 
 ipcMain.handle('dialog:open-media', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Nhập tệp phương tiện vào CapCap',
+    title: 'Nhập tệp phương tiện vào FrameLab',
     properties: ['openFile', 'multiSelections'],
     filters: [
       {
@@ -487,7 +547,7 @@ function getExportDir() {
 ipcMain.handle('export:target', (_e, { name, ext } = {}) => {
   const dir = getExportDir();
   if (!dir) return { ok: false };
-  const base = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^[. ]+|[. ]+$/g, '').slice(0, 120) || 'CapCap';
+  const base = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^[. ]+|[. ]+$/g, '').slice(0, 120) || 'FrameLab';
   const kind = ext === 'mov' ? 'mov' : 'mp4';
   let file = path.join(dir, `${base}.${kind}`);
   for (let i = 1; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i}).${kind}`);
@@ -514,17 +574,18 @@ function notifyExportDone(file) {
 
 ipcMain.handle('project:save', async (_e, projectData, targetPath) => {
   let filePath = targetPath;
-  const projName = (projectData && projectData.project && projectData.project.name) || projectData.name || 'CapCap-Project';
+  const projName = (projectData && projectData.project && projectData.project.name) || projectData.name || 'FrameLab-Project';
   if (!filePath) {
-    const safeName = projName.replace(/[\\/:*?"<>|]/g, '_').replace(/^[._]+|[. ]+$/g, '') || 'CapCap-Project';
+    const safeName = projName.replace(/[\\/:*?"<>|]/g, '_').replace(/^[._]+|[. ]+$/g, '') || 'FrameLab-Project';
     const dir = path.join(homeDirs().projects, safeName);
     fs.mkdirSync(dir, { recursive: true });
-    filePath = path.join(dir, 'project.capcap');
+    filePath = dataHome.projectFile(dir);
   } else {
-    if (!/\.(capcap|json)$/i.test(filePath)) throw new Error('Đường dẫn dự án không hợp lệ');
+    if (!/\.(framelab|capcap|json)$/i.test(filePath)) throw new Error('Đường dẫn dự án không hợp lệ');
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
   }
-  const payload = { ...projectData, updatedAt: Date.now() };
+  const payload = kit.stamp({ ...projectData, updatedAt: Date.now() });
+  try { kit.keep(homeDirs().history, filePath, homeDirs().projects, { next: payload }); } catch (err) { console.error('Không cất được bản trước:', err.message); }
   writeJsonAtomic(filePath, payload);
   return { ok: true, filePath };
 });
@@ -535,8 +596,8 @@ function scanProjectFolder(scanDir) {
   for (const entry of fs.readdirSync(scanDir, { withFileTypes: true })) {
     if (!entry.isDirectory() || entry.name.startsWith('_')) continue;
     const dirPath = path.join(scanDir, entry.name);
-    const pFile = path.join(dirPath, 'project.capcap');
-    if (!fs.existsSync(pFile)) continue;
+    if (!dataHome.isProject(dirPath)) continue;
+    const pFile = dataHome.projectFile(dirPath);
     try {
       const stat = fs.statSync(pFile);
       const raw = JSON.parse(fs.readFileSync(pFile, 'utf8'));
@@ -554,7 +615,7 @@ function scanProjectFolder(scanDir) {
       let sizeBytes = stat.size;
       try {
         for (const f of fs.readdirSync(dirPath)) {
-          if (f === 'project.capcap') continue;
+          if (path.join(dirPath, f) === pFile) continue;
           const st = fs.statSync(path.join(dirPath, f));
           if (st.isFile()) sizeBytes += st.size;
         }
@@ -616,11 +677,48 @@ ipcMain.handle('project:empty-trash', () => {
   return { ok: true };
 });
 
+// Tệp .framelabz là dự án đóng gói: bung thành dự án mới rồi mở
+let kitJob = null;
+const sendKit = (d) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('kit:progress', d); };
+async function kitRun(kind, fn) {
+  if (kitJob) return { ok: false, error: 'Đang làm một dự án khác' };
+  const job = { stop: false };
+  kitJob = job;
+  let last = -1;
+  try { sendKit({ kind, percent: 0 }); return await fn((percent) => { if (percent !== last) { last = percent; sendKit({ kind, percent }); } }, () => job.stop); } catch (err) { return { ok: false, stopped: Boolean(err.stopped), error: err.code === 'ENOSPC' ? 'Ổ đĩa không đủ chỗ' : err.message }; } finally { kitJob = null; sendKit({ kind, end: true }); }
+}
+async function openProjectFile(filePath) {
+  if (/\.framelabz$/i.test(filePath)) {
+    return kitRun('open', (tell, stopped) => kit.unpack({ file: filePath, projects: homeDirs().projects, addFont: (from, f) => { const dir = sharedDir('font'); if (allFonts().some((x) => x.face === f.face)) return; fs.copyFileSync(from, path.join(dir, f.file)); fontTools.add(f, dir); } }, tell, stopped).then((r) => ({ ...r, fonts: allFonts() })));
+  }
+  return { filePath, data: fixPaths(JSON.parse(fs.readFileSync(filePath, 'utf8'))) };
+}
+ipcMain.handle('kit:cancel', () => { if (kitJob) kitJob.stop = true; });
+ipcMain.handle('kit:pack', async (_e, data) => {
+  const name = String((data && data.project && data.project.name) || 'FrameLab').replace(/[\\/:*?"<>|]/g, '_');
+  const res = await dialog.showSaveDialog(mainWindow, { title: 'Đóng gói dự án', defaultPath: path.join(getExportDir() || getDefaultProjectDir(), `${name}.framelabz`), filters: [{ name: 'Dự án FrameLab đóng gói', extensions: ['framelabz'] }] });
+  if (res.canceled || !res.filePath) return { ok: false, canceled: true };
+  const out = /\.framelabz$/i.test(res.filePath) ? res.filePath : `${res.filePath}.framelabz`;
+  return kitRun('pack', (tell, stopped) => kit.pack({ data, out, fonts: allFonts(), version: app.getVersion() }, tell, stopped));
+});
+// Tìm tệp bị mất: trong các thư mục của app, hoặc trong thư mục người dùng chọn
+ipcMain.handle('kit:relink', async (_e, data, filePath, ask) => {
+  try {
+    if (!ask) {
+      const h = homeDirs();
+      return { ok: true, ...(await kit.relink(data || {}, [filePath ? path.dirname(filePath) : '', h.library, h.online, h.tools, h.ext, h.cache, h.shared, h.exports, h.projects, path.join(h.bridge, 'inbox_media'), motionDir()], ffmpegEngine.probeMedia)) };
+    }
+    const res = await dialog.showOpenDialog(mainWindow, { title: 'Chọn thư mục chứa tệp bị thiếu', properties: ['openDirectory'] });
+    if (res.canceled || !res.filePaths[0]) return { ok: false, canceled: true };
+    return { ok: true, ...(await kit.relink(data || {}, [res.filePaths[0]], ffmpegEngine.probeMedia)) };
+  } catch (err) { return { ok: false, error: err.message }; }
+});
+const kitFile = (f) => { const file = fixPaths(String(f || '')); if (!/\.(framelab|capcap)$/i.test(file) || !fs.existsSync(file)) throw new Error('Chưa lưu dự án'); return file; };
+ipcMain.handle('kit:versions', (_e, f) => { try { return kit.versions(homeDirs().history, kitFile(f), homeDirs().projects); } catch (_) { return []; } });
+ipcMain.handle('kit:restore', (_e, f, id) => { try { const filePath = kitFile(f); return { ok: true, filePath, data: fixPaths(kit.restore(homeDirs().history, filePath, homeDirs().projects, String(id))) }; } catch (err) { return { ok: false, error: err.message }; } });
 ipcMain.handle('project:open-path', (_e, filePath) => {
   filePath = filePath ? fixPaths(String(filePath)) : '';
-  if (!filePath || !fs.existsSync(filePath)) return null;
-  const raw = fs.readFileSync(filePath, 'utf8');
-  return { filePath, data: fixPaths(JSON.parse(raw)) };
+  return filePath && fs.existsSync(filePath) ? openProjectFile(filePath) : null;
 });
 
 ipcMain.handle('project:delete', (_e, dirPath) => {
@@ -631,7 +729,7 @@ ipcMain.handle('project:delete', (_e, dirPath) => {
 
 ipcMain.handle('dialog:pick-folder', async (_e, defaultPath) => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Chọn thư mục lưu trữ CapCap',
+    title: 'Chọn thư mục lưu trữ FrameLab',
     defaultPath: defaultPath || getDefaultProjectDir(),
     properties: ['openDirectory', 'createDirectory']
   });
@@ -654,8 +752,8 @@ function collectProjectText() {
   for (const root of [getDefaultProjectDir(), homeDirs().projects, homeDirs().trash]) {
     if (!fs.existsSync(root)) continue;
     for (const d of fs.readdirSync(root)) {
-      const p = path.join(root, d, 'project.capcap');
-      if (fs.existsSync(p)) text += fs.readFileSync(p, 'utf8');
+      const p = path.join(root, d);
+      if (dataHome.isProject(p)) text += fs.readFileSync(dataHome.projectFile(p), 'utf8');
     }
   }
   return text;
@@ -680,14 +778,13 @@ ipcMain.handle('app:clear-cache', (_e, target = 'cache') => {
 
 ipcMain.handle('project:open', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
-    title: 'Mở dự án CapCap',
+    title: 'Mở dự án FrameLab',
     defaultPath: fs.existsSync(homeDirs().projects) ? homeDirs().projects : getDefaultProjectDir(),
     properties: ['openFile'],
-    filters: [{ name: 'Dự án CapCap', extensions: ['capcap', 'json'] }]
+    filters: [{ name: 'Dự án FrameLab', extensions: ['framelab', 'framelabz', 'capcap', 'json'] }]
   });
   if (res.canceled || !res.filePaths[0]) return null;
-  const raw = fs.readFileSync(res.filePaths[0], 'utf8');
-  return { filePath: res.filePaths[0], data: fixPaths(JSON.parse(raw)) };
+  return openProjectFile(res.filePaths[0]);
 });
 
 ipcMain.handle('shell:open-path', async (_e, targetPath) => {
@@ -728,7 +825,7 @@ ipcMain.handle('ffmpeg:probe', async (_e, filePath) => {
 ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, durationSec, keep }) => {
   // keep: tiếng tách ra dùng trên timeline, giữ nguyên chất lượng và lưu cùng dự án thay vì thư mục tạm
   if (keep) fs.mkdirSync(mediaCacheDir(), { recursive: true });
-  const outPath = keep ? path.join(mediaCacheDir(), `tieng_${Date.now()}.flac`) : path.join(os.tmpdir(), `capcap_audio_${Date.now()}.mp3`);
+  const outPath = keep ? path.join(mediaCacheDir(), `tieng_${Date.now()}.flac`) : path.join(os.tmpdir(), `framelab_audio_${Date.now()}.mp3`);
   await ffmpegEngine.extractAudio(inputPath, outPath, startSec, durationSec);
   return { ok: true, audioPath: outPath };
 });
@@ -780,7 +877,7 @@ ipcMain.handle('ffmpeg:export', async (_e, job) => {
     let logPath = '';
     if (err.log) {
       logPath = path.join(app.getPath('userData'), 'loi-xuat.txt');
-      try { fs.writeFileSync(logPath, `${new Date().toLocaleString('vi-VN')} · CapCap ${app.getVersion()}\n${err.message}\n\n${err.log}`, 'utf8'); } catch (_) { logPath = ''; }
+      try { fs.writeFileSync(logPath, `${new Date().toLocaleString('vi-VN')} · FrameLab ${app.getVersion()}\n${err.message}\n\n${err.log}`, 'utf8'); } catch (_) { logPath = ''; }
     }
     return { ok: false, error: err.message, logPath };
   } finally {
@@ -1061,7 +1158,7 @@ function startGeminiBridgeWatcher() {
   pruneBridgeFolders();
 
   writeJsonAtomic(path.join(dirs.root, 'bridge-info.json'), {
-    app: 'CapCap',
+    app: 'FrameLab',
     appVersion: app.getVersion(),
     bridgeVersion: '1.0',
     bridgeDir: dirs.root,
@@ -1126,7 +1223,7 @@ ipcMain.handle('bridge:stop', () => stopGeminiBridgeWatcher());
 ipcMain.handle('bridge:connect-claude', async () => {
   try {
     const dirs = ensureGeminiBridgeDirs();
-    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'CapCap-Claude.mcpb'), dirs.root, app.getVersion());
+    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
     const failed = await shell.openPath(file);
     if (failed) shell.showItemInFolder(file);
     return { ok: true, opened: !failed, file };
@@ -1196,7 +1293,7 @@ ipcMain.handle('bridge:probe-file', async (_e, filePath) => {
   };
 });
 
-// ================= GPU BENCHMARK & SHARED ASSETS (D:\CapCap\Kho-chung) =================
+// ================= GPU BENCHMARK & SHARED ASSETS (D:\FrameLab\Kho-chung) =================
 const SHARED_ASSET_CATS = ['audio', 'sfx', 'font', 'motion', 'effect', 'transition', 'filter', 'sticker', 'meme', 'overlay', 'bg'];
 const SHARED_TYPES = [['audio', /\.(mp3|wav|aac|m4a|flac|ogg)$/i], ['image', /\.(png|jpe?g|webp|gif|bmp)$/i], ['video', /\.(mp4|mov|webm|m4v|mkv|avi)$/i], ['lut', /\.cube$/i], ['font', /\.(ttf|otf|zip)$/i]];
 
@@ -1322,7 +1419,7 @@ ipcMain.handle('tts:free-speak', async (_e, payload) => {
 ipcMain.handle('cover:save-png', async (_e, { dataUrl, defaultName }) => {
   const base64 = String(dataUrl || '').replace(/^data:image\/[a-z0-9+]+;base64,/i, '');
   if (!base64) return { ok: false, error: 'Không có dữ liệu ảnh bìa' };
-  const safeName = String(defaultName || 'CapCap_Thumbnail.png').replace(/[\\/:*?"<>|]/g, '_');
+  const safeName = String(defaultName || 'FrameLab_Thumbnail.png').replace(/[\\/:*?"<>|]/g, '_');
   const res = await dialog.showSaveDialog(mainWindow, {
     title: 'Xuất ảnh bìa PNG chất lượng cao',
     defaultPath: path.join(getDefaultProjectDir(), safeName.endsWith('.png') ? safeName : `${safeName}.png`),
@@ -1458,7 +1555,8 @@ const lightUpdate = require('./light-update');
 const lightStore = () => lightUpdate.storeDir(app.getPath('userData'));
 const updateDir = () => path.join(app.getPath('userData'), 'updates');
 // Tệp portable người dùng vẫn bấm mở, kể cả khi đang chạy từ bản vừa tải
-const portableExe = () => process.env.CAPCAP_SWAP_TARGET || process.env.PORTABLE_EXECUTABLE_FILE || '';
+const swapTarget = () => process.env.FRAMELAB_SWAP_TARGET || process.env.CAPCAP_SWAP_TARGET || ''; // bản cũ đặt tên biến CAPCAP
+const portableExe = () => swapTarget() || process.env.PORTABLE_EXECUTABLE_FILE || '';
 // Chỉ bản đã đóng gói trên Windows mới tự thay tệp được
 const canSelfInstall = () => process.platform === 'win32' && app.isPackaged;
 let latestUpdate = null;
@@ -1504,7 +1602,7 @@ ipcMain.handle('app:download-update', async () => {
 
 // Windows khóa tệp portable đang chạy, nên bản mới tự chép mình đè lên tệp cũ sau khi bản cũ thoát hẳn
 async function finishPortableSwap() {
-  const target = process.env.CAPCAP_SWAP_TARGET;
+  const target = swapTarget();
   const self = process.env.PORTABLE_EXECUTABLE_FILE;
   if (!target || !self || path.resolve(target) === path.resolve(self) || !/\.exe$/i.test(target)) return;
   const tmp = `${target}.new`;
@@ -1538,7 +1636,7 @@ async function applyPendingUpdate() {
     // Lần đầu cài im lặng; nếu chưa thành công thì lần sau hiện bộ cài để người dùng thấy
     const args = exe ? [] : (pending.attempts ? ['--updated'] : ['--updated', '/S', '--force-run']);
     const env = { ...process.env };
-    if (exe) env.CAPCAP_SWAP_TARGET = exe;
+    if (exe) env.FRAMELAB_SWAP_TARGET = exe;
     app.releaseSingleInstanceLock();
     const child = require('child_process').spawn(pending.file, args, { detached: true, stdio: 'ignore', env });
     await new Promise((resolve, reject) => { child.once('spawn', resolve); child.once('error', reject); });

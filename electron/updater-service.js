@@ -54,7 +54,7 @@ function fetchGithubLatestRelease(repoSlug, portable = false, shell = '') {
       path: `/repos/${repoSlug}/releases/latest`,
       timeout: 8000,
       headers: {
-        'User-Agent': 'CapCap-Studio-Updater',
+        'User-Agent': 'FrameLab-Studio-Updater',
         Accept: 'application/vnd.github+json'
       }
     }, (res) => {
@@ -66,8 +66,8 @@ function fetchGithubLatestRelease(repoSlug, portable = false, shell = '') {
         try {
           const json = JSON.parse(body);
           const tag = String(json.tag_name || '').replace(/^v/i, '');
-          const wanted = portable ? /^CapCap\.exe$/i : /^CapCap-Setup-[\d.]+\.exe$/i;
-          // Cùng vỏ thì chỉ tải gói nhẹ, khác vỏ mới cần tệp cài đầy đủ
+          const wanted = portable ? /^FrameLab\.exe$/i : /^FrameLab-Setup-[\d.]+\.exe$/i;
+          // Tên gói nhẹ giữ CapCap-goi vì bản đã cài tìm đúng tên này. Cùng vỏ thì chỉ tải gói nhẹ, khác vỏ mới cần tệp cài đầy đủ
           const lightAsset = shell && (json.assets || []).find((a) => a.name === `CapCap-goi-${tag}-${shell}.asar` && a.digest);
           const exeAsset = lightAsset || (json.assets || []).find((a) => wanted.test(a.name || ''));
           const sha = /^sha256:([0-9a-f]{64})$/i.exec((exeAsset && exeAsset.digest) || '');
@@ -101,7 +101,7 @@ function isGithubHost(url) {
 function openDownload(url, hops = 0) {
   return new Promise((resolve, reject) => {
     if (!isGithubHost(url) || hops > 5) return reject(new Error('Địa chỉ tải không hợp lệ'));
-    const req = https.get(url, { timeout: 30000, headers: { 'User-Agent': 'CapCap-Studio-Updater' } }, (res) => {
+    const req = https.get(url, { timeout: 30000, headers: { 'User-Agent': 'FrameLab-Studio-Updater' } }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
         res.resume();
         return resolve(openDownload(new URL(res.headers.location, url).href, hops + 1));
@@ -170,7 +170,7 @@ async function downloadUpdate(asset, dir, onProgress = () => {}, open = openDown
 }
 
 async function checkForUpdates({ currentVersion = '0.0.0', localUpdatesDir = '', githubRepo = '', portable = false, shell = '' } = {}) {
-  // 1. Local update folder check (D:\CapCap\_updates\latest.yml)
+  // 1. Local update folder check (D:\FrameLab\_updates\latest.yml)
   if (localUpdatesDir) {
     try {
       const ymlPath = path.join(localUpdatesDir, 'latest.yml');

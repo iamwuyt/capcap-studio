@@ -1,7 +1,7 @@
-/* CapCap Studio - Thư viện tích hợp sẵn: nhạc nền, hiệu ứng âm thanh, nhãn dán (nguồn và giấy phép ở THIRD_PARTY_NOTICES.md) */
+/* FrameLab Studio - Thư viện tích hợp sẵn: nhạc nền, hiệu ứng âm thanh, nhãn dán (nguồn và giấy phép ở THIRD_PARTY_NOTICES.md) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapLibrary = factory();
+  else root.FrameLabLibrary = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const MUSIC = [
     {"id": "m_advertime", "name": "Giờ quảng cáo", "cat": "Quảng cáo", "file": "music/advertime.ogg", "duration": 134.15, "orig": "Advertime"},

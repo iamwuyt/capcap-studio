@@ -1,7 +1,7 @@
-/* CapCap Studio - Thoát HTML và làm sạch dữ liệu dự án nạp từ ngoài */
+/* FrameLab Studio - Thoát HTML và làm sạch dữ liệu dự án nạp từ ngoài */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./ratios'));
-  else root.CapCapHtml = factory(root.CapCapRatios);
+  else root.FrameLabHtml = factory(root.FrameLabRatios);
 })(typeof self !== 'undefined' ? self : this, function (Ratios) {
   const ID_KEYS = new Set(['id', 'mediaId', 'bgmTrackId']);
   const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor', 'accent']);
@@ -33,13 +33,13 @@
     return out;
   }
 
-  // Dữ liệu .capcap có thể do người khác gửi: chuẩn hóa trước khi đưa vào giao diện
+  // Dữ liệu .framelab có thể do người khác gửi: chuẩn hóa trước khi đưa vào giao diện
   function sanitizeProjectData(data) {
     const d = data && typeof data === 'object' ? data : {};
     const finite = (v, min) => Math.max(min, Number(v) || 0);
     const project = d.project && typeof d.project === 'object' ? cleanObject(d.project) : null;
     if (project) {
-      project.name = String((d.project.name ?? '') || 'CapCap');
+      project.name = String((d.project.name ?? '') || 'FrameLab');
       project.path = String(d.project.path || '');
       project.ratio = Ratios.valid(project.ratio);
       project.fps = Math.min(120, finite(project.fps, 0)) || 30;

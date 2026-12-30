@@ -1,7 +1,7 @@
-/* CapCap Studio - Agent tự xem lại bản dựng: chữ đè hình, chữ khó đọc, nhạc khớp nhịp, khung đen... rồi mới được xuất khi người dùng đồng ý */
+/* FrameLab Studio - Agent tự xem lại bản dựng: chữ đè hình, chữ khó đọc, nhạc khớp nhịp, khung đen... rồi mới được xuất khi người dùng đồng ý */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapReview = factory();
+  else root.FrameLabReview = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const r2 = (v) => Math.round(Number(v) * 100) / 100;
   const end = (c) => c.start + c.duration;

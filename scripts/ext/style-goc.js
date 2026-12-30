@@ -1,4 +1,4 @@
-// Phong cách do CapCap tự soạn, học nhịp, màu và bố cục chung của các trường phái thiết kế, không chép mẫu của ai
+// Phong cách do FrameLab tự soạn, học nhịp, màu và bố cục chung của các trường phái thiết kế, không chép mẫu của ai
 // [mã, tên, nhóm, bảng màu, phông, hình, chuyển động]
 module.exports = [
   ['bento', 'Bento sạch', 'Thiết kế hiện đại', '#f5f5f7 #ffffff #111113 #0a84ff #ff9f0a', 'Inter, Be Vietnam Pro', 'Light grey canvas, a grid of large rounded cards (radius 40px) of different sizes with 24px gaps, one idea per card, huge numbers, tiny captions, soft single shadows', 'Cards arrive one after another with scale .92 to 1 and slight overshoot, one card expands to fill the frame for the key point'],

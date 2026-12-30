@@ -1,7 +1,7 @@
-/* CapCap Studio - Bảng Âm thanh và Nhãn dán: thư viện tích hợp sẵn và tìm nhạc miễn phí trên mạng */
+/* FrameLab Studio - Bảng Âm thanh và Nhãn dán: thư viện tích hợp sẵn và tìm nhạc miễn phí trên mạng */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./library-catalog'), require('./html-safe'), require('./kho-catalog'), require('./covers'));
-  else root.CapCapLibraryPanel = factory(root.CapCapLibrary, root.CapCapHtml, root.CapCapKho, root.CapCapCovers);
+  else root.FrameLabLibraryPanel = factory(root.FrameLabLibrary, root.FrameLabHtml, root.FrameLabKho, root.FrameLabCovers);
 })(typeof self !== 'undefined' ? self : this, function (Library, Html, Kho, Covers) {
   const esc = Html.escapeHtml;
   const SYNTH = 'Tổng hợp';
@@ -9,7 +9,14 @@
   const assetUrl = (item) => (isKho(item) ? Kho.BASE + item.file : `../assets/library/${item.file}`);
   const thumbUrl = (item) => assetUrl(item).replace(/\.webm$/, '.webp');
   const LISTS = { music: [...Library.MUSIC, ...Kho.MUSIC], sfx: [...Library.SFX, ...Kho.SFX], sticker: [...Library.STICKERS, ...Kho.STICKERS], animated: Kho.ANIMATED };
-  const find = (id) => Library.get(id) || Kho.get(id);
+  // Nhạc trong kho riêng của người dùng: { items, sync }
+  const MINE = 'Của bạn';
+  const mine = { items: [], sync: null };
+  function setMine(songs) {
+    mine.items = songs.map((s) => { const parts = s.rel.split('/'); const last = parts.pop(); return { id: `nhac:${s.rel}`, rel: s.rel, name: s.name || last.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim() || last, cat: MINE, by: s.cat || parts.join(' · ') || 'Kho riêng', duration: s.duration, size: s.size }; });
+  }
+  const isMine = (item) => item.id.startsWith('nhac:');
+  const find = (id) => Library.get(id) || Kho.get(id) || mine.items.find((x) => x.id === id);
   const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
   const durText = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)}s` : mmss(s));
 
@@ -54,6 +61,7 @@
       <input type="text" class="text-input" data-lib-q="${key}" placeholder="Tìm..." value="${esc(view.q[key])}" />
       <select class="select-input" data-lib-cat>${[ALL, ...cats].map((c) => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </div>`;
+  const mineBar = () => `<div class="mine-dir"><span>Nhạc của bạn${mine.items.length ? ` · ${mine.items.length} bài` : ''}</span>${mine.sync ? `<button type="button" class="btn-secondary" data-nhac="stop" title="Bấm để dừng">Đang đưa lên ${mine.sync.percent}%</button>` : '<button type="button" class="btn-secondary" data-nhac="files" title="Đưa tệp nhạc lên kho riêng">+ Tệp</button><button type="button" class="btn-secondary" data-nhac="folder" title="Đưa cả thư mục nhạc lên kho riêng">+ Thư mục</button>'}</div>`;
   let typing = 0;
   function bindBar(box, ctx, setCat) {
     box.querySelector('[data-lib-cat]').addEventListener('change', (e) => { setCat(e.target.value); ctx.rerender(); });
@@ -84,8 +92,8 @@
     const rest = list.filter((x) => !fav.includes(x));
     const blocks = [['Yêu thích', fav], ...order.map((c) => [c, rest.filter((x) => x.cat === c)])].filter(([, l]) => l.length);
     // Nhiều nhóm cùng lúc thì mỗi nhóm hiện vài mục, bấm để mở cả nhóm; kho hàng nghìn tệp vẫn cuộn nhẹ
-    const cap = blocks.length > 2 ? (cut || Infinity) : Infinity;
-    return blocks.map(([name, l]) => `<section class="lib-group ${kind === 'sticker' ? 'lazy' : ''}"><h4>${esc(name)}</h4>${draw(name === 'Yêu thích' ? l : l.slice(0, cap))}${l.length > cap && name !== 'Yêu thích' ? `<button type="button" class="lib-more" data-lib-more="${esc(name)}">Xem hết ${l.length}</button>` : ''}</section>`).join('') || '<div class="lib-empty">Không có kết quả</div>';
+    const capOf = (name) => (blocks.length > 2 ? (cut || (name === MINE ? 8 : Infinity)) : Infinity);
+    return blocks.map(([name, l]) => { const cap = capOf(name); return `<section class="lib-group ${kind === 'sticker' ? 'lazy' : ''}"><h4>${esc(name)}</h4>${draw(name === 'Yêu thích' ? l : l.slice(0, cap))}${l.length > cap && name !== 'Yêu thích' ? `<button type="button" class="lib-more" data-lib-more="${esc(name)}">Xem hết ${l.length}</button>` : ''}</section>`; }).join('') || '<div class="lib-empty">Không có kết quả</div>';
   }
 
   const bindDrag = (box, ctx) => {
@@ -105,20 +113,32 @@
   function renderSounds(box, ctx, kind) {
     const music = kind === 'music';
     const catKey = music ? 'musicCat' : 'sfxCat';
-    const cats = Library.categories(LISTS[kind]);
+    const source = music ? [...mine.items, ...LISTS.music] : LISTS[kind];
+    const cats = Library.categories(source);
     const synth = music && view.musicCat === SYNTH;
-    const list = LISTS[kind].filter((m) => (view[catKey] === ALL || m.cat === view[catKey]) && matches(m, view.q[kind]));
+    if (![ALL, SYNTH, ...cats].includes(view[catKey])) view[catKey] = ALL;
+    const list = source.filter((m) => (view[catKey] === ALL || m.cat === view[catKey]) && matches(m, view.q[kind]));
     const seen = new Set(list.map((x) => x.cat));
     // Chỉ xin ảnh Pixabay cho nhóm người dùng đang mở, không quét cả kho
     const one = view[catKey] !== ALL || seen.size <= 3;
-    const cover = (m, i) => (one ? coverOf(m, ctx) : Covers.urlFor(m, coverIndex.get(m.id) || i));
-    const draw = (l) => `<div class="${music ? 'lib-rows' : 'lib-rows two'}">${l.map((m, i) => row({ star: ctx.favStar(kind, m.id), id: m.id, title: m.name, cover: cover(m, i), sub: music ? `${m.by || 'FreePD'} · ${mmss(m.duration)}` : durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
-    box.innerHTML = bar(kind, music ? [...cats, SYNTH] : cats, view[catKey]) + `<div class="bgm-list">${synth
+    const cover = (m, i) => (isMine(m) ? Covers.urlFor({ cat: 'Đa dạng' }, i) : one ? coverOf(m, ctx) : Covers.urlFor(m, coverIndex.get(m.id) || i));
+    const draw = (l) => `<div class="${music ? 'lib-rows' : 'lib-rows two'}">${l.map((m, i) => row({ star: ctx.favStar(kind, m.id), id: m.id, title: m.name, cover: cover(m, i), sub: music ? [m.by || 'FreePD', m.duration ? mmss(m.duration) : ''].filter(Boolean).join(' · ') : durText(m.duration), playing: playingId === m.id, drag: true })).join('')}</div>`;
+    box.innerHTML = bar(kind, music ? [...cats, SYNTH] : cats, view[catKey]) + (music && [ALL, MINE].includes(view.musicCat) ? mineBar() : '') + `<div class="bgm-list">${synth
       ? `<div class="lib-rows">${ctx.favFirst('music', ctx.synthTracks).map((t, i) => row({ star: ctx.favStar('music', t.id), id: t.id, title: t.name, cover: Covers.urlFor({ cat: 'Điện tử' }, i), sub: `${t.genre} · ${mmss(t.duration)}`, playing: ctx.synthPlayingId() === t.id })).join('')}</div>`
       : grouped(ctx, kind, list, draw, cats, music ? 0 : 10)}</div>`;
     bindBar(box, ctx, (c) => { view[catKey] = c; });
+    box.querySelectorAll('[data-nhac]').forEach((b) => b.addEventListener('click', () => ctx.onMusic(b.dataset.nhac)));
     box.querySelectorAll('[data-lib-more]').forEach((b) => b.addEventListener('click', () => { view[catKey] = b.dataset.libMore; ctx.rerender(); }));
-    box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', () => {
+    box.querySelectorAll('[data-play]').forEach((b) => b.addEventListener('click', async () => {
+      const own = b.dataset.play.startsWith('nhac:') && find(b.dataset.play);
+      if (own) {
+        if (playingId === own.id) return stopPreview();
+        b.disabled = true; b.classList.add('ic-busy');
+        const file = await ctx.mineFile(own);
+        b.disabled = false; b.classList.remove('ic-busy');
+        if (file) { ctx.onSynthStop(); togglePreview(own.id, ctx.fileUrl(file)); }
+        return;
+      }
       if (synth) { stopPreview(); ctx.onSynthPlay(b.dataset.play); } else { ctx.onSynthStop(); togglePreview(b.dataset.play, assetUrl(find(b.dataset.play))); }
     }));
     box.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', async () => {
@@ -280,5 +300,5 @@
     });
   }
 
-  return { find, isKho, VI, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview, togglePreview: (id, url, onChange) => { onPlayChange = onChange; togglePreview(id, url); }, playingId: () => playingId };
+  return { find, isKho, mine, setMine, MINE, VI, renderPixabay, LISTS, view, renderAudio, renderStickers, stopPreview, togglePreview: (id, url, onChange) => { onPlayChange = onChange; togglePreview(id, url); }, playingId: () => playingId };
 });

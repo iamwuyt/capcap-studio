@@ -1,9 +1,9 @@
-/* CapCap Studio - Lệnh của Agent cho tab Mở rộng: tạo cảnh, sửa cảnh, xem thử, dựng cả video, chạy công cụ */
+/* FrameLab Studio - Lệnh của Agent cho tab Mở rộng: tạo cảnh, sửa cảnh, xem thử, dựng cả video, chạy công cụ */
 (function (root) {
-  const Forms = root.CapCapForms;
-  const Scenes = root.CapCapScenes;
-  const Studio = root.CapCapStudio;
-  const Edit = root.CapCapBridgeEdit;
+  const Forms = root.FrameLabForms;
+  const Scenes = root.FrameLabScenes;
+  const Studio = root.FrameLabStudio;
+  const Edit = root.FrameLabBridgeEdit;
   const TYPES = new Set(['create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style']);
   const quiet = { say() {}, check() {} };
   const text = (v) => (v === undefined || v === null ? '' : String(v));
@@ -71,9 +71,9 @@
     const { state, api } = ctx;
     if (t === 'list_extras') {
       if (act.kind === 'guide') { result.text = guide(); logs.push('Hướng dẫn viết cảnh'); return; }
-      if (act.kind === 'platform') { const d = root.CapCapGen.describe(); Object.assign(result, { total: d.platforms.length + d.servers.length, items: [...d.platforms, ...d.servers.map((s) => ({ server: s.name, live: s.live, tools: s.tools }))] }); logs.push(`${result.total} mục`); return; }
-      const got = act.kind === 'tool' ? (() => { const all = root.CapCapTools.describe(text(act.query)); return { total: all.length, items: all.slice(0, Number(act.limit) || 60) }; })()
-        : act.kind === 'pixel' ? (() => { const w = Forms.plain(act.query).split(/\s+/).filter(Boolean); const all = root.CapCapPxList.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${x.group}`).includes(q))); return { total: all.length, items: all.slice(0, Number(act.limit) || 80).map((x) => ({ id: x.id, name: x.name, group: x.group })) }; })()
+      if (act.kind === 'platform') { const d = root.FrameLabGen.describe(); Object.assign(result, { total: d.platforms.length + d.servers.length, items: [...d.platforms, ...d.servers.map((s) => ({ server: s.name, live: s.live, tools: s.tools }))] }); logs.push(`${result.total} mục`); return; }
+      const got = act.kind === 'tool' ? (() => { const all = root.FrameLabTools.describe(text(act.query)); return { total: all.length, items: all.slice(0, Number(act.limit) || 60) }; })()
+        : act.kind === 'pixel' ? (() => { const w = Forms.plain(act.query).split(/\s+/).filter(Boolean); const all = root.FrameLabPxList.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${x.group}`).includes(q))); return { total: all.length, items: all.slice(0, Number(act.limit) || 80).map((x) => ({ id: x.id, name: x.name, group: x.group })) }; })()
           : Forms.catalog(act.kind, act.query, Number(act.limit) || 60);
       if (!got) { fail('kind phải là template, style, shot, form, tool, pixel, platform hoặc guide'); return; }
       Object.assign(result, got);
@@ -81,7 +81,7 @@
       return;
     }
     if (t === 'gen_media' || t === 'mcp_call' || t === 'learn_style') {
-      const Gen = root.CapCapGen;
+      const Gen = root.FrameLabGen;
       const files = (list) => { if (list.length) result.media = list.map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration })); };
       if (t === 'learn_style') {
         const m = act.mediaId ? state.mediaLibrary.find((x) => x.id === act.mediaId && x.type === 'image') : null;
@@ -94,7 +94,7 @@
       const who = h.who || 'Agent';
       if (t === 'gen_media') {
         const platform = Gen.checkGen(act);
-        note('Chờ bạn cho phép trong CapCap');
+        note('Chờ bạn cho phép trong FrameLab');
         if (!await Gen.askGen({ ...act, platform }, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
         note('Đang tạo');
         const list = await Gen.asJob(() => Gen.make({ ...act, platform, images: act.images, secs: Number(act.secs || act.duration) || 0 }));
@@ -105,7 +105,7 @@
       }
       const s = Gen.findSrv(act.server);
       if (!act.tool) { fail('Cần tool: tên công cụ của máy chủ'); return; }
-      note('Chờ bạn cho phép trong CapCap');
+      note('Chờ bạn cho phép trong FrameLab');
       if (!await Gen.askMcp(s, text(act.tool), act.args, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
       const r = await Gen.asJob(() => Gen.callMcp(s.id, text(act.tool), act.args || {}));
       files(r.items);
@@ -116,12 +116,12 @@
     }
     if (t === 'run_tool') {
       // Bảng do người dùng tự bấm (nền tảng tính tiền, máy chủ, xưởng cảnh) có lệnh riêng, không chạy vòng qua đây
-      const tool = root.CapCapTools.TOOLS.find((x) => x.id === text(act.tool));
+      const tool = root.FrameLabTools.TOOLS.find((x) => x.id === text(act.tool));
       if (tool && tool.hand) { fail(`Mục "${tool.name}" không chạy bằng run_tool. Dùng gen_media, mcp_call, learn_style, create_scene hoặc make_video`); return; }
       if (act.clipId) { const c = state.clips.find((x) => x.id === act.clipId); if (!c) { fail('Không tìm thấy clip'); return; } state.selectedClipId = c.id; if (state.currentTime < c.start || state.currentTime >= c.start + c.duration) state.currentTime = c.start + Math.min(0.2, c.duration / 2); }
       if (act.time !== undefined) state.currentTime = Math.max(0, Number(act.time) || 0);
       const had = new Set(state.mediaLibrary.map((m) => m.id));
-      logs.push(await root.CapCapTools.call(text(act.tool), act.options || {}, act.action || 'run', act.region || null));
+      logs.push(await root.FrameLabTools.call(text(act.tool), act.options || {}, act.action || 'run', act.region || null));
       const media = state.mediaLibrary.filter((m) => !had.has(m.id)).map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration }));
       if (media.length) result.media = media;
       return;
@@ -192,9 +192,9 @@
       phong_cach: `# ${Forms.STYLES.length} phong cách. Mã | Tên | Nhóm | Màu | Mô tả\n${row(Forms.STYLES, (s) => [s.id, s.name, s.group, s.pal.join(' '), s.look].join(' | '))}`,
       cu_may: `# ${Forms.SHOTS.length} cú máy. Mã | Tên | Cách làm\n${row(Forms.SHOTS, (s) => [s.id, s.name, s.how].join(' | '))}`,
       dang_video: `# ${Forms.FORMS.length} dạng video. Mã | Tên | Nhóm | Giây | Cách kể | Trình tự\n${row(Forms.FORMS, (f) => [f.id, f.name, Forms.GROUPS[f.g], f.secs, f.how, f.beats.map((b) => `${b[0]}: ${b[1]}`).join(' > ')].join(' | '))}`,
-      cong_cu: `# Công cụ cho run_tool {tool, options, action}\n${row(root.CapCapTools.describe(), (t) => JSON.stringify(t))}`,
+      cong_cu: `# Công cụ cho run_tool {tool, options, action}\n${row(root.FrameLabTools.describe(), (t) => JSON.stringify(t))}`,
       guide: guide()
     };
   }
-  root.CapCapBridgeScene = { TYPES, run, guide, files };
+  root.FrameLabBridgeScene = { TYPES, run, guide, files };
 })(typeof window !== 'undefined' ? window : globalThis);

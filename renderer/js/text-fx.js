@@ -1,7 +1,7 @@
-/* CapCap Studio - Hiệu ứng chữ theo đơn vị (chữ cái, từ, dòng). Trả về trạng thái thuần số để Canvas và ASS vẽ giống nhau */
+/* FrameLab Studio - Hiệu ứng chữ theo đơn vị (chữ cái, từ, dòng). Trả về trạng thái thuần số để Canvas và ASS vẽ giống nhau */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapTextFx = factory();
+  else root.FrameLabTextFx = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const rnd = (i, k = 0) => { const s = Math.sin(i * 127.1 + k * 311.7 + 3.1) * 43758.5453; return s - Math.floor(s); };

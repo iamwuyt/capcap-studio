@@ -1,7 +1,7 @@
-/* CapCap Studio - 200 chuyển tiếp bổ sung, dùng chung bộ máy mask, over, a, b, cut, blur, top của fx-pack.js */
+/* FrameLab Studio - 200 chuyển tiếp bổ sung, dùng chung bộ máy mask, over, a, b, cut, blur, top của fx-pack.js */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'), require('./fx-shapes'));
-  else factory(root.CapCapFxPack, root.CapCapFxShapes);
+  else factory(root.FrameLabFxPack, root.FrameLabFxShapes);
 })(typeof self !== 'undefined' ? self : this, function (X, Shapes) {
   const { clamp01, rnd, fract, TAU, smooth, heart, glow, star, solid, cells, T, IO, OUT, IN, H1, H2 } = X.kit;
   const L = [];

@@ -1,4 +1,4 @@
-// CapCap AI Editor v1.6.0
+// FrameLab AI Editor v1.6.0
 // Minimalist floating draggable mini chat with 20 Vietnamese prompt guides,
 // automatic free-tier model rotation (Gemini Flash Lite -> Flash -> Groq -> Gemma),
 // and direct timeline execution with 1-click Undo.
@@ -424,7 +424,7 @@
         captureExportCover();
         logs.push('Đã chụp khung hình hiện tại làm ảnh bìa dự án');
       } else if (t === 'set_ratio') {
-        const nextRatio = global.CapCapRatios ? global.CapCapRatios.valid(act.ratio) : '9:16';
+        const nextRatio = global.FrameLabRatios ? global.FrameLabRatios.valid(act.ratio) : '9:16';
         state.project.ratio = nextRatio;
         const sel = typeof document !== 'undefined' ? document.getElementById('ratioSelect') : null;
         if (sel) {
@@ -446,7 +446,7 @@
   function inferLocalQuickActions(promptText) {
     const low = String(promptText || '').toLowerCase();
     const ratioMatch = low.match(/(?<![\d.:])(\d{1,2}(?:\.\d+)?:\d{1,2})(?![\d:])/);
-    if (ratioMatch && (!global.CapCapRatios || global.CapCapRatios.IDS.includes(ratioMatch[1])) && (low.includes('tỷ lệ') || low.includes('ty le') || low.includes('khung') || low.includes('ratio') || low.trim() === ratioMatch[1])) {
+    if (ratioMatch && (!global.FrameLabRatios || global.FrameLabRatios.IDS.includes(ratioMatch[1])) && (low.includes('tỷ lệ') || low.includes('ty le') || low.includes('khung') || low.includes('ratio') || low.trim() === ratioMatch[1])) {
       return {
         reply: `Đã đổi tỷ lệ khung hình sang ${ratioMatch[1]}.`,
         actions: [{ type: 'set_ratio', ratio: ratioMatch[1] }]
@@ -510,7 +510,7 @@
       if (!box) return;
       const div = document.createElement('div');
       div.className = `ai-ed-msg ${role}`;
-      const esc = global.CapCapHtml.escapeHtml;
+      const esc = global.FrameLabHtml.escapeHtml;
       div.innerHTML = `${meta ? `<div class="ai-ed-meta">${esc(meta)}</div>` : ''}<div>${esc(text)}</div>${allowUndo || buttons.length ? `<div class="ai-ed-actions">${buttons.map((b, i) => `<button class="ai-ed-undo-btn ${b.main ? 'main' : ''}" data-ed-btn="${i}">${esc(b.label)}</button>`).join('')}${allowUndo ? '<button class="ai-ed-undo-btn" data-ed-undo="1">Hoàn tác</button>' : ''}</div>` : ''}`;
       div.querySelectorAll('[data-ed-btn]').forEach((b) => b.addEventListener('click', () => { if (!isBusy) buttons[Number(b.dataset.edBtn)].run(); }));
       box.appendChild(div);
@@ -565,7 +565,7 @@
         }
         if (wait) wait.remove();
         const left = fixOf(rep);
-        const text = [rep.summary + (fixed ? `. Đã tự sửa ${fixed} điểm` : ''), ...global.CapCapReview.lines(rep).slice(0, 6), seen && !/^ổn\.?$/i.test(seen) ? `AI nhìn thấy:\n${seen}` : '', 'Bạn xem thử nhé. Xuất luôn hay sửa thêm?'].filter(Boolean).join('\n');
+        const text = [rep.summary + (fixed ? `. Đã tự sửa ${fixed} điểm` : ''), ...global.FrameLabReview.lines(rep).slice(0, 6), seen && !/^ổn\.?$/i.test(seen) ? `AI nhìn thấy:\n${seen}` : '', 'Bạn xem thử nhé. Xuất luôn hay sửa thêm?'].filter(Boolean).join('\n');
         appendMessage('ai', text, 'Xem lại', false, [
           { label: 'Xuất video', main: true, run: exportNow },
           ...(left.length && bridge.run ? [{ label: `Sửa ${left.length} điểm`, run: async () => { isBusy = true; try { const r = await runActions(left); appendMessage('ai', r.logs.join(' · ') || 'Đã sửa', '', true); await reviewAndAsk(r.touched, request); } finally { isBusy = false; } } }] : [])
@@ -604,19 +604,19 @@
 
     // Mã cảnh mẫu, phong cách, dạng video để AI chọn đúng ngay lần đầu
     const extras = () => {
-      const F = global.CapCapForms;
+      const F = global.FrameLabForms;
       if (!F) return '';
-      const S = global.CapCapScenes;
+      const S = global.FrameLabScenes;
       const media = (state.mediaLibrary || []).filter((m) => m.filePath && !m.cu && m.made !== 'xuong-canh');
       const name = (k, t) => media.filter((m) => m.type === t).slice(0, 12).map((m, i) => `${k}${i + 1} = ${m.name}${t === 'video' ? ` (${Math.round(m.duration)}s)` : ''}`).join('; ');
       return `Cảnh mẫu: ${S.LIST.map((T) => `${T.id} {${T.f.map((x) => x.k + (x.t === 'lines' ? '[]' : '')).join(', ')}}`).join('; ')}.
-Phong cách hay dùng: ${F.STYLES.filter((s) => s.from === 'capcap').map((s) => `${s.id} (${s.name})`).join(', ')}.
+Phong cách hay dùng: ${F.STYLES.filter((s) => s.from === 'framelab').map((s) => `${s.id} (${s.name})`).join(', ')}.
 Tư liệu trong dự án: ${[name('v', 'video'), name('anh', 'image')].filter(Boolean).join('; ') || 'chưa có'}.${outside()}`;
     };
     // Nền tảng đã có key và máy chủ đã nối: chỉ kể thứ dùng được ngay
     const outside = () => {
-      if (!global.CapCapGen) return '';
-      const d = global.CapCapGen.describe();
+      if (!global.FrameLabGen) return '';
+      const d = global.FrameLabGen.describe();
       const p = d.platforms.filter((x) => x.ready);
       const s = d.servers.filter((x) => x.live);
       return `${p.length ? `\nTạo hình, tiếng mới bằng gen_media (tính tiền, app sẽ hỏi người dùng; chỉ dùng khi họ muốn tạo bằng AI hoặc không còn cách khác): ${p.map((x) => `${x.id} (${x.kinds.join(', ')})`).join('; ')}.` : ''}${s.length ? `\nMáy chủ đã nối, gọi bằng mcp_call: ${s.map((x) => `${x.name}: ${x.tools.slice(0, 40).map((t) => `${t.name}(${Object.keys(t.args).join(', ')})`).join('; ')}`).join('. ')}.` : ''}`;
@@ -638,7 +638,7 @@ Tư liệu trong dự án: ${[name('v', 'video'), name('anh', 'image')].filter(B
       };
 
       const full = api.agentCommands ? await api.agentCommands().catch(() => '') : '';
-      const systemInstruction = `Bạn là AI Editor điều khiển trực tiếp dòng thời gian CapCap. App tự xem lại bản dựng và hỏi người dùng trước khi xuất, nên không dùng review_video và export_video. Trả về DUY NHẤT JSON hợp lệ không markdown theo mẫu:
+      const systemInstruction = `Bạn là AI Editor điều khiển trực tiếp dòng thời gian FrameLab. App tự xem lại bản dựng và hỏi người dùng trước khi xuất, nên không dùng review_video và export_video. Trả về DUY NHẤT JSON hợp lệ không markdown theo mẫu:
 {"reply":"Câu giải thích ngắn gọn bằng tiếng Việt","actions":[{"type":"..."}]}
 Các loại action hỗ trợ:
 - {"type":"trim_silence","minSilenceSec":0.45}
@@ -655,7 +655,7 @@ Các loại action hỗ trợ:
 - {"type":"translate_captions"}
 - {"type":"spectral_denoise"}
 - {"type":"capture_cover"}
-Dựng được mọi dạng video kể cả khi chưa có cảnh quay. Trong app hãy dùng: create_scene {template, values, style, secs} cho cảnh có mẫu, create_scene {brief, style, secs} cho hình cần vẽ riêng, make_video {scenes: [...], style, voice, music} khi người dùng muốn trọn một video, run_tool {tool, options} cho công cụ. Tự viết chữ cụ thể vào values, không bịa số liệu. Không tự viết html ở đây.
+Dựng được mọi dạng video kể cả khi chưa có cảnh quay. Trong app hãy dùng: create_scene {template, values, style, secs} cho cảnh có mẫu, create_scene {brief, style, secs} cho hình cần vẽ riêng, make_video {scenes: [...], style, voice, music} khi người dùng muốn trọn một video, run_tool {tool, options} cho công cụ, trong đó {tool: "threads", options: {blocks: [{role: "head", text}, {role: "comment", text}, {role: "reply", author: true, text}]}} tạo ảnh bài đăng kiểu Threads và {tool: "anh-tinh-nang", options: {folder, hook, apps: [{name, lines: [2 dòng]}]}} tạo bộ ảnh 3:4. Tự viết chữ cụ thể vào values, không bịa số liệu. Không tự viết html ở đây.
 ${extras()}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
 
       let aim = '';
@@ -762,7 +762,7 @@ ${extras()}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
       if (!box) return;
       box.hidden = !p;
       box.querySelector('b').textContent = p ? text : '';
-      if (!p && global.CapCapPoint) global.CapCapPoint.clear();
+      if (!p && global.FrameLabPoint) global.FrameLabPoint.clear();
       const btn = $('btnAiEdPoint');
       if (btn) btn.classList.toggle('active', Boolean(p));
     }
@@ -831,7 +831,7 @@ ${extras()}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
       });
     });
 
-    $('btnAiEdPoint')?.addEventListener('click', () => global.CapCapPoint.start((p, text) => { aimAt(p, text); $('aiEdInput')?.focus(); }));
+    $('btnAiEdPoint')?.addEventListener('click', () => global.FrameLabPoint.start((p, text) => { aimAt(p, text); $('aiEdInput')?.focus(); }));
     $('aiEdPointed')?.querySelector('button').addEventListener('click', () => aimAt(null));
     $('aiEdForm')?.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -856,7 +856,7 @@ ${extras()}${full ? `\n\nDanh sách lệnh đầy đủ:\n${full}` : ''}`;
     };
   }
 
-  global.CapCapAIEditor = {
+  global.FrameLabAIEditor = {
     PROMPT_GUIDES,
     buildRotationQueue,
     isRateLimitError,

@@ -1,7 +1,7 @@
-/* CapCap Studio - Tách chú thích dài thành câu ngắn theo số chữ, giữ nguyên lời và nhịp từng từ */
+/* FrameLab Studio - Tách chú thích dài thành câu ngắn theo số chữ, giữ nguyên lời và nhịp từng từ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./caption-ass'));
-  else root.CapCapCaptionSplit = factory(root.CapCapCaptionAss);
+  else root.FrameLabCaptionSplit = factory(root.FrameLabCaptionAss);
 })(typeof self !== 'undefined' ? self : this, function (CaptionAss) {
   const SIZES = [
     { id: 'full', label: 'Nguyên câu' },

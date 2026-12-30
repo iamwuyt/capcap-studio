@@ -11,11 +11,11 @@ const catalog = require('../renderer/js/catalog');
 const bgmSynth = require('../renderer/js/bgm-synth');
 require('../renderer/js/pro-engine');
 require('../renderer/js/ai-editor');
-globalThis.CapCapBridgeEdit = require('../renderer/js/bridge-edit');
+globalThis.FrameLabBridgeEdit = require('../renderer/js/bridge-edit');
 require('../renderer/js/gemini-bridge');
-const Pro = globalThis.CapCapProEngine;
-const AiEd = globalThis.CapCapAIEditor;
-const GeminiBridge = globalThis.CapCapGeminiBridge;
+const Pro = globalThis.FrameLabProEngine;
+const AiEd = globalThis.FrameLabAIEditor;
+const GeminiBridge = globalThis.FrameLabGeminiBridge;
 
 console.log('--- 1. Kiem tra cu phap tat ca tep JS ---');
 const jsFiles = [
@@ -47,6 +47,11 @@ const jsFiles = [
   'electron/scene-studio.js',
   'electron/color709.js',
   'electron/data-home.js',
+  'electron/project-kit.js',
+  'electron/music-cloud.js',
+  'renderer/js/project-tools.js',
+  'renderer/js/anh-core.js',
+  'renderer/js/anh-tools.js',
   'electron/gen-hub.js',
   'electron/mcp-client.js',
   'renderer/js/gen-panel.js',
@@ -129,19 +134,19 @@ for (const rel of jsFiles) {
   console.log(`  OK syntax: ${rel}`);
 }
 
-console.log('--- 2. Kiem tra thuong hieu CapCap, CapCap.exe, anh mau va don sach text prompt ---');
+console.log('--- 2. Kiem tra thuong hieu FrameLab, FrameLab.exe, anh mau va don sach text prompt ---');
 const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
 assert(/^\d+\.\d+\.\d+$/.test(pkg.version));
-assert.strictEqual(pkg.build.productName, 'CapCap');
-assert.strictEqual(pkg.build.portable.artifactName, 'CapCap.exe', 'Ban Portable phai ten la CapCap.exe');
+assert.strictEqual(pkg.build.productName, 'FrameLab');
+assert.strictEqual(pkg.build.portable.artifactName, 'FrameLab.exe', 'Ban Portable phai ten la FrameLab.exe');
 assert.strictEqual(pkg.build.win.artifactName, undefined, 'Khong duoc dung macro ${target}');
-assert(fs.existsSync(path.join(rootDir, 'assets/capcap.png')));
+assert(fs.existsSync(path.join(rootDir, 'assets/framelab.png')));
 assert(fs.existsSync(path.join(rootDir, 'assets/icon.ico')));
 assert(fs.existsSync(path.join(rootDir, 'assets/sample-scene-a.jpg')));
 assert(fs.existsSync(path.join(rootDir, 'assets/sample-scene-b.jpg')));
 
 const html = fs.readFileSync(path.join(rootDir, 'renderer/index.html'), 'utf8');
-const css = fs.readFileSync(path.join(rootDir, 'renderer/css/capcap.css'), 'utf8');
+const css = fs.readFileSync(path.join(rootDir, 'renderer/css/framelab.css'), 'utf8');
 const appJs = fs.readFileSync(path.join(rootDir, 'renderer/js/app.js'), 'utf8');
 const proJs = fs.readFileSync(path.join(rootDir, 'renderer/js/pro-engine.js'), 'utf8');
 const aiEdJs = fs.readFileSync(path.join(rootDir, 'renderer/js/ai-editor.js'), 'utf8');
@@ -165,12 +170,12 @@ assert(!/editpilot/i.test(html) && !/editpilot/i.test(css) && !/editpilot/i.test
 assert(!/openquiz/i.test(html) && !/openquiz/i.test(appJs) && !/openquiz/i.test(aiEdJs));
 assert(!appJs.includes('String.fromCharCode(...'), 'Khong duoc dung spread String.fromCharCode gay tran stack');
 assert(appJs.includes('sample-scene-a.jpg') && appJs.includes('sample-scene-b.jpg'), 'Hieu ung, Bo loc va Chuyen tiep phai dung anh minh hoa that');
-assert(appJs.includes('application/x-capcap-media') && appJs.includes('draggable="true"') && appJs.includes("querySelectorAll('.track-lane')"), 'Phai ho tro keo tha kho du an vao timeline');
+assert(appJs.includes('application/x-framelab-media') && appJs.includes('draggable="true"') && appJs.includes("querySelectorAll('.track-lane')"), 'Phai ho tro keo tha kho du an vao timeline');
 assert(mainJs.includes('setPermissionRequestHandler') && appJs.includes('arrayBufferToBase64'), 'Ghi am phai cap quyen micro va ma hoa base64 an toan');
 console.log('  OK Branding v1.7.1 + T1/V1/A1 + DragDrop + Mic + Zero prompt/EditPilot text');
 
 console.log('--- 3. Kiem tra Pro Engine v1.7.1 (Easing, FFT, Spectral Denoise, Acoustic Stats, WAV, Presets) ---');
-assert(Pro, 'CapCapProEngine phai ton tai');
+assert(Pro, 'FrameLabProEngine phai ton tai');
 assert.strictEqual(Pro.QUICK_TEXT_PRESETS.length, 3);
 assert.strictEqual(Pro.QUICK_TEXT_PRESETS[0].label, 'Anton · Pop từng từ');
 assert.strictEqual(Pro.QUICK_TEXT_PRESETS[1].label, 'Oswald · Trượt lên');
@@ -236,7 +241,7 @@ for (const sym of [
 console.log('  OK Source Preview + Smart Cut + Batch Translate + Transcript + GPU Playhead + SnapT');
 
 console.log('--- 4b. Kiem tra AI Editor v1.7.1 (30 mau lenh, xoay model mien phi, local actions) ---');
-assert(AiEd, 'CapCapAIEditor phai ton tai');
+assert(AiEd, 'FrameLabAIEditor phai ton tai');
 assert.strictEqual(AiEd.PROMPT_GUIDES.length, 30, 'Phai co dung 30 mau lenh AI Editor');
 assert.strictEqual(new Set(AiEd.PROMPT_GUIDES.map((x) => x.text)).size, 30, '30 mau lenh khong duoc trung nhau');
 for (const cat of ['cut', 'text', 'audio', 'fx']) {
@@ -515,7 +520,7 @@ assert(
   const norm = (fp) => String(fp || '').trim().replace(/\\/g, '/').toLowerCase();
   const extract = (e) => {
     if (simActiveDrag && simState.mediaLibrary.some((m) => m.id === simActiveDrag)) return simActiveDrag;
-    const d = e.dataTransfer.getData('application/x-capcap-media');
+    const d = e.dataTransfer.getData('application/x-framelab-media');
     if (d && simState.mediaLibrary.some((m) => m.id === d)) return d;
     return '';
   };
@@ -533,9 +538,9 @@ assert(
   };
   const fakeEvent = {
     dataTransfer: {
-      types: ['Files', 'application/x-capcap-media', 'text/plain'],
+      types: ['Files', 'application/x-framelab-media', 'text/plain'],
       files: [{ name: 'download.jpg', type: 'image/jpeg' }],
-      getData: (k) => (k === 'application/x-capcap-media' ? 'm_vid1' : '')
+      getData: (k) => (k === 'application/x-framelab-media' ? 'm_vid1' : '')
     }
   };
   // Tinh huong 1: Tha the noi bo kem file ao download.jpg -> KHONG duoc nhan ban
@@ -578,7 +583,7 @@ assert(Pro.easeBack(0.7) > 1.0, 'easeBack(0.7) phai co do nay > 1.0');
 assert(Math.abs(Pro.easeOut(0)) < 1e-6 && Math.abs(Pro.easeOut(1) - 1) < 1e-6, 'easeOut(0/1) phai chinh xac');
 
 // Kiem thu tinh huong AI Editor nhan lenh khi timeline rong (0 clip) -> khong bao loi
-const aiEdMod = global.window && global.window.CapCapAiEditor;
+const aiEdMod = global.window && global.window.FrameLabAiEditor;
 if (aiEdMod && typeof aiEdMod.tryLocalQuickPlan === 'function') {
   const pEmpty = aiEdMod.tryLocalQuickPlan('cắt khoảng lặng', { clips: [] });
   assert(pEmpty === null || Array.isArray(pEmpty.actions), 'AI Editor xu ly an toan khi timeline rong');
@@ -629,7 +634,7 @@ const ovCmd = ffmpegEngine.buildExportCommand({
 assert(ovCmd[ovCmd.indexOf('-filter_complex') + 1].includes('overlay='), 'FFmpeg phai ho tro xuat nhieu lop video overlay V2+');
 
 console.log('--- 9. Kiem tra Gemini Task Live Folder Bridge ---');
-assert(GeminiBridge && typeof GeminiBridge.executeBridgeActions === 'function', 'CapCapGeminiBridge phai ton tai');
+assert(GeminiBridge && typeof GeminiBridge.executeBridgeActions === 'function', 'FrameLabGeminiBridge phai ton tai');
 assert(mainJs.includes('bridge:start') && mainJs.includes('bridge:publish-state') && mainJs.includes('bridge:write-result') && mainJs.includes('bridge:save-snapshot'), 'main.js phai dang ky du kenh IPC Gemini Bridge');
 assert(preloadJs.includes('onBridgeCommand') && preloadJs.includes('bridgePublishState'), 'preload.js phai expose API Gemini Bridge');
 assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-bridge.js'), 'index.html phai co nut Gemini Live va script gemini-bridge.js');
@@ -697,9 +702,9 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert(appJs.includes('function computeFitTimelinePxPerSec()') && appJs.includes('function findShortcutConflict(') && appJs.includes('function renderCustomizableShortcuts('), 'Phai co thu gon timeline fit-to-view va bo tuy chinh/kiem tra xung dot phim tat');
   assert(geminiBridgeJs.includes('geminiVirtualCursor') && css.includes('.gemini-virtual-cursor'), 'Phai co con chuot ao hien thi thao tac Gemini Task');
   assert(!appJs.includes('th-cover-btn') && appJs.includes('class="tl-cover-btn"'), 'Nut Anh bia phai dung dung class tl-cover-btn');
-  assert(mainJs.includes("'D:\\\\CapCap'"), 'Thu muc du an mac dinh phai la D:\\CapCap');
+  assert(mainJs.includes("'D:\\\\FrameLab'"), 'Thu muc du an mac dinh phai la D:\\FrameLab');
   assert(html.includes('id="setThemeSelect"') && css.includes('[data-theme="light"]'), 'Phai ho tro cai dat giao dien Sang Toi');
-  console.log('  OK Gemini Task Live Folder Bridge: Agent 3-state dot + 10s auto-resume + Virtual Cursor + Fit Zoom + Custom Shortcuts + Light/Dark + D:\\CapCap');
+  console.log('  OK Gemini Task Live Folder Bridge: Agent 3-state dot + 10s auto-resume + Virtual Cursor + Fit Zoom + Custom Shortcuts + Light/Dark + D:\\FrameLab');
 
   console.log('--- 10. Kiem thu chi tiet Chang 1 (Module, History, Pre-Flight, In-Out, Shared Assets, GPU Bench) ---');
   const HistoryMod = require('../renderer/js/history-panel');
@@ -826,7 +831,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert.strictEqual(MediaOrg.filterMediaLibrary(mockMedia, { query: 'intro', type: 'video', color: 'red' }).length, 1);
   assert.strictEqual(MediaOrg.filterMediaLibrary(mockMedia, { color: 'red' }).length, 2);
 
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap_s2_'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab_s2_'));
   const sceneVid = path.join(tmpDir, 'two_scenes.mp4');
   const proxyOutDir = path.join(tmpDir, '_proxy');
   try {
@@ -990,7 +995,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     const Rung = require('../electron/stabilizer');
     const osx = require('os'); const fsx = require('fs'); const px = require('path');
     const { execFileSync } = require('child_process');
-    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'capcap_thu_rung_'));
+    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'framelab_thu_rung_'));
     const ff = ffmpegEngine.resolveBinary('ffmpeg');
     const nguon = px.join(dir, 'rung có dấu.mp4');
     execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=1000x800:r=30:start_scale=0.9:end_scale=0.9,trim=duration=9', '-vf', "crop=640:360:x='(iw-640)/2+12*sin(t*17)+8*sin(t*29+2)':y='(ih-360)/2+10*sin(t*21+1)'", '-t', '8.5', '-pix_fmt', 'yuv420p', '-crf', '14', nguon]);
@@ -1010,7 +1015,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   {
     const osx = require('os'); const fsx = require('fs'); const px = require('path');
     const { execFileSync, spawnSync } = require('child_process');
-    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'capcap_thu_tieng_'));
+    const dir = fsx.mkdtempSync(px.join(osx.tmpdir(), 'framelab_thu_tieng_'));
     const ff = ffmpegEngine.resolveBinary('ffmpeg');
     const nguon = px.join(dir, 'giọng.wav');
     // Giay chan co tieng noi gia, giay le chi co nen on
@@ -1136,9 +1141,9 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   const kWords = AiAuto.tokenizeWordsTimed('Hoc tieng Anh cuc nhanh', 1.0, 2.5);
   assert.strictEqual(kWords.length, 5, 'Phai tach dung 5 tu co moc thoi gian');
   assert.strictEqual(AiAuto.getActiveKaraokeWordIndex(kWords, 1.05), 0);
-  const assText = require('../renderer/js/caption-ass').buildCaptionAss([{ text: 'Xin chao CapCap', start: 0, duration: 2, karaoke: true, karaokeColor: '#ffd54f' }]);
+  const assText = require('../renderer/js/caption-ass').buildCaptionAss([{ text: 'Xin chao FrameLab', start: 0, duration: 2, karaoke: true, karaokeColor: '#ffd54f' }]);
   assert(assText.includes('[V4+ Styles]') && assText.includes('\\kf'), 'File ASS Karaoke phai co V4+ Styles va the \\kf');
-  const tmpAss = path.join(os.tmpdir(), `capcap_test_karaoke_${Date.now()}.ass`);
+  const tmpAss = path.join(os.tmpdir(), `framelab_test_karaoke_${Date.now()}.ass`);
   fs.writeFileSync(tmpAss, assText, 'utf8');
   try {
     const assCmd = ffmpegEngine.buildExportCommand({
@@ -1173,7 +1178,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   mRec.record('add_text', { text: 'Hook' });
   const macroOut = mRec.stop('PhongCach1');
   assert.strictEqual(macroOut.stepCount, 2);
-  assert.strictEqual(macroOut.format, 'capcap-macro-v1');
+  assert.strictEqual(macroOut.format, 'framelab-macro-v1');
 
   // 14E. Auto B-Roll & Auto Reframe
   const brolls = AiAuto.extractBrollPromptsFromCaptions([
@@ -1221,19 +1226,19 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert.strictEqual(updater.compareSemver('1.8.0', '1.7.1'), 1);
   assert.strictEqual(updater.compareSemver('1.7.1', '1.7.1'), 0);
   assert.strictEqual(updater.compareSemver('1.6.9', '1.7.1'), -1);
-  const ymlParsed = updater.parseLatestYml('version: 1.8.0\npath: CapCap-Setup-1.8.0.exe\n');
+  const ymlParsed = updater.parseLatestYml('version: 1.8.0\npath: FrameLab-Setup-1.8.0.exe\n');
   assert.strictEqual(ymlParsed.version, '1.8.0');
-  assert.strictEqual(ymlParsed.fileName, 'CapCap-Setup-1.8.0.exe');
+  assert.strictEqual(ymlParsed.fileName, 'FrameLab-Setup-1.8.0.exe');
 
-  const tmpUpd = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap_upd_'));
+  const tmpUpd = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab_upd_'));
   try {
-    fs.writeFileSync(path.join(tmpUpd, 'latest.yml'), 'version: 1.8.0\npath: CapCap-Setup-1.8.0.exe\n', 'utf8');
-    fs.writeFileSync(path.join(tmpUpd, 'CapCap-Setup-1.8.0.exe'), 'dummy', 'utf8');
+    fs.writeFileSync(path.join(tmpUpd, 'latest.yml'), 'version: 1.8.0\npath: FrameLab-Setup-1.8.0.exe\n', 'utf8');
+    fs.writeFileSync(path.join(tmpUpd, 'FrameLab-Setup-1.8.0.exe'), 'dummy', 'utf8');
     const updRes = await updater.checkForUpdates({ currentVersion: '1.7.1', localUpdatesDir: tmpUpd });
     assert.strictEqual(updRes.ok, true);
     assert.strictEqual(updRes.hasUpdate, true, 'Phai phat hien ban cap nhat cuc bo 1.8.0');
     assert.strictEqual(updRes.source, 'local');
-    assert(updRes.installerPath.endsWith('CapCap-Setup-1.8.0.exe'));
+    assert(updRes.installerPath.endsWith('FrameLab-Setup-1.8.0.exe'));
   } finally {
     try { fs.rmSync(tmpUpd, { recursive: true, force: true }); } catch (_) {}
   }
@@ -1246,9 +1251,12 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./ext-unit')();
   await require('./scene-unit')();
   await require('./home-unit')();
+  await require('./nhac-unit')();
+  await require('./du-an-unit')();
+  await require('./anh-unit')();
   await require('./gen-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
-  console.log('=== TAT CA KIEM THU CAPCAP DAT 100% ===');
+  console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');
 })().catch((err) => {
   console.error('LOI KIEM THU:', err);
   process.exit(1);

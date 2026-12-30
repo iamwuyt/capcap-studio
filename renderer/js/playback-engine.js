@@ -1,7 +1,7 @@
-/* CapCap Studio - Bộ phát Timeline: mỗi clip một trình phát, nạp sẵn clip kế tiếp, âm thanh giữ nhịp */
+/* FrameLab Studio - Bộ phát Timeline: mỗi clip một trình phát, nạp sẵn clip kế tiếp, âm thanh giữ nhịp */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./tools-core'));
-  else root.CapCapPlayback = factory(root.CapCapToolsCore);
+  else root.FrameLabPlayback = factory(root.FrameLabToolsCore);
 })(typeof self !== 'undefined' ? self : this, function (Core) {
   const PRELOAD_SEC = 2.5;
   const KEEP_SEC = 4;

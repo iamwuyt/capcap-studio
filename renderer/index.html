@@ -4,20 +4,20 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' file:; frame-src canh:; style-src 'self' file: 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' file: data: https://fonts.gstatic.com; connect-src file: data: blob:; img-src 'self' file: data: blob: https://cdn.pixabay.com https://pixabay.com https://i.vimeocdn.com https://lh3.googleusercontent.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; media-src 'self' file: data: blob: https://*.jamendo.com https://*.freesound.org https://*.wikimedia.org https://cdn.pixabay.com https://raw.githubusercontent.com/iamwuyt/capcap-studio/; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>CapCap</title>
+  <title>FrameLab</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bangers&family=Barlow+Condensed:wght@600;700&family=Be+Vietnam+Pro:ital,wght@0,400;0,700;1,400&family=Bungee&family=Chakra+Petch:wght@500;700&family=Comfortaa:wght@500;700&family=Dancing+Script:wght@600;700&family=Inter:wght@400;700&family=JetBrains+Mono:wght@500;700&family=Lexend:wght@400;700&family=Lobster&family=Lora:ital,wght@0,500;0,700;1,500&family=Merriweather:wght@400;700&family=Montserrat:ital,wght@0,500;0,800;1,500&family=Mulish:wght@500;700&family=Nunito:wght@500;700&family=Oswald:wght@500;700&family=Pacifico&family=Paytone+One&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@500;700&family=Quicksand:wght@500;700&family=Roboto+Condensed:wght@500;700&family=Roboto:ital,wght@0,400;0,700;1,400&family=Rowdies:wght@400;700&family=Saira+Condensed:wght@600;700&family=Sigmar+One&family=Space+Grotesk:wght@500;700&display=swap" />
   <link rel="stylesheet" href="css/caption-fonts.css" />
-  <link rel="stylesheet" href="css/capcap.css" />
+  <link rel="stylesheet" href="css/framelab.css" />
 </head>
 <body>
   <!-- MINIMALIST HOME / PROJECT HUB -->
   <section id="homeScreen" class="home-screen open">
     <header class="home-topbar">
       <div class="brand-group">
-        <img src="../assets/capcap.png" alt="CapCap" class="brand-logo" />
-        <span class="brand-name">CapCap</span>
+        <img src="../assets/framelab.png" alt="FrameLab" class="brand-logo" />
+        <span class="brand-name">FrameLab</span>
       </div>
       <div class="topbar-right">
         <button type="button" class="update-pill" data-update-btn hidden></button>
@@ -63,7 +63,7 @@
               <span>Thùng rác</span>
               <span id="homeTrashCount" class="home-trash-badge" style="display:none;">0</span>
             </button>
-            <button id="btnHomeOpenFile" class="home-tool-btn" title="Mở tệp dự án .capcap từ máy">Mở tệp...</button>
+            <button id="btnHomeOpenFile" class="home-tool-btn" title="Mở tệp dự án .framelab, .framelabz, .capcap từ máy">Mở tệp...</button>
           </div>
         </div>
         <div id="homeTrashBar" class="home-trash-bar" style="display:none;">
@@ -79,8 +79,8 @@
   <header class="topbar">
     <div class="topbar-left">
       <div class="brand-group">
-        <img src="../assets/capcap.png" alt="CapCap" class="brand-logo" />
-        <span class="brand-name">CapCap</span>
+        <img src="../assets/framelab.png" alt="FrameLab" class="brand-logo" />
+        <span class="brand-name">FrameLab</span>
       </div>
 
       <div class="menu-wrap">
@@ -90,8 +90,11 @@
         </button>
         <div id="mainMenu" class="dropdown-menu">
           <button class="dropdown-item" data-action="new-project"><span>Dự án mới</span><span class="kbd-hint">Ctrl+N</span></button>
-          <button class="dropdown-item" data-action="open-project"><span>Mở dự án CapCap...</span><span class="kbd-hint">Ctrl+O</span></button>
+          <button class="dropdown-item" data-action="open-project"><span>Mở dự án FrameLab...</span><span class="kbd-hint">Ctrl+O</span></button>
           <button class="dropdown-item" data-action="save-project"><span>Lưu dự án</span><span class="kbd-hint">Ctrl+S</span></button>
+          <div class="dropdown-sep"></div>
+          <button class="dropdown-item" data-action="versions"><span>Các bản trước...</span></button>
+          <button class="dropdown-item" data-action="pack-project"><span>Đóng gói dự án...</span></button>
           <div class="dropdown-sep"></div>
           <button class="dropdown-item" data-action="import-media"><span>Nhập tệp phương tiện...</span><span class="kbd-hint">Ctrl+I</span></button>
           <button class="dropdown-item" data-action="open-export"><span>Xuất video FFmpeg...</span><span class="kbd-hint">Ctrl+E</span></button>
@@ -101,7 +104,7 @@
           <button class="dropdown-item" data-action="open-ai-settings"><span>Cài đặt cấu hình</span></button>
           <button class="dropdown-item" data-action="open-shortcuts"><span>Phím tắt chỉnh sửa</span></button>
           <div class="dropdown-sep"></div>
-          <button class="dropdown-item" data-action="quit-app"><span>Thoát CapCap</span></button>
+          <button class="dropdown-item" data-action="quit-app"><span>Thoát FrameLab</span></button>
         </div>
       </div>
 
@@ -574,7 +577,7 @@
             <summary>Hướng dẫn</summary>
             <ol>
               <li>Bấm <b>Lấy key</b>, đăng nhập hoặc tạo tài khoản Freesound.</li>
-              <li>Điền tên và mô tả ngắn, ví dụ <b>CapCap, dùng cá nhân</b>, rồi gửi.</li>
+              <li>Điền tên và mô tả ngắn, ví dụ <b>FrameLab, dùng cá nhân</b>, rồi gửi.</li>
               <li>Trong bảng, chép cột <b>Client secret/Api key</b>, không phải Client id.</li>
               <li>Dán vào ô trên, bấm <b>Lưu cấu hình</b>.</li>
             </ol>
@@ -600,7 +603,7 @@
             <ol>
               <li>Bấm <b>Lấy mã</b>, đăng nhập GitHub. Đặt tên bất kỳ, chọn hạn dùng.</li>
               <li><b>Repository access</b>: chọn <b>Only select repositories</b>, rồi chọn repo kho của bạn.</li>
-              <li><b>Permissions</b>: thêm <b>Contents</b>, để <b>Read-only</b>.</li>
+              <li><b>Permissions</b>: thêm <b>Contents</b>, để <b>Read-only</b>; muốn đưa nhạc lên thì <b>Read and write</b>.</li>
               <li>Bấm <b>Generate token</b>, chép mã. GitHub chỉ hiện mã một lần.</li>
               <li>Ô trên điền <b>ten-github/ten-repo</b>, ô dưới dán mã, bấm <b>Kết nối</b>.</li>
               <li>Vào tab Văn bản, mở nhóm <b>Của bạn</b>, bấm mục có dấu ⤓ để tải về.</li>
@@ -637,7 +640,7 @@
   <div class="modal-backdrop" id="exportModal">
     <div class="modal-card" style="width: 720px;">
       <div class="modal-header">
-        <span class="modal-title" id="exportModalTitle">Xuất - CapCap</span>
+        <span class="modal-title" id="exportModalTitle">Xuất - FrameLab</span>
         <button class="win-btn" data-close-modal="exportModal"><em class="ic ic-x"></em></button>
       </div>
       <div class="modal-body export-two-col">
@@ -659,7 +662,7 @@
           </div>
           <div class="cc-row">
             <span class="cc-label">Tên</span>
-            <input id="exportNameInput" class="text-input" value="CapCap_Video" />
+            <input id="exportNameInput" class="text-input" value="FrameLab_Video" />
           </div>
           <div class="cc-row">
             <span class="cc-label">Xuất sang</span>
@@ -790,6 +793,16 @@
   <div id="clipContextMenu" class="context-menu"></div>
 
   <!-- MODAL: CÀI ĐẶT 4 TAB (BẢN NHÁP, CHỈNH SỬA, HIỆU SUẤT, CHUNG) -->
+  <div class="modal-backdrop" id="kitModal">
+    <div class="modal-card" style="width: 460px;">
+      <div class="modal-header">
+        <span class="modal-title" id="kitTitle"></span>
+        <button class="win-btn" data-close-modal="kitModal"><em class="ic ic-x"></em></button>
+      </div>
+      <div class="modal-body" id="kitBody"></div>
+    </div>
+  </div>
+
   <div class="modal-backdrop" id="settingsModal">
     <div class="modal-card" style="width: 620px;">
       <div class="modal-header">
@@ -1026,10 +1039,10 @@
             </label>
           </div>
           <div class="cc-row">
-            <span class="cc-label" style="min-width:165px;">Cửa sổ CapCap</span>
+            <span class="cc-label" style="min-width:165px;">Cửa sổ FrameLab</span>
             <label style="flex:1;display:flex;align-items:center;gap:8px;cursor:pointer;">
               <input type="checkbox" id="setScreenRecMinOnRec" checked style="accent-color:var(--cyan);" />
-              <span>Tự thu nhỏ cửa sổ CapCap khi bắt đầu quay</span>
+              <span>Tự thu nhỏ cửa sổ FrameLab khi bắt đầu quay</span>
             </label>
           </div>
           <div class="cc-row">
@@ -1054,11 +1067,11 @@
         <!-- TAB 5: HƯỚNG DẪN AGENT -->
         <div class="settings-pane" data-spane="agent">
           <div class="agent-guide-card">
-            <div class="agent-guide-title">Kết nối CapCap với Gemini Task trên máy tính</div>
+            <div class="agent-guide-title">Kết nối FrameLab với Gemini Task trên máy tính</div>
             <ol class="agent-step-list">
               <li><strong>Bước 1 · Tải và mở Gemini trên PC</strong>: Cài đặt ứng dụng Gemini dành cho máy tính hoặc mở Gemini Task trên Windows có hỗ trợ kết nối thư mục cục bộ.</li>
-              <li><strong>Bước 2 · Kết nối thư mục dự án CapCap</strong>: Trong Gemini Task, cấp quyền truy cập vào thư mục <code>CapCap</code> hoặc thư mục cầu nối bên dưới để Gemini đọc trạng thái dòng thời gian và gửi lệnh trực tiếp.</li>
-              <li><strong>Bước 3 · Mở CapCap và ra lệnh tự nhiên</strong>: Giữ CapCap đang mở, sau đó nhắn yêu cầu dựng video trong Gemini Task như nhập clip, cắt khoảng lặng, thêm phụ đề hoặc xuất video. Con chuột ảo sẽ di chuyển trực tiếp theo từng thao tác của Agent.</li>
+              <li><strong>Bước 2 · Kết nối thư mục dự án FrameLab</strong>: Trong Gemini Task, cấp quyền truy cập vào thư mục <code>FrameLab</code> hoặc thư mục cầu nối bên dưới để Gemini đọc trạng thái dòng thời gian và gửi lệnh trực tiếp.</li>
+              <li><strong>Bước 3 · Mở FrameLab và ra lệnh tự nhiên</strong>: Giữ FrameLab đang mở, sau đó nhắn yêu cầu dựng video trong Gemini Task như nhập clip, cắt khoảng lặng, thêm phụ đề hoặc xuất video. Con chuột ảo sẽ di chuyển trực tiếp theo từng thao tác của Agent.</li>
             </ol>
           </div>
           <div class="cc-row">
@@ -1070,11 +1083,11 @@
             </div>
           </div>
           <div class="agent-guide-card">
-            <div class="agent-guide-title agent-guide-head">Kết nối CapCap với Claude trên máy tính<button class="btn-primary" id="btnConnectClaude" type="button">Kết nối Claude</button></div>
+            <div class="agent-guide-title agent-guide-head">Kết nối FrameLab với Claude trên máy tính<button class="btn-primary" id="btnConnectClaude" type="button">Kết nối Claude</button></div>
             <ol class="agent-step-list">
               <li><strong>Bước 1</strong>: Cài và mở ứng dụng Claude cho máy tính.</li>
               <li><strong>Bước 2</strong>: Bấm <strong>Kết nối Claude</strong>, rồi bấm <strong>Install</strong> trong cửa sổ Claude vừa hiện.</li>
-              <li><strong>Bước 3</strong>: Giữ CapCap đang mở, nhắn yêu cầu dựng video cho Claude.</li>
+              <li><strong>Bước 3</strong>: Giữ FrameLab đang mở, nhắn yêu cầu dựng video cho Claude.</li>
             </ol>
           </div>
           <div class="agent-guide-card">
@@ -1237,7 +1250,7 @@
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
             <input type="checkbox" id="chkScreenMinOnRec" style="accent-color:var(--cyan);" />
-            <span>Thu nhỏ CapCap</span>
+            <span>Thu nhỏ FrameLab</span>
           </label>
         </div>
       </div>
@@ -1370,7 +1383,10 @@
   <script src="js/bridge-scene.js"></script>
   <script src="js/gen-list.js"></script>
   <script src="js/gen-panel.js"></script>
+  <script src="js/anh-core.js"></script>
+  <script src="js/anh-tools.js"></script>
   <script src="js/ext-panel.js"></script>
+  <script src="js/project-tools.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -1,6 +1,6 @@
-/* CapCap Studio - Visual Undo/Redo History Manager (Module) */
-(function initCapCapHistory(root) {
-  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.CapCapHtml).escapeHtml;
+/* FrameLab Studio - Visual Undo/Redo History Manager (Module) */
+(function initFrameLabHistory(root) {
+  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.FrameLabHtml).escapeHtml;
 
   function formatClock(ts) {
     const d = new Date(ts || Date.now());
@@ -71,6 +71,9 @@
       return { entry: entries[cursor], clips: JSON.parse(entries[cursor].snapshot), cursor };
     }
 
+    // Đổi nội dung mọi mốc, dùng khi tệp của dự án được nối lại ở chỗ khác
+    function rewrite(fn) { entries.forEach((e) => { e.snapshot = JSON.stringify(fn(JSON.parse(e.snapshot))); }); }
+
     function getEntries() {
       return entries.map((e, idx) => ({
         id: e.id,
@@ -115,6 +118,7 @@
     return {
       record,
       canUndo,
+      rewrite,
       canRedo,
       undo,
       redo,
@@ -128,5 +132,5 @@
 
   const exported = { createHistoryManager };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapHistory = exported;
+  else root.FrameLabHistory = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

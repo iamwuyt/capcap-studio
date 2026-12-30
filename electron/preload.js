@@ -1,6 +1,6 @@
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-contextBridge.exposeInMainWorld('capcapAPI', {
+contextBridge.exposeInMainWorld('framelabAPI', {
   // Window controls
   minimize: () => ipcRenderer.send('window:minimize'),
   toggleMaximize: () => ipcRenderer.send('window:maximize-toggle'),
@@ -35,11 +35,25 @@ contextBridge.exposeInMainWorld('capcapAPI', {
     pic: (id) => ipcRenderer.invoke('rieng:pic', id),
     onProgress: (cb) => ipcRenderer.on('rieng:progress', (_e, d) => cb(d))
   },
+  music: {
+    cached: () => ipcRenderer.invoke('nhac:cached'),
+    list: () => ipcRenderer.invoke('nhac:list'),
+    upload: (folder) => ipcRenderer.invoke('nhac:upload', Boolean(folder)),
+    stop: () => ipcRenderer.invoke('nhac:stop'),
+    get: (rel) => ipcRenderer.invoke('nhac:get', rel),
+    onProgress: (cb) => ipcRenderer.on('nhac:progress', (_e, d) => cb(d))
+  },
   listFonts: () => ipcRenderer.invoke('fonts:list'),
   importFonts: (taken, file) => ipcRenderer.invoke('fonts:import', taken, file),
   removeFont: (face) => ipcRenderer.invoke('fonts:remove', face),
 
   // Tab Công cụ
+  pics: {
+    get: (name) => ipcRenderer.invoke('anh:get', name),
+    set: (name, value) => ipcRenderer.invoke('anh:set', name, value),
+    pickDir: (was) => ipcRenderer.invoke('anh:pick-dir', was),
+    listDir: (dir) => ipcRenderer.invoke('anh:list-dir', dir)
+  },
   tools: {
     framesOpen: (p) => ipcRenderer.invoke('mt:frames-open', p),
     framesNext: (id) => ipcRenderer.invoke('mt:frames-next', id),
@@ -124,6 +138,14 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   playExported: () => ipcRenderer.invoke('export:play-last'),
   saveProject: (projectData, targetPath) => ipcRenderer.invoke('project:save', projectData, targetPath),
   openProject: () => ipcRenderer.invoke('project:open'),
+  kit: {
+    pack: (data) => ipcRenderer.invoke('kit:pack', data),
+    relink: (data, filePath, ask) => ipcRenderer.invoke('kit:relink', data, filePath, Boolean(ask)),
+    versions: (filePath) => ipcRenderer.invoke('kit:versions', filePath),
+    restore: (filePath, id) => ipcRenderer.invoke('kit:restore', filePath, id),
+    cancel: () => ipcRenderer.invoke('kit:cancel'),
+    onProgress: (cb) => ipcRenderer.on('kit:progress', (_e, d) => cb(d))
+  },
   openInExplorer: (targetPath) => ipcRenderer.invoke('shell:open-path', targetPath),
   saveMediaBuffer: (payload) => ipcRenderer.invoke('media:save-buffer', payload),
   listRecentProjects: () => ipcRenderer.invoke('project:list-recent'),
@@ -160,7 +182,7 @@ contextBridge.exposeInMainWorld('capcapAPI', {
   cancelExport: () => ipcRenderer.invoke('ffmpeg:cancel-export'),
   onExportProgress: (cb) => ipcRenderer.on('ffmpeg:export-progress', (_e, data) => cb(data)),
 
-  // Shared Assets Library (D:\CapCap\Kho-chung)
+  // Shared Assets Library (D:\FrameLab\Kho-chung)
   listSharedAssets: () => ipcRenderer.invoke('shared-assets:list'),
   saveToSharedAssets: (payload) => ipcRenderer.invoke('shared-assets:save', payload),
   removeSharedAsset: (filePath) => ipcRenderer.invoke('shared-assets:remove', filePath),

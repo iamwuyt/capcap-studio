@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.CapCapColorVoiceTts = factory();
+    root.FrameLabColorVoiceTts = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   const VOICE_FX_PRESETS = [

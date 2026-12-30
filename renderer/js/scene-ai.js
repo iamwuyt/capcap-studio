@@ -1,9 +1,9 @@
-/* CapCap Studio - Lõi Xưởng cảnh: viết cảnh, tự xem lại và sửa, quay thành video, dựng cả video từ phân cảnh.
+/* FrameLab Studio - Lõi Xưởng cảnh: viết cảnh, tự xem lại và sửa, quay thành video, dựng cả video từ phân cảnh.
    Bảng trong tab Mở rộng, AI Editor và cầu nối Claude, Gemini đều gọi vào đây */
 (function (root) {
-  const Forms = root.CapCapForms;
-  const Scenes = root.CapCapScenes;
-  const Tools = root.CapCapTools;
+  const Forms = root.FrameLabForms;
+  const Scenes = root.FrameLabScenes;
+  const Tools = root.FrameLabTools;
   const C = () => Tools.context();
   const r2 = (v) => Math.round(v * 100) / 100;
   const endOf = (c) => c.start + c.duration;
@@ -221,7 +221,7 @@
     run.say('Xem ảnh');
     const bmps = [];
     const real = [];
-    for (const x of todo) { try { const cv = await root.CapCapML.imageCanvas(C().fileUrl(x.filePath)); const k = 320 / Math.max(cv.width, cv.height); bmps.push(await createImageBitmap(cv, { resizeWidth: Math.max(1, Math.round(cv.width * k)), resizeHeight: Math.max(1, Math.round(cv.height * k)) })); real.push(x); } catch (_) { /* ảnh hỏng: bỏ qua */ } }
+    for (const x of todo) { try { const cv = await root.FrameLabML.imageCanvas(C().fileUrl(x.filePath)); const k = 320 / Math.max(cv.width, cv.height); bmps.push(await createImageBitmap(cv, { resizeWidth: Math.max(1, Math.round(cv.width * k)), resizeHeight: Math.max(1, Math.round(cv.height * k)) })); real.push(x); } catch (_) { /* ảnh hỏng: bỏ qua */ } }
     if (!bmps.length) return;
     const side = Math.max(...bmps.map((b) => Math.max(b.width, b.height)));
     const same = await Promise.all(bmps.map(async (b) => { const cv = document.createElement('canvas'); cv.width = side; cv.height = side; cv.getContext('2d').drawImage(b, (side - b.width) / 2, (side - b.height) / 2); b.close(); return createImageBitmap(cv); }));
@@ -404,5 +404,5 @@
     return { text, secs: r2(Math.min(15, b - a)) };
   }
 
-  root.CapCapStudio = { size, images, videos, look, sheetOf, draw, compose, bake, put, swap, sceneOf, restore, plan, film, learn, canWrite, canSee, spec, keep, videoEnd, cutSay, see, askText, commit };
+  root.FrameLabStudio = { size, images, videos, look, sheetOf, draw, compose, bake, put, swap, sceneOf, restore, plan, film, learn, canWrite, canSee, spec, keep, videoEnd, cutSay, see, askText, commit };
 })(typeof window !== 'undefined' ? window : globalThis);

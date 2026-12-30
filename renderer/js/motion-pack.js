@@ -1,7 +1,7 @@
-/* CapCap Studio - 50 mẫu Motion Graphics: mỗi mẫu ghép một cách vào chữ, một kiểu tô và một hình trang trí riêng */
+/* FrameLab Studio - 50 mẫu Motion Graphics: mỗi mẫu ghép một cách vào chữ, một kiểu tô và một hình trang trí riêng */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-graphics'), require('./caption-ass'));
-  else root.CapCapMotionPack = factory(root.CapCapMotion, root.CapCapCaptionAss);
+  else root.FrameLabMotionPack = factory(root.FrameLabMotion, root.FrameLabCaptionAss);
 })(typeof self !== 'undefined' ? self : this, function (Motion, CaptionAss) {
   const clamp01 = (v) => Math.max(0, Math.min(1, v));
   const out = (p) => 1 - Math.pow(1 - clamp01(p), 3);

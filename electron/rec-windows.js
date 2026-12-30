@@ -77,7 +77,7 @@ function setupRecording({ getMainWindow, getCacheDir, finalize }) {
         const w = new BrowserWindow({ ...d.bounds, frame: false, transparent: true, resizable: false, movable: false, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, enableLargerThanScreen: true, webPreferences: prefs() });
         w.setAlwaysOnTop(true, 'screen-saver');
         w.setBounds(d.bounds);
-        w.capcapDisplay = d;
+        w.framelabDisplay = d;
         lock(w);
         w.loadFile(PAGE('rec-region.html'));
         return w;
@@ -89,7 +89,7 @@ function setupRecording({ getMainWindow, getCacheDir, finalize }) {
     const win = regionWins.find((w) => !w.isDestroyed() && w.webContents === e.sender);
     if (!win) return;
     if (!rect || !(rect.w > 20) || !(rect.h > 20)) return endRegion(null);
-    const display = win.capcapDisplay;
+    const display = win.framelabDisplay;
     const crop = normalizeRect(rect, display.bounds);
     const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 1, height: 1 } }).catch(() => []);
     const src = sources.find((s) => String(s.display_id) === String(display.id)) || sources[screen.getAllDisplays().findIndex((d) => d.id === display.id)] || sources[0];

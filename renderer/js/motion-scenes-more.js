@@ -1,7 +1,7 @@
-/* CapCap Studio - 24 cảnh Motion Graphics tiếp theo: tivi, tàu hỏa, bóng bay, bảng phấn, phím bấm... dùng chung bộ vẽ với motion-scenes */
+/* FrameLab Studio - 24 cảnh Motion Graphics tiếp theo: tivi, tàu hỏa, bóng bay, bảng phấn, phím bấm... dùng chung bộ vẽ với motion-scenes */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-scenes'));
-  else root.CapCapMotionScenesMore = factory(root.CapCapMotionScenes);
+  else root.FrameLabMotionScenesMore = factory(root.FrameLabMotionScenes);
 })(typeof self !== 'undefined' ? self : this, function (Scenes) {
   const { cl, out, io, back, drop, rnd, css, mix, on, INK, WHITE, POP } = Scenes;
   const TAU = Math.PI * 2;

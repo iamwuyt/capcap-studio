@@ -1,7 +1,7 @@
-/* CapCap Studio - Hình dùng chung cho hạt bay và chuyển tiếp: đường nét trong ô 100x100 kèm vòng tròn lớn nhất nằm lọt trong hình */
+/* FrameLab Studio - Hình dùng chung cho hạt bay và chuyển tiếp: đường nét trong ô 100x100 kèm vòng tròn lớn nhất nằm lọt trong hình */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapFxShapes = factory();
+  else root.FrameLabFxShapes = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const S = {
     drop: ['M50 5C50 5 85 45 85 65A35 35 0 0 1 15 65C15 45 50 5 50 5Z', 50, 64, 32],

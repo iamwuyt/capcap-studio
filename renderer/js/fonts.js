@@ -1,10 +1,10 @@
-/* CapCap Studio - Nạp phông: có sẵn, tải từ kho GitHub, hoặc do người dùng thêm vào */
+/* FrameLab Studio - Nạp phông: có sẵn, tải từ kho GitHub, hoặc do người dùng thêm vào */
 (function (root) {
-  const CaptionAss = root.CapCapCaptionAss;
-  const Catalog = root.CapCapCatalog;
-  const FontCatalog = root.CapCapFontCatalog;
+  const CaptionAss = root.FrameLabCaptionAss;
+  const Catalog = root.FrameLabCatalog;
+  const FontCatalog = root.FrameLabFontCatalog;
   const MINE = 'Kho chung';
-  const api = () => root.capcapAPI || null;
+  const api = () => root.framelabAPI || null;
 
   FontCatalog.FONTS.forEach((f) => { if (!CaptionAss.FONTS[f.name]) CaptionAss.FONTS[f.name] = f; });
   const own = Catalog.VIETNAMESE_FONTS.map((f) => ({ id: f.id, name: f.name, cat: 'Có sẵn', family: f.family }));
@@ -56,5 +56,5 @@
   // Phông ngoài gói gốc mà bộ xuất cần biết
   const forExport = (ids) => [...new Set(ids)].map((id) => [id, CaptionAss.FONTS[id]]).filter(([, f]) => f && (f.them || f.kho || f.mine)).map(([name, f]) => ({ name, face: f.face, ratio: f.ratio, them: f.them || '', path: f.path || '' }));
 
-  root.CapCapFonts = { MINE, all, shown, cats, setMine, setRemote, load, loadAll, isReady, forExport, options: () => cats().map((c) => [c, all().filter((f) => f.cat === c)]) };
+  root.FrameLabFonts = { MINE, all, shown, cats, setMine, setRemote, load, loadAll, isReady, forExport, options: () => cats().map((c) => [c, all().filter((f) => f.cat === c)]) };
 })(typeof self !== 'undefined' ? self : this);

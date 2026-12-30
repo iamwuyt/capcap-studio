@@ -216,7 +216,7 @@ async function connect(id, c, { onProgress = () => {} } = {}) {
   };
   try {
     onProgress(c.url ? 'Đang kết nối' : 'Đang mở máy chủ, lần đầu có thể mất vài phút', null);
-    const hi = await ask('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'CapCap Studio', version: deps.app } }, c.url ? 30000 : 300000);
+    const hi = await ask('initialize', { protocolVersion: VERSION, capabilities: {}, clientInfo: { name: 'FrameLab Studio', version: deps.app } }, c.url ? 30000 : 300000);
     s.info = hi.serverInfo || {};
     if (wire.setVersion) wire.setVersion(hi.protocolVersion || VERSION);
     await wire.send({ jsonrpc: '2.0', method: 'notifications/initialized' });

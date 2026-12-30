@@ -1,6 +1,6 @@
-/* CapCap Studio - Vẽ chuyển tiếp GL Transitions bằng WebGL, dùng chung cho khung xem trước và lúc xuất */
+/* FrameLab Studio - Vẽ chuyển tiếp GL Transitions bằng WebGL, dùng chung cho khung xem trước và lúc xuất */
 (function (root) {
-  const Shaders = root.CapCapGlShaders;
+  const Shaders = root.FrameLabGlShaders;
   const VERT = 'attribute vec2 _p;varying vec2 _uv;void main(){gl_Position=vec4(_p,0.,1.);_uv=(_p+1.)*.5;}';
   const frag = (src) => `precision highp float;varying vec2 _uv;uniform sampler2D from,to;uniform float progress,ratio;vec4 getFromColor(vec2 uv){return texture2D(from,uv);}vec4 getToColor(vec2 uv){return texture2D(to,uv);}\n${src}\nvoid main(){vec4 c=transition(_uv);gl_FragColor=vec4(c.rgb,1.);}`;
   let env = null;
@@ -87,6 +87,6 @@
     for (let y = 0; y < H; y++) out.set(raw.subarray((H - 1 - y) * row, (H - y) * row), y * row);
     return out;
   }
-  root.CapCapGl = { draw, read, ready: () => Boolean(open()), names: () => Object.keys(Shaders) };
-  if (root.CapCapFxPack) root.CapCapFxPack.useGl(draw);
+  root.FrameLabGl = { draw, read, ready: () => Boolean(open()), names: () => Object.keys(Shaders) };
+  if (root.FrameLabFxPack) root.FrameLabFxPack.useGl(draw);
 })(self);

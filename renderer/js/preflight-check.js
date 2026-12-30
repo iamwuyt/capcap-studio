@@ -1,6 +1,6 @@
-/* CapCap Studio - Pre-Flight Export Check Engine (Module) */
-(function initCapCapPreflight(root) {
-  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.CapCapHtml).escapeHtml;
+/* FrameLab Studio - Pre-Flight Export Check Engine (Module) */
+(function initFrameLabPreflight(root) {
+  const esc = (typeof module !== 'undefined' && module.exports ? require('./html-safe') : root.FrameLabHtml).escapeHtml;
 
   function fmtSec(sec) {
     const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -158,5 +158,5 @@
 
   const exported = { runPreflight, renderStrip };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapPreflight = exported;
+  else root.FrameLabPreflight = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

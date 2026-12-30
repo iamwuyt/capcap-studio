@@ -18,7 +18,7 @@ function getter(token, accept = 'application/vnd.github.raw+json') {
     const u = new URL(url);
     const main = u.hostname === 'api.github.com';
     if (u.protocol !== 'https:' || hops > 4 || !(main || /(^|\.)githubusercontent\.com$/.test(u.hostname))) return reject(new Error('Địa chỉ không hợp lệ'));
-    const headers = { 'User-Agent': 'CapCap-Studio', Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
+    const headers = { 'User-Agent': 'FrameLab-Studio', Accept: accept, 'X-GitHub-Api-Version': '2022-11-28' };
     if (main) headers.Authorization = `Bearer ${token}`;
     const req = https.get(url, { timeout: 60000, headers }, (res) => {
       if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) { res.resume(); return resolve(go(new URL(res.headers.location, url).href, hops + 1)); }
@@ -38,6 +38,9 @@ async function readAll(res, max) {
 }
 const fileUrl = (repo, rel) => `https://api.github.com/repos/${repo}/contents/${rel}`;
 
+// Đường dẫn con an toàn cho mọi máy: không thoát ra ngoài, không ký tự Windows cấm
+const safeRel = (v) => String(v || '').replace(/\\/g, '/').split('/').map((x) => x.replace(/[\u0000-\u001f<>:"|?*]/g, '_').replace(/[. ]+$/, '').trim()).filter((x) => x && x !== '..' && x !== '.').join('/').slice(0, 500);
+
 // Danh mục đến từ mạng nên kiểm từng trường trước khi dùng
 function normalize(raw) {
   const fonts = (Array.isArray(raw && raw.fonts) ? raw.fonts : []).slice(0, 3000)
@@ -49,12 +52,16 @@ function normalize(raw) {
   const pics = (Array.isArray(raw && raw.pics) ? raw.pics : []).slice(0, 5000)
     .filter((x) => x && /^[0-9a-f]{12}$/.test(x.id) && ['sticker', 'meme'].includes(x.kind) && /^(png|webp|jpg|mp4|webm)$/.test(x.ext) && text(x.name) && (!x.drive || /^[\w-]{20,80}$/.test(x.drive)))
     .map((x) => ({ id: x.id, kind: x.kind, ext: x.ext, type: /^(mp4|webm)$/.test(x.ext) ? 'video' : 'image', name: safeName(x.name), cat: safeName(x.cat) || 'Khác', duration: num(x.duration, 0.1, 3600, 3), size: num(x.size, 0, 1e9, 0), ...(x.drive ? { drive: x.drive } : {}), ...(/^data:image\/webp;base64,[A-Za-z0-9+/=]{20,40000}$/.test(x.thumb) ? { thumb: x.thumb } : {}) }));
-  return { fonts, motion, pics };
+  // Nhạc nằm trong thư mục nhac/ của repo, mục này chỉ thêm tên, nhóm, thời lượng cho tệp
+  const music = (Array.isArray(raw && raw.music) ? raw.music : []).slice(0, 20000)
+    .filter((m) => m && typeof m.file === 'string' && safeRel(m.file) === m.file && /\.(mp3|m4a|wav|ogg|flac)$/i.test(m.file))
+    .map((m) => ({ file: m.file, name: text(m.name), cat: text(m.cat), duration: num(m.duration, 0, 36000, 0) }));
+  return { fonts, motion, pics, music };
 }
 
 const cacheFile = (dir) => path.join(dir, 'kho-rieng.json');
 function cached(dir, repo) {
-  try { const c = JSON.parse(fs.readFileSync(cacheFile(dir), 'utf8')); return c.repo === repo ? normalize(c.data) : { fonts: [], motion: [], pics: [] }; } catch (_) { return { fonts: [], motion: [], pics: [] }; }
+  try { const c = JSON.parse(fs.readFileSync(cacheFile(dir), 'utf8')); return c.repo === repo ? normalize(c.data) : { fonts: [], motion: [], pics: [], music: [] }; } catch (_) { return { fonts: [], motion: [], pics: [], music: [] }; }
 }
 
 async function refresh({ repo, token }, dir, make = module.exports.getter) {
@@ -90,7 +97,7 @@ function driveGet(url) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     if (u.protocol !== 'https:' || u.hostname !== 'lh3.googleusercontent.com') { reject(new Error('Địa chỉ không hợp lệ')); return; }
-    const req = https.get(url, { timeout: 60000, headers: { 'User-Agent': 'CapCap-Studio' } }, (res) => {
+    const req = https.get(url, { timeout: 60000, headers: { 'User-Agent': 'FrameLab-Studio' } }, (res) => {
       if (res.statusCode === 200 && /^image\//.test(res.headers['content-type'] || '')) { resolve(res); return; }
       res.resume();
       reject(new Error(res.statusCode === 429 ? 'Google Drive đang giới hạn, thử lại sau ít phút' : 'Không lấy được ảnh từ Google Drive, kiểm tra thư mục còn chia sẻ công khai'));
@@ -108,4 +115,4 @@ async function getPic({ repo, token }, item, dirOf, onProgress = () => {}, make 
   return target;
 }
 
-module.exports = { getPic, picPath, driveGet, REPO, cleanRepo, normalize, cached, refresh, getFont, getMotion, getter };
+module.exports = { getPic, picPath, driveGet, REPO, cleanRepo, safeRel, normalize, cached, refresh, getFont, getMotion, getter };

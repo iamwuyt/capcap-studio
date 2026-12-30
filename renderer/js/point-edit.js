@@ -1,4 +1,4 @@
-/* CapCap Studio - Chỉ vào hình để sửa: bấm hoặc quét trên khung xem trước, AI biết đúng clip, đúng chữ, đúng vật và mốc giờ */
+/* FrameLab Studio - Chỉ vào hình để sửa: bấm hoặc quét trên khung xem trước, AI biết đúng clip, đúng chữ, đúng vật và mốc giờ */
 (function (root) {
   const r2 = (v) => Math.round(v * 100) / 100;
   let ctx = null;
@@ -11,7 +11,7 @@
   };
   // Hỏi khung cảnh xem điểm đó là phần tử nào
   async function pickScene(k, t, x, y) {
-    const Studio = root.CapCapStudio;
+    const Studio = root.FrameLabStudio;
     const o = Studio.restore(k);
     const r = await ctx.api.scene.open({ html: o.html, w: o.w, h: o.h, secs: o.secs, fps: o.fps, images: o.images });
     if (!r.ok) return null;
@@ -43,7 +43,7 @@
     if (!clip) return p;
     Object.assign(p, { clipId: clip.id, track: clip.track, type: clip.type, name: clip.name, start: r2(clip.start), duration: r2(clip.duration) });
     if (clip.type === 'text') p.text = clip.text;
-    const k = root.CapCapStudio && root.CapCapStudio.sceneOf(clip);
+    const k = root.FrameLabStudio && root.FrameLabStudio.sceneOf(clip);
     if (k) {
       const q = ctx.clipRect(clip, state.currentTime);
       const [sx, sy] = [((cx - (q.cx - q.w / 2)) / q.w) * k.w, ((cy - (q.cy - q.h / 2)) / q.h) * k.h];
@@ -100,5 +100,5 @@
       fn(p, label(p));
     });
   }
-  root.CapCapPoint = { init: (c) => { ctx = c; }, start, stop, resolve, label, clear: () => { if (ctx) ctx.state.pointed = null; } };
+  root.FrameLabPoint = { init: (c) => { ctx = c; }, start, stop, resolve, label, clear: () => { if (ctx) ctx.state.pointed = null; } };
 })(window);

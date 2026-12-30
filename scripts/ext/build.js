@@ -28,11 +28,11 @@ for (const [id] of rows) {
   if (/\buniform\b/.test(s)) throw new Error(`${id}: còn tham số chưa có giá trị`);
   shaders[id] = s;
 }
-fs.writeFileSync(path.join(vendor, 'gl-shaders.js'), `/* GL Transitions, giấy phép MIT và BSD, xem THIRD_PARTY_NOTICES.md. Do scripts/ext/build.js ghi */\n(function(r,f){if(typeof module==='object'&&module.exports)module.exports=f();else r.CapCapGlShaders=f()})(typeof self!=='undefined'?self:this,function(){return ${JSON.stringify(shaders)}});\n`);
-fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'gl-list.js'), `/* CapCap Studio - Danh sách chuyển tiếp GL. Do scripts/ext/build.js ghi, không sửa tay */
+fs.writeFileSync(path.join(vendor, 'gl-shaders.js'), `/* GL Transitions, giấy phép MIT và BSD, xem THIRD_PARTY_NOTICES.md. Do scripts/ext/build.js ghi */\n(function(r,f){if(typeof module==='object'&&module.exports)module.exports=f();else r.FrameLabGlShaders=f()})(typeof self!=='undefined'?self:this,function(){return ${JSON.stringify(shaders)}});\n`);
+fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'gl-list.js'), `/* FrameLab Studio - Danh sách chuyển tiếp GL. Do scripts/ext/build.js ghi, không sửa tay */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapGlList = factory();
+  else root.FrameLabGlList = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const GROUPS = ${JSON.stringify(GROUPS)};
   const ROWS = \`
@@ -65,10 +65,10 @@ const px = fs.readFileSync(path.join(__dirname, 'px-ten.txt'), 'utf8').trim().sp
 });
 const miss = Object.keys(effects).filter((id) => !px.some((x) => x[0] === id));
 if (miss.length) throw new Error(`Chưa có tên: ${miss}`);
-fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'px-list.js'), `/* CapCap Studio - Danh sách hiệu ứng pixel. Do scripts/ext/build.js ghi, không sửa tay */
+fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'px-list.js'), `/* FrameLab Studio - Danh sách hiệu ứng pixel. Do scripts/ext/build.js ghi, không sửa tay */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapPxList = factory();
+  else root.FrameLabPxList = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return [
 ${px.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}
@@ -79,7 +79,7 @@ ${px.map((x) => `    ${JSON.stringify(x)}`).join(',\n')}
 // ===== Phong cách cho Xưởng cảnh =====
 const names = Object.fromEntries(fs.readFileSync(path.join(__dirname, 'style-ten.txt'), 'utf8').trim().split('\n').map((l) => l.split('|')));
 const GROUP = { '01-product-launch': 'Ra mắt sản phẩm', '02-viral-shorts': 'Mạng xã hội', '03-ai-tech': 'Công nghệ', '04-documentary': 'Phim tài liệu', '05-finance-maps': 'Kinh tế và bản đồ', '06-science-3d': 'Khoa học và 3D', '07-courses-books': 'Kiến thức', '08-creative-brand': 'Sáng tạo thương hiệu' };
-const styles = require('./style-goc').map(([id, name, group, pal, fonts, look, move]) => ({ id, name, group, pal: pal.split(' '), fonts, look, move, from: 'capcap' }));
+const styles = require('./style-goc').map(([id, name, group, pal, fonts, look, move]) => ({ id, name, group, pal: pal.split(' '), fonts, look, move, from: 'framelab' }));
 const EV = path.join(EXT, 'sk', 'explainer-video', 'styles');
 const short = (s, n) => { const t = String(s || '').replace(/\*\*|`|\[([^\]]*)\]\([^)]*\)/g, (m, a) => a || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n).replace(/[^.;,]*$/, '').replace(/[.;,]$/, '')}.` : t; };
 for (const d of fs.readdirSync(EV)) {
@@ -113,11 +113,11 @@ for (const f of execFileSync('git', ['-C', CV, 'ls-tree', '-r', '--name-only', '
 require('./style-mythuat').forEach(([id, name, pal, fonts, look, move]) => styles.push({ id: `mt-${id}`, name, group: 'Mỹ thuật', pal: pal.split(' '), fonts, look, move, from: 'huashu' }));
 const dup = styles.map((s) => s.name).filter((n, i, l) => l.indexOf(n) !== i);
 if (dup.length) throw new Error(`Trùng tên phong cách: ${dup}`);
-fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'style-list.js'), `/* CapCap Studio - Phong cách cho Xưởng cảnh. Do scripts/ext/build.js ghi, không sửa tay.
-   Nguồn: CapCap; Explainer Video (MIT, © 2026 Crazy Mei); Claude Video Skills (MIT, © 2026 NiklasMVP); Huashu Art Motion (MIT, © 2026 花叔) */
+fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'style-list.js'), `/* FrameLab Studio - Phong cách cho Xưởng cảnh. Do scripts/ext/build.js ghi, không sửa tay.
+   Nguồn: FrameLab; Explainer Video (MIT, © 2026 Crazy Mei); Claude Video Skills (MIT, © 2026 NiklasMVP); Huashu Art Motion (MIT, © 2026 花叔) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapStyles = factory();
+  else root.FrameLabStyles = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return [
 ${styles.map(({ n, ...s }) => `    ${JSON.stringify(s)}`).join(',\n')}
@@ -128,11 +128,11 @@ console.log('phong cách', styles.length);
 
 // ===== Cú máy: chọn và viết gọn từ các thẻ của Video ShotCraft =====
 const shots = fs.readFileSync(path.join(__dirname, 'shot-ten.txt'), 'utf8').trim().split('\n').map((l) => { const [id, name, how] = l.split('|'); if (!how) throw new Error(`Cú máy thiếu mô tả: ${l}`); return { id, name, how }; });
-fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'shot-list.js'), `/* CapCap Studio - Cú máy và cách vào cảnh. Do scripts/ext/build.js ghi, không sửa tay.
+fs.writeFileSync(path.join(ROOT, 'renderer', 'js', 'shot-list.js'), `/* FrameLab Studio - Cú máy và cách vào cảnh. Do scripts/ext/build.js ghi, không sửa tay.
    Viết gọn lại theo các thẻ của Video ShotCraft (Apache-2.0, © 2026 Wei Yihao) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapShots = factory();
+  else root.FrameLabShots = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return [
 ${shots.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}

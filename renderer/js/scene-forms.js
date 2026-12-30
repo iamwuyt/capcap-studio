@@ -1,8 +1,8 @@
-/* CapCap Studio - Dạng video, lời dặn cho AI viết cảnh và lập phân cảnh. Không chạm giao diện, chạy được trong Node để kiểm thử.
+/* FrameLab Studio - Dạng video, lời dặn cho AI viết cảnh và lập phân cảnh. Không chạm giao diện, chạy được trong Node để kiểm thử.
    Quy tắc chuyển động đúc kết từ Claude Motion Design, Explainer Video, Video ShotCraft, Ghost Editor, viết lại cho bộ chạy cảnh của app */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./scene-templates'), require('./style-list'), require('./shot-list'));
-  else root.CapCapForms = factory(root.CapCapScenes, root.CapCapStyles, root.CapCapShots);
+  else root.FrameLabForms = factory(root.FrameLabScenes, root.FrameLabStyles, root.FrameLabShots);
 })(typeof self !== 'undefined' ? self : this, function (Scenes, STYLES, SHOTS) {
   const GROUPS = ['Mạng xã hội', 'Bán hàng', 'Kiến thức', 'Tin tức, giải trí', 'Công việc', 'Cá nhân'];
   // beats: [mẫu cảnh, vai trò trong video, tỉ lệ thời lượng]; 'clip' là đoạn video hoặc ảnh thật của người dùng

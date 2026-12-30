@@ -1,7 +1,7 @@
-/* CapCap Studio - Gói bộ lọc màu, hiệu ứng, chuyển tiếp: mỗi mẫu một công thức, dùng chung cho xem trước và FFmpeg */
+/* FrameLab Studio - Gói bộ lọc màu, hiệu ứng, chuyển tiếp: mỗi mẫu một công thức, dùng chung cho xem trước và FFmpeg */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapFxPack = factory();
+  else root.FrameLabFxPack = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   // Đổi cách vẽ lớp phủ thì tăng số này để không dùng lại tệp đã dựng
   const RENDER_VERSION = 1;

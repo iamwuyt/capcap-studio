@@ -1,7 +1,7 @@
-/* CapCap Studio - Lựa chọn xử lý tiếng của clip, dùng chung cho bảng điều khiển, nghe thử và bộ dựng tệp tiếng */
+/* FrameLab Studio - Lựa chọn xử lý tiếng của clip, dùng chung cho bảng điều khiển, nghe thử và bộ dựng tệp tiếng */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapAudioFx = factory();
+  else root.FrameLabAudioFx = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const lim = (v, d, a, b) => { const x = v === undefined || v === null || v === '' ? NaN : Number(v); return Number.isFinite(x) ? Math.max(a, Math.min(b, x)) : d; };
   function optionsOf(c) {

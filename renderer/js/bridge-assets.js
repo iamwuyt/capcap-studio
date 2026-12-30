@@ -1,7 +1,7 @@
-/* CapCap Studio - Kho tài nguyên cho Agent: một danh mục chung cho mọi nguồn, tìm bằng tiếng Việt, tự tải về khi dùng */
+/* FrameLab Studio - Kho tài nguyên cho Agent: một danh mục chung cho mọi nguồn, tìm bằng tiếng Việt, tự tải về khi dùng */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapBridgeAssets = factory();
+  else root.FrameLabBridgeAssets = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/[^a-z0-9\u3000-\u9fff]+/g, ' ').trim();
   const KINDS = {
@@ -89,7 +89,10 @@
       const motion = [...mo.local.map((m) => ({ id: `motion:${m.id}`, kind: 'motion', name: m.name, group: 'Kho chung', duration: m.duration, motion: m, src: 'kho chung', ready: true })),
         ...mo.remote.filter((m) => !mo.local.some((x) => x.id === m.id)).map((m) => ({ id: `motion:${m.id}`, kind: 'motion', name: m.name, group: 'Kho GitHub', duration: m.duration, far: m.id, src: 'kho riêng' }))];
       const far = (c.pics ? c.pics() : []).map((x) => ({ id: x.id, kind: 'sticker', name: x.name, group: x.cat, type: x.type, pic: x.id.slice(4), src: 'kho riêng' }));
-      return [...media, ...shared.rows, ...far, ...motion, ...fonts, ...builtin(), ...online.values()];
+      // Bài trong kho riêng chưa có trên máy; tải rồi thì đã nằm ở Kho chung
+      const here = new Set((state.sharedAssets || []).filter((a) => a.category === 'audio').map((a) => `${a.folder ? `${a.folder.split(' · ').join('/')}/` : ''}${a.name}`.normalize('NFC')));
+      const songs = (LibraryPanel && LibraryPanel.mine ? LibraryPanel.mine.items : []).filter((x) => !here.has(x.rel)).map((x) => ({ id: x.id, kind: 'music', name: x.name, group: `Của bạn ${x.by}`, duration: x.duration || 0, song: x, src: 'kho riêng', fav: true }));
+      return [...media, ...shared.rows, ...songs, ...far, ...motion, ...fonts, ...builtin(), ...online.values()];
     }
     // Tệp vừa bỏ vào thư mục Kho chung cũng phải tìm được, không cần mở tab
     async function refresh(force) {
@@ -150,6 +153,7 @@
         if (!m && r.far) { const res = must(await api.privateKho.motion(r.far), 'Không tải được từ kho riêng'); c.setMotions(res.items); m = res.items.find((x) => x.id === r.far); }
         if (m) return add({ name: m.name, filePath: m.missing ? m.preview : m.src, proxyPath: m.preview, type: 'video', duration: m.duration, probe: { width: m.width, height: m.height, duration: m.duration, hasVideo: true, hasAudio: m.hasAudio && !m.missing } });
       }
+      if (r.song) { const res = must(await api.music.get(r.song.rel), 'Không tải được từ kho riêng'); refresh(true); return add({ name: r.name, filePath: res.filePath, type: 'audio', probe: res.probe, duration: r.duration }); }
       if (r.pic) { const res = must(await api.privateKho.pic(r.pic), 'Không tải được từ kho riêng'); return add({ name: r.name, filePath: res.filePath, type: res.type, probe: res.probe, duration: res.type === 'video' ? res.probe.duration : 3 }); }
       if (r.filePath) {
         const probe = r.type === 'image' ? null : await api.probeMedia(r.filePath).catch(() => null);

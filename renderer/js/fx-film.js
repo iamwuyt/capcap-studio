@@ -1,7 +1,7 @@
-/* CapCap Studio - Giả lập phim và ảnh xưa: hạt phim thật (trộn overlay), quầng sáng đỏ, giấy ố, bụi xước. Xem trước và bản xuất dùng chung hàm vẽ */
+/* FrameLab Studio - Giả lập phim và ảnh xưa: hạt phim thật (trộn overlay), quầng sáng đỏ, giấy ố, bụi xước. Xem trước và bản xuất dùng chung hàm vẽ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'));
-  else factory(root.CapCapFxPack);
+  else factory(root.FrameLabFxPack);
 })(typeof self !== 'undefined' ? self : this, function (X) {
   const { rnd, num, grade, toneMap, TAU, clamp01 } = X.kit;
   const FPS = 24;

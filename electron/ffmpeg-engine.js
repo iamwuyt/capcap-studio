@@ -939,20 +939,20 @@ async function exportTimelineInner(job, onProgress) {
   const ffmpegBin = resolveBinary('ffmpeg');
   checkExportFiles(job);
   fs.mkdirSync(path.dirname(path.resolve(job.outputPath)), { recursive: true });
-  const scriptPath = path.join(os.tmpdir(), `capcap_fg_${process.pid}_${Date.now()}.txt`);
+  const scriptPath = path.join(os.tmpdir(), `framelab_fg_${process.pid}_${Date.now()}.txt`);
   job = useFonts(job);
   let srtPath = '';
   if ((job.captions || []).some((c) => c && !c.disabled && String(c.text || '').trim())) {
     const [previewWidth, previewHeight] = getPreviewSize(job);
-    srtPath = path.join(os.tmpdir(), `capcap_sub_${process.pid}_${Date.now()}.ass`);
+    srtPath = path.join(os.tmpdir(), `framelab_sub_${process.pid}_${Date.now()}.ass`);
     fs.writeFileSync(srtPath, captionAss.buildCaptionAss(job.captions, { previewWidth, previewHeight, fps: job.fps }), 'utf8');
   }
   job = await attachMediaInfo(job);
-  job.stabFilters = await stabilizer.prepareExport(ffmpegBin, job, job.stabDir || path.join(os.tmpdir(), 'capcap_chong_rung'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+  job.stabFilters = await stabilizer.prepareExport(ffmpegBin, job, job.stabDir || path.join(os.tmpdir(), 'framelab_chong_rung'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
-  job = await videoFx.prepareExport(ffmpegBin, job, job.videoFxDir || path.join(os.tmpdir(), 'capcap_hinh'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+  job = await videoFx.prepareExport(ffmpegBin, job, job.videoFxDir || path.join(os.tmpdir(), 'framelab_hinh'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
   if (Object.keys(job.stabFilters).length) await stabilizer.refit(job, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)));
-  job = await audioFx.prepareExport(ffmpegBin, job, job.audioFxDir || path.join(os.tmpdir(), 'capcap_tieng'), (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+  job = await audioFx.prepareExport(ffmpegBin, job, job.audioFxDir || path.join(os.tmpdir(), 'framelab_tieng'), (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
   const totalDuration = Math.max(0.5, Number(job.totalDuration) || 1);
   const isHwCodec = /amf|nvenc|qsv/i.test(job.codec || '');
@@ -1003,11 +1003,11 @@ async function joinScenes(job, i, n, dir) {
   let one = { ...job, videoClips: [{ ...prev, start: 0, transition: 'none' }, { ...clip, start: prevDur, transition: 'none' }], overlayClips: [], audioClips: [], captions: [], motionClips: [], adjustmentClips: [], inPoint: null, outPoint: null };
   one = await attachMediaInfo(one);
   exportCanceled = false;
-  one.stabFilters = await stabilizer.prepareExport(ffmpegBin, one, one.stabDir || path.join(os.tmpdir(), 'capcap_chong_rung'), probeMedia, total, () => exportCanceled);
-  one = await videoFx.prepareExport(ffmpegBin, one, one.videoFxDir || path.join(os.tmpdir(), 'capcap_hinh'), probeMedia, total, () => exportCanceled);
+  one.stabFilters = await stabilizer.prepareExport(ffmpegBin, one, one.stabDir || path.join(os.tmpdir(), 'framelab_chong_rung'), probeMedia, total, () => exportCanceled);
+  one = await videoFx.prepareExport(ffmpegBin, one, one.videoFxDir || path.join(os.tmpdir(), 'framelab_hinh'), probeMedia, total, () => exportCanceled);
   if (Object.keys(one.stabFilters).length) await stabilizer.refit(one, total);
   one.joinScene = { from: Math.round(prevDur * fps) - 1, n, out };
-  const script = path.join(os.tmpdir(), `capcap_noi_${process.pid}_${Date.now()}_${i}.txt`);
+  const script = path.join(os.tmpdir(), `framelab_noi_${process.pid}_${Date.now()}_${i}.txt`);
   try {
     await runFfmpegOnce(ffmpegBin, moveFilterToFile(buildExportCommand(one), script), prevDur + 1);
     return { ok: true, filePath: out };

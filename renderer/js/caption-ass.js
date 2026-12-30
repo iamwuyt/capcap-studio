@@ -1,7 +1,7 @@
-/* CapCap Studio - Phụ đề dùng chung: một bộ công thức cho cả Canvas xem trước và tệp ASS xuất video */
+/* FrameLab Studio - Phụ đề dùng chung: một bộ công thức cho cả Canvas xem trước và tệp ASS xuất video */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./catalog'), require('./text-fx'));
-  else root.CapCapCaptionAss = factory(root.CapCapCatalog, root.CapCapTextFx);
+  else root.FrameLabCaptionAss = factory(root.FrameLabCatalog, root.FrameLabTextFx);
 })(typeof self !== 'undefined' ? self : this, function (Catalog, TextFx) {
   const FONTS = {
     "Anton": { face: 'CapSub 01', file: 'capsub-01.ttf', ratio: 1.5054 },

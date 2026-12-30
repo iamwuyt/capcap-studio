@@ -1,8 +1,8 @@
-/* CapCap Studio - Cú máy và cách vào cảnh. Do scripts/ext/build.js ghi, không sửa tay.
+/* FrameLab Studio - Cú máy và cách vào cảnh. Do scripts/ext/build.js ghi, không sửa tay.
    Viết gọn lại theo các thẻ của Video ShotCraft (Apache-2.0, © 2026 Wei Yihao) */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapShots = factory();
+  else root.FrameLabShots = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return [
     {"id":"assemble-then-type-flyin","name":"Khung bay vào rồi gõ chữ","how":"Empty skeleton blocks fly in from all sides and lock together, then text types into each block"},

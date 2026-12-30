@@ -1,7 +1,7 @@
-/* CapCap Studio - Chống rung điện tử: từ chuyển động máy đo được, tính phép dịch, xoay, phóng cho từng khung. Xem trước và bản xuất dùng chung */
+/* FrameLab Studio - Chống rung điện tử: từ chuyển động máy đo được, tính phép dịch, xoay, phóng cho từng khung. Xem trước và bản xuất dùng chung */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapStabilize = factory();
+  else root.FrameLabStabilize = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   // sec: bề rộng cửa sổ làm mượt đường máy; khóa máy thì giữ một điểm nhìn cố định
   const MODES = [

@@ -1,4 +1,4 @@
-/* CapCap Studio - Luồng riêng chạy mô hình AI: ưu tiên card đồ họa (WebGPU), không có thì chạy bằng CPU */
+/* FrameLab Studio - Luồng riêng chạy mô hình AI: ưu tiên card đồ họa (WebGPU), không có thì chạy bằng CPU */
 /* global ort, importScripts */
 importScripts('../vendor/ort.webgpu.min.js');
 let ready = null;

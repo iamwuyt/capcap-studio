@@ -1,7 +1,7 @@
-/* CapCap Studio - Vị trí ảnh mẫu tĩnh trong assets/mau. Danh sách do scripts/make-posters.js ghi, không sửa tay */
+/* FrameLab Studio - Vị trí ảnh mẫu tĩnh trong assets/mau. Danh sách do scripts/make-posters.js ghi, không sửa tay */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapPosters = factory();
+  else root.FrameLabPosters = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const SIZE = { effect: [180, 125], trans: [180, 125], textfx: [180, 60], motion: [240, 176] };
   const [COLS, ROWS] = [10, 6];

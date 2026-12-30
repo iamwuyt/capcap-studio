@@ -38,27 +38,27 @@ function zip(files) {
 function buildManifest(bridgeDir, version) {
   return {
     manifest_version: '0.3',
-    name: 'capcap-studio',
-    display_name: 'CapCap',
+    name: 'framelab-studio',
+    display_name: 'FrameLab',
     version,
-    description: 'Để Claude dựng video trực tiếp trong CapCap đang mở trên máy.',
-    author: { name: 'CapCap Studio' },
+    description: 'Để Claude dựng video trực tiếp trong FrameLab đang mở trên máy.',
+    author: { name: 'FrameLab Studio' },
     icon: 'icon.png',
     server: {
       type: 'node',
       entry_point: 'server/index.js',
-      mcp_config: { command: 'node', args: ['${__dirname}/server/index.js'], env: { CAPCAP_BRIDGE_DIR: bridgeDir, CAPCAP_VERSION: version } }
+      mcp_config: { command: 'node', args: ['${__dirname}/server/index.js'], env: { FRAMELAB_BRIDGE_DIR: bridgeDir, FRAMELAB_VERSION: version } }
     },
     tools: [
-      { name: 'capcap_state', description: 'Xem dự án đang mở' },
-      { name: 'capcap_edit', description: 'Chỉnh dòng thời gian' },
-      { name: 'capcap_snapshot', description: 'Chụp khung hình xem trước' },
-      { name: 'capcap_review', description: 'Xem lại bản dựng trước khi xuất' },
-      { name: 'capcap_search', description: 'Tìm nhạc, âm thanh, nhãn dán, phông, motion' },
-      { name: 'capcap_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
-      { name: 'capcap_extras', description: 'Tra cảnh mẫu, phong cách, dạng video, công cụ' },
-      { name: 'capcap_scene_look', description: 'Xem thử cảnh chuyển động' },
-      { name: 'capcap_result', description: 'Lấy kết quả lệnh chạy lâu' }
+      { name: 'framelab_state', description: 'Xem dự án đang mở' },
+      { name: 'framelab_edit', description: 'Chỉnh dòng thời gian' },
+      { name: 'framelab_snapshot', description: 'Chụp khung hình xem trước' },
+      { name: 'framelab_review', description: 'Xem lại bản dựng trước khi xuất' },
+      { name: 'framelab_search', description: 'Tìm nhạc, âm thanh, nhãn dán, phông, motion' },
+      { name: 'framelab_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
+      { name: 'framelab_extras', description: 'Tra cảnh mẫu, phong cách, dạng video, công cụ' },
+      { name: 'framelab_scene_look', description: 'Xem thử cảnh chuyển động' },
+      { name: 'framelab_result', description: 'Lấy kết quả lệnh chạy lâu' }
     ],
     compatibility: { platforms: ['win32', 'darwin', 'linux'] },
     license: 'MIT'
@@ -70,7 +70,7 @@ function buildMcpb(outFile, bridgeDir, version) {
     ['manifest.json', Buffer.from(JSON.stringify(buildManifest(bridgeDir, version), null, 2))],
     ['server/index.js', fs.readFileSync(path.join(__dirname, 'server.js'))],
     ['server/actions.js', fs.readFileSync(path.join(__dirname, 'actions.js'))],
-    ['icon.png', fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'capcap.png'))]
+    ['icon.png', fs.readFileSync(path.join(__dirname, '..', '..', 'assets', 'framelab.png'))]
   ]));
   return outFile;
 }

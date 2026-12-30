@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.CapCapAiAutomation = factory();
+    root.FrameLabAiAutomation = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   // ===== 1. WORD-LEVEL KARAOKE TIMING =====
@@ -84,7 +84,7 @@
   function exportClipAsJsonTemplate(clip, customName = '') {
     if (!clip) throw new Error('Chưa chọn clip chữ hoặc nhãn dán');
     return {
-      format: 'capcap-template-v1',
+      format: 'framelab-template-v1',
       id: `tpl_${Date.now()}`,
       name: String(customName || clip.text || 'Mẫu chữ').slice(0, 28),
       kind: clip.kind === 'sticker' ? 'sticker' : 'title',
@@ -201,7 +201,7 @@
       stop(name = '') {
         recording = false;
         return {
-          format: 'capcap-macro-v1',
+          format: 'framelab-macro-v1',
           id: `macro_${Date.now()}`,
           name: String(name || `Macro_${new Date().toISOString().slice(11, 19).replace(/:/g, '')}`),
           createdAt: Date.now(),
@@ -320,7 +320,7 @@
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
 
-  function buildLocalExportMetadata(projectName = 'CapCap Video', captions = [], markers = [], clips = []) {
+  function buildLocalExportMetadata(projectName = 'FrameLab Video', captions = [], markers = [], clips = []) {
     const activeCaps = (captions || []).filter((c) => !c.disabled && String(c.text || '').trim())
       .sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
     const firstHook = activeCaps[0] ? String(activeCaps[0].text).trim() : String(projectName || 'Video mới');
@@ -329,12 +329,12 @@
     const summaryText = activeCaps.slice(0, 4).map((c) => String(c.text).trim()).join(' ');
     const description = summaryText
       ? `${summaryText.slice(0, 180)}${summaryText.length > 180 ? '...' : ''}`
-      : `Video ${projectName} dựng nhanh bằng CapCap Studio.`;
+      : `Video ${projectName} dựng nhanh bằng FrameLab Studio.`;
 
     const kwPool = extractBrollPromptsFromCaptions(activeCaps, 5)
       .map((x) => x.keyword.split(/\s+/)[0])
       .filter(Boolean);
-    const uniqueTags = Array.from(new Set(['capcap', 'shorts', 'reels', ...kwPool]))
+    const uniqueTags = Array.from(new Set(['framelab', 'shorts', 'reels', ...kwPool]))
       .slice(0, 7)
       .map((t) => `#${t.replace(/[^a-zA-Z0-9\u00C0-\u024F\u1E00-\u1EFF]/g, '')}`)
       .filter((t) => t.length > 1);

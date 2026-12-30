@@ -1,7 +1,7 @@
-/* CapCap Studio - Phép dựng cho Agent: chọn clip, đổi mọi thuộc tính, tách, xếp, thay nguồn, soát lỗi sau khi sửa */
+/* FrameLab Studio - Phép dựng cho Agent: chọn clip, đổi mọi thuộc tính, tách, xếp, thay nguồn, soát lỗi sau khi sửa */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(globalThis);
-  else root.CapCapBridgeEdit = factory(root);
+  else root.FrameLabBridgeEdit = factory(root);
 })(typeof self !== 'undefined' ? self : this, function (g) {
   const r3 = (v) => Math.round(Number(v) * 1000) / 1000;
   const lim = (v, lo, hi, d) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, n)) : d; };
@@ -39,11 +39,11 @@
   const str = (key) => (c, v) => { c[key] = String(v); };
   const bool = (key) => (c, v) => { c[key] = yes(v); };
   const PROPS = {
-    text: (c, v) => { if (g.CapCapMotion) g.CapCapMotion.setText(c, String(v)); else c.text = String(v); },
+    text: (c, v) => { if (g.FrameLabMotion) g.FrameLabMotion.setText(c, String(v)); else c.text = String(v); },
     fontFamily: str('fontFamily'), fontSize: num('fontSize', 6, 400), color: str('color'), strokeWidth: num('strokeWidth', 0, 60), strokeColor: str('strokeColor'), bgColor: (c, v) => { c.bgColor = yes(v) ? String(v) : ''; },
     bold: bool('bold'), italic: bool('italic'), underline: bool('underline'), letterSpacing: num('letterSpacing', -20, 100), lineHeight: num('lineHeight', -50, 200), alignH: str('alignH'),
     yPos: num('yPos', 0, 100), wrapWidth: num('wrapWidth', 10, 100), captionAnim: (c, v, a) => { c.captionAnim = String(v); c.karaoke = c.captionAnim === 'karaoke' || Boolean(a.karaoke); }, karaoke: bool('karaoke'),
-    motion: (c, v) => { if (g.CapCapMotion) c.mg = yes(v) ? g.CapCapMotion.create(String(v), c) : null; },
+    motion: (c, v) => { if (g.FrameLabMotion) c.mg = yes(v) ? g.FrameLabMotion.create(String(v), c) : null; },
     scale: num('scale', 1, 2000), posX: num('posX', -8000, 8000), posY: num('posY', -8000, 8000), rotation: num('rotation', -3600, 3600), opacity: num('opacity', 0, 100), flipH: bool('flipH'), flipV: bool('flipV'),
     blendMode: (c, v) => { c.blendMode = pickOf(BLEND, v, 'normal'); c.blendEnabled = true; }, strength: num('strength', 0, 100), reverse: bool('reverse'),
     mask: (c, v) => { const o = v && typeof v === 'object' ? v : { shape: v }; c.mask = { shape: pickOf(MASK, o.shape === false ? 'none' : o.shape, 'none'), scale: lim(o.scale, 20, 100, 80) }; },

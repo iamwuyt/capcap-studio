@@ -25,7 +25,7 @@ function run(bin, args, cwd, job, onLine) {
 const keyOf = (file, from, to) => { const s = fs.statSync(file); return crypto.createHash('sha1').update([VERSION, file, s.size, Math.round(s.mtimeMs), from.toFixed(3), to.toFixed(3)].join('|')).digest('hex').slice(0, 24); };
 
 async function measure(bin, { filePath, from, to, width, height }, job, onProgress) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap_rung_'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab_rung_'));
   try {
     // Đo ở cạnh dài 960: đủ chính xác tới phần lẻ điểm ảnh mà nhanh với cả 4K
     const k = Math.min(1, 960 / Math.max(width, height));

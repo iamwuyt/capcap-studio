@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory();
   } else {
-    root.CapCapAIRouter = factory();
+    root.FrameLabAIRouter = factory();
   }
 })(typeof self !== 'undefined' ? self : this, function () {
   const FEATURE_DEFS = [

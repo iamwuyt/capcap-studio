@@ -1,7 +1,7 @@
-/* CapCap Studio - 254 phông mở đủ dấu tiếng Việt: một phần đi kèm app, phần còn lại tải từ kho khi dùng tới. Tạo tự động */
+/* FrameLab Studio - 254 phông mở đủ dấu tiếng Việt: một phần đi kèm app, phần còn lại tải từ kho khi dùng tới. Tạo tự động */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapFontCatalog = factory();
+  else root.FrameLabFontCatalog = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const CATS = ['Không chân', 'Có chân', 'Trang trí', 'Viết tay', 'Đơn cách'];
   // tên, số tệp, tỷ lệ chiều cao, nhóm, có sẵn trong app

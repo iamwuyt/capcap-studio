@@ -1,7 +1,7 @@
-/* CapCap Studio - Danh sách chuyển tiếp GL. Do scripts/ext/build.js ghi, không sửa tay */
+/* FrameLab Studio - Danh sách chuyển tiếp GL. Do scripts/ext/build.js ghi, không sửa tay */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapGlList = factory();
+  else root.FrameLabGlList = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const GROUPS = {"giay":"Giấy và vải","hinh":"Mở hình","lua":"Lửa","luoi":"Lưới ô","may":"Máy quay 3D","meo":"Méo hình","mo":"Mờ và tan","nuoc":"Nước và khói","quet":"Quét","retro":"Nhiễu và retro","sang":"Ánh sáng","vat":"Vật thể","ve":"Vẽ và in"};
   const ROWS = `

@@ -1,5 +1,5 @@
-/* CapCap Studio - Stage 2 Audio Timeline Tools (Real Web Audio Waveform, Beat Detection, Audio Sync, Magnetic Snap) */
-(function initCapCapAudioTools(root) {
+/* FrameLab Studio - Stage 2 Audio Timeline Tools (Real Web Audio Waveform, Beat Detection, Audio Sync, Magnetic Snap) */
+(function initFrameLabAudioTools(root) {
   const decodedCache = new Map();
 
   function extractWaveformPeaks(samples, barCount = 120) {
@@ -248,5 +248,5 @@
     snapTimeMagnetic
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapAudioTools = exported;
+  else root.FrameLabAudioTools = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

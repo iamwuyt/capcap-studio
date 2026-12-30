@@ -1,7 +1,7 @@
-/* CapCap Studio - 172 mẫu chữ phối nhiều phông: ghép bố cục, kiểu tô, cách vào chữ và trang trí riêng cho từng mẫu */
+/* FrameLab Studio - 172 mẫu chữ phối nhiều phông: ghép bố cục, kiểu tô, cách vào chữ và trang trí riêng cho từng mẫu */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-graphics'), require('./motion-scenes'));
-  else root.CapCapMotionDuo = factory(root.CapCapMotion, root.CapCapMotionScenes);
+  else root.FrameLabMotionDuo = factory(root.FrameLabMotion, root.FrameLabMotionScenes);
 })(typeof self !== 'undefined' ? self : this, function (Motion, Scenes) {
   const { kit, cl, out, io, back, drop, rnd, css, mix, on, luma, INK, WHITE, POP } = Scenes;
   const TAU = Math.PI * 2;

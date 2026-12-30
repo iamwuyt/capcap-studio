@@ -1,7 +1,7 @@
-/* CapCap Studio - Chữ nằm sau người, chữ bám vật và sóng nhạc: vẽ bằng canvas cho cả xem trước lẫn bản xuất */
+/* FrameLab Studio - Chữ nằm sau người, chữ bám vật và sóng nhạc: vẽ bằng canvas cho cả xem trước lẫn bản xuất */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./tools-core'));
-  else root.CapCapPainted = factory(root.CapCapToolsCore);
+  else root.FrameLabPainted = factory(root.FrameLabToolsCore);
 })(typeof self !== 'undefined' ? self : this, function (Core) {
   const isWave = (c) => Boolean(c && c.wave && c.wave.data);
   // Kéo giãn riêng bề rộng, bề cao khi tắt Thu phóng đồng nhất

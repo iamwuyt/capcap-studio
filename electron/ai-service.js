@@ -237,7 +237,7 @@ async function generateText({ provider, apiKey, model, prompt, systemPrompt = ''
 }
 
 function buildMultipartBody(fields, fileField) {
-  const boundary = `----CapCapBoundary${Date.now()}`;
+  const boundary = `----FrameLabBoundary${Date.now()}`;
   const chunks = [];
   for (const [key, val] of Object.entries(fields)) {
     if (val === undefined || val === null || val === '') continue;
@@ -364,10 +364,12 @@ async function transcribeAudio({ provider, apiKey, model, audioPath, language = 
   return { ok: true, segments, fullText: segments.map((s) => s.text).join(' '), provider: 'gemini', model };
 }
 
-async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt }) {
+// more: các ảnh JPEG tiếp theo, đọc cùng một lượt
+async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt, more = [] }) {
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng phân tích khung hình.');
   const cleanB64 = imageBase64.replace(/^data:image\/\w+;base64,/, '');
-  if (provider === 'claude') return callClaude({ apiKey, model, maxTokens: 4000, content: [{ type: 'image', source: { type: 'base64', media_type: /^data:image\/png/.test(imageBase64) ? 'image/png' : 'image/jpeg', data: cleanB64 } }, { type: 'text', text: prompt }] });
+  const rest = more.map((x) => String(x).replace(/^data:image\/\w+;base64,/, ''));
+  if (provider === 'claude') return callClaude({ apiKey, model, maxTokens: 4000, content: [{ type: 'image', source: { type: 'base64', media_type: /^data:image\/png/.test(imageBase64) ? 'image/png' : 'image/jpeg', data: cleanB64 } }, ...rest.map((data) => ({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data } })), { type: 'text', text: prompt }] });
 
   if (provider === 'groq') {
     const body = Buffer.from(JSON.stringify({
@@ -376,7 +378,7 @@ async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt }) {
         role: 'user',
         content: [
           { type: 'text', text: prompt },
-          { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${cleanB64}` } }
+          ...[cleanB64, ...rest].map((b) => ({ type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b}` } }))
         ]
       }]
     }), 'utf8');
@@ -402,7 +404,7 @@ async function analyzeFrame({ provider, apiKey, model, imageBase64, prompt }) {
     contents: [{
       role: 'user',
       parts: [
-        { inlineData: { mimeType: 'image/jpeg', data: cleanB64 } },
+        ...[cleanB64, ...rest].map((data) => ({ inlineData: { mimeType: 'image/jpeg', data } })),
         { text: prompt }
       ]
     }]
@@ -561,7 +563,7 @@ function tryEdgeTtsCli(text, voice, rate) {
     const os = require('os');
     const fs = require('fs');
     const path = require('path');
-    const tmpOut = path.join(os.tmpdir(), `capcap_etts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`);
+    const tmpOut = path.join(os.tmpdir(), `framelab_etts_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp3`);
     const rateNum = Number(rate) || 1;
     const pct = Math.round((rateNum - 1) * 100);
     const rateStr = `${pct >= 0 ? '+' : ''}${pct}%`;

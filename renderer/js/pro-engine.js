@@ -1,4 +1,4 @@
-// CapCap Pro Engine v1.5.0
+// FrameLab Pro Engine v1.5.0
 // Real-time Web Audio FX chain, FFT Radix-2 Spectral AI Denoise, Acoustic Stats,
 // Cached Waveform Peaks, Video Filmstrip Thumbnails, Smooth Easing & Quick Text Presets.
 
@@ -92,7 +92,7 @@
   }
 
   function wireMediaElement(el) {
-    if (!el || el._capcapFx) return el ? el._capcapFx : null;
+    if (!el || el._framelabFx) return el ? el._framelabFx : null;
     const ctx = ensureAudioCtx();
     if (!ctx) return null;
     try {
@@ -100,8 +100,8 @@
       const makeup = ctx.createGain();
       src.connect(makeup);
       makeup.connect(ctx.destination);
-      el._capcapFx = { src, makeup };
-      return el._capcapFx;
+      el._framelabFx = { src, makeup };
+      return el._framelabFx;
     } catch (_) {
       return null;
     }
@@ -111,7 +111,7 @@
   function applyClipAudioFX(el, clip) {
     if (!el || !clip) return;
     const boost = clip.audioBasicEnabled === false ? 1 : Math.max(1, (clip.volume ?? 100) / 100);
-    if (boost <= 1.001 && !el._capcapFx) return;
+    if (boost <= 1.001 && !el._framelabFx) return;
     const fx = wireMediaElement(el);
     if (fx && audioCtx) fx.makeup.gain.setTargetAtTime(boost, audioCtx.currentTime, 0.02);
   }
@@ -393,7 +393,7 @@
     }
   }
 
-  global.CapCapProEngine = {
+  global.FrameLabProEngine = {
     QUICK_TEXT_PRESETS,
     easeBack,
     easeOut,

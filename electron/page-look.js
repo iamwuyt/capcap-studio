@@ -33,7 +33,7 @@ async function look(electron, text, { allowLocal = false, settle = 2600 } = {}) 
   const wc = win.webContents;
   wc.setAudioMuted(true);
   wc.setWindowOpenHandler(() => ({ action: 'deny' }));
-  wc.setUserAgent(wc.getUserAgent().replace(/ (Electron|capcap-studio|CapCap[^ ]*)\/\S+/gi, ''));
+  wc.setUserAgent(wc.getUserAgent().replace(/ (Electron|capcap-studio|(CapCap|FrameLab)[^ ]*)\/\S+/gi, ''));
   let timer;
   const limit = new Promise((_, no) => { timer = setTimeout(() => no(new Error('Trang mở quá lâu')), 40000); });
   limit.catch(() => {});

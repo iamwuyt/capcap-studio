@@ -30,7 +30,7 @@ module.exports = async () => {
       assert.strictEqual(FT.nameOf(t, 1), f.face);
       assert(Math.abs(FT.ratioOf(t) - f.ratio) < 0.01, `${f.name} sai ty le`);
     }
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-phong-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab-phong-'));
     const src = path.join(them, own[0].them);
     const bad = path.join(dir, 'hong.ttf');
     fs.writeFileSync(bad, 'khong phai phong');
@@ -49,7 +49,7 @@ module.exports = async () => {
   // Tệp motion nền trong suốt: bản xem trước giữ nền trong
   {
     const ML = require('../electron/motion-local');
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-mau-'));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab-mau-'));
     const mov = path.join(dir, 'piklab-thu-nghiem-9x16.mov');
     execFileSync(engine.resolveBinary('ffmpeg'), ['-v', 'error', '-f', 'lavfi', '-i', 'color=red@0.5:s=360x640:d=0.5,format=rgba', '-c:v', 'png', mov]);
     const r = await ML.importFiles(engine.resolveBinary('ffmpeg'), engine.probeMedia, [mov, path.join(dir, 'khong-co.mov')], path.join(dir, 'kho'), () => {});

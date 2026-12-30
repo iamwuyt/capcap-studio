@@ -1,7 +1,7 @@
-/* CapCap Studio - Motion Graphics số nhảy: dòng đầu "Từ → Đến" kèm đơn vị, dòng sau là chữ phụ */
+/* FrameLab Studio - Motion Graphics số nhảy: dòng đầu "Từ → Đến" kèm đơn vị, dòng sau là chữ phụ */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./motion-scenes'), require('./motion-graphics'));
-  else root.CapCapMotionCount = factory(root.CapCapMotionScenes, root.CapCapMotion);
+  else root.FrameLabMotionCount = factory(root.FrameLabMotionScenes, root.FrameLabMotion);
 })(typeof self !== 'undefined' ? self : this, function (Scenes, Motion) {
   const { out, io, back, rnd, css, mix, on, INK, WHITE } = Scenes;
   const NUM = '-?\\d[\\d.,]*';

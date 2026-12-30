@@ -1,7 +1,7 @@
-/* CapCap Studio - Danh mục kho tài nguyên trên GitHub (nhánh kho-tai-nguyen); tệp chỉ tải khi dùng tới. Tạo tự động */
+/* FrameLab Studio - Danh mục kho tài nguyên trên GitHub (nhánh kho-tai-nguyen); tệp chỉ tải khi dùng tới. Tạo tự động */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapKho = factory();
+  else root.FrameLabKho = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const BASE = 'https://raw.githubusercontent.com/iamwuyt/capcap-studio/8af39cc8733c56bb1bbf90ec38fd4d980fa837b0/';
   const M = { c: ["Hài hước","Hùng tráng","Kinh dị","Lãng mạn","Nhạc phim","Thế giới","Vui tươi","Đa dạng","Điện tử","Nhạc nền video"], r: [

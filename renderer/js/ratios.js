@@ -1,7 +1,7 @@
-/* CapCap Studio - Tỷ lệ khung hình: một bảng dùng chung cho giao diện, xem trước và xuất video */
+/* FrameLab Studio - Tỷ lệ khung hình: một bảng dùng chung cho giao diện, xem trước và xuất video */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapRatios = factory();
+  else root.FrameLabRatios = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   // size: khung xem trước, luôn đúng tỷ lệ
   const LIST = [

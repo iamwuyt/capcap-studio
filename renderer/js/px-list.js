@@ -1,7 +1,7 @@
-/* CapCap Studio - Danh sách hiệu ứng pixel. Do scripts/ext/build.js ghi, không sửa tay */
+/* FrameLab Studio - Danh sách hiệu ứng pixel. Do scripts/ext/build.js ghi, không sửa tay */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapPxList = factory();
+  else root.FrameLabPxList = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   return [
     ["moves/arrow-shot","Bắn cung","Đòn tấn công",300,74,1.9,0],

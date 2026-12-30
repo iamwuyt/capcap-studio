@@ -1,4 +1,4 @@
-// Kho tài nguyên CapCap trên GitHub, tìm ảnh và video Pixabay, tìm âm thanh Freesound (hai nơi sau cần khóa của người dùng)
+// Kho tài nguyên FrameLab trên GitHub, tìm ảnh và video Pixabay, tìm âm thanh Freesound (hai nơi sau cần khóa của người dùng)
 const https = require('https');
 const fs = require('fs');
 const path = require('path');
@@ -8,7 +8,7 @@ const isInside = (root, target) => {
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
-const UA = 'CapCap-Studio (https://github.com/iamwuyt/capcap-studio)';
+const UA = 'FrameLab-Studio (https://github.com/iamwuyt/capcap-studio)';
 const HOSTS = /^(pixabay\.com|cdn\.pixabay\.com|freesound\.org|cdn\.freesound\.org|raw\.githubusercontent\.com)$/i;
 const DAY = 24 * 3600 * 1000;
 const MAX_MEDIA = 600 * 1024 * 1024;

@@ -1,6 +1,6 @@
-// CapCap Gemini Task Live Folder Bridge v1.1
+// FrameLab Gemini Task Live Folder Bridge v1.1
 // Enables real-time remote control and live visual co-editing between
-// Gemini Task and CapCap Desktop via <CapCap Projects>/_gemini_bridge.
+// Gemini Task and FrameLab Desktop via <FrameLab Projects>/_gemini_bridge.
 // Agent Pill 3 states:
 //   - Gray (idle): no active task
 //   - Green (editing): Gemini Task is actively editing
@@ -63,7 +63,7 @@
     return {
       screen: isHomeOpen ? 'home' : 'editor',
       project: {
-        name: (state.project && state.project.name) || 'CapCap',
+        name: (state.project && state.project.name) || 'FrameLab',
         ratio: (state.project && state.project.ratio) || '9:16',
         fps: (state.project && state.project.fps) || 30,
         filePath: state.currentProjectFilePath || ''
@@ -85,8 +85,8 @@
     if (!act || !act.type) return 'Thao tác không xác định';
     const t = String(act.type).toLowerCase();
     const map = {
-      ping: 'Kiểm tra kết nối CapCap',
-      create_project: `Tạo dự án mới "${act.name || 'CapCap'}"`,
+      ping: 'Kiểm tra kết nối FrameLab',
+      create_project: `Tạo dự án mới "${act.name || 'FrameLab'}"`,
       open_project: `Mở dự án "${act.name || act.filePath || ''}"`,
       save_project: 'Lưu dự án hiện tại',
       import_media: `Nhập tệp "${String(act.filePath || '').split(/[\\/]/).pop() || 'media'}"`,
@@ -178,7 +178,7 @@
       nhanh: 'Gộp nhiều thao tác vào một lệnh. Đặt as: "ten" cho clip vừa tạo rồi dùng "$ten" ở các thao tác sau trong cùng lệnh. Mọi thuộc tính của update_clip dùng được ngay trong add_clip, add_text.',
       taiNguyen: 'add_clip {asset: "tên hoặc từ khóa", kind} tìm trong mọi kho rồi tự tải và đặt lên timeline. Xem trước bằng search_assets {query, kind}. fontFamily, captionAnim, motion, lut cũng nhận tên hoặc từ khóa.',
       dungMoiDangVideo: 'Không có cảnh quay vẫn dựng được: create_scene {template, values} hoặc create_scene {html} do bạn viết (đọc XUONG-CANH.md), make_video {scenes} dựng trọn video có giọng đọc, nhạc, run_tool chạy mọi công cụ. Tra bằng list_extras hoặc các tệp mau_canh, phong_cach, cu_may, dang_video, cong_cu trong thư mục kho.',
-      viec: 'Dựng và sửa video ngay trong CapCap bằng capcap_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài CapCap.',
+      viec: 'Dựng và sửa video ngay trong FrameLab bằng framelab_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài FrameLab.',
       chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
       hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
       boLoc: `Có ${Catalog.COLOR_FILTERS.length - 1} bộ lọc màu (Fujifilm, Kodak, điện ảnh, vintage...), dùng update_clip {clipId, filter} theo mã, tên hoặc từ khóa.`,
@@ -190,7 +190,7 @@
   };
 
   const agentNote = (status, sec) => (status === 'paused_manual'
-    ? 'Người dùng đã bấm dừng Agent. Vẫn gửi lệnh bằng capcap_edit: lệnh được xếp hàng và tự chạy khi họ bấm lại ô Agent trên thanh tiêu đề. Nhắc họ bấm rồi chờ bằng capcap_result; không chuyển sang dựng ngoài CapCap.'
+    ? 'Người dùng đã bấm dừng Agent. Vẫn gửi lệnh bằng framelab_edit: lệnh được xếp hàng và tự chạy khi họ bấm lại ô Agent trên thanh tiêu đề. Nhắc họ bấm rồi chờ bằng framelab_result; không chuyển sang dựng ngoài FrameLab.'
     : status === 'paused_timeline'
       ? `Người dùng vừa thao tác trên timeline, Agent tự chạy tiếp sau ${sec} giây. Cứ gửi lệnh bình thường.`
       : 'Sẵn sàng nhận lệnh.');
@@ -269,7 +269,7 @@
   // Đặt tệp lên timeline đúng kiểu của nó: nhãn dán nhỏ, hiệu ứng phủ kín và lọc nền đen, nhạc xuống lớp tiếng
   function placeMedia(ctx, m, act, row, notes) {
     const { state } = ctx;
-    const Edit = global.CapCapBridgeEdit;
+    const Edit = global.FrameLabBridgeEdit;
     const kind = row ? row.kind : '';
     let at = Edit.when(state, act, m);
     const over = ['sticker', 'overlay', 'effect', 'motion', 'transition'].includes(kind);
@@ -304,7 +304,7 @@
       aiEditorExecuteActions
     } = ctx;
 
-    const Edit = global.CapCapBridgeEdit;
+    const Edit = global.FrameLabBridgeEdit;
     const assets = ctx.assets || null;
     const list = Array.isArray(actions) ? actions : [];
     const logs = [];
@@ -368,7 +368,7 @@
       } else if (!known) {
         result.ok = false; // đã ghi kiểu gần nhất vào nhật ký
       } else if (t === 'ping') {
-        logs.push('Pong: CapCap đang hoạt động và sẵn sàng nhận lệnh');
+        logs.push('Pong: FrameLab đang hoạt động và sẵn sàng nhận lệnh');
       } else if (t === 'create_project') {
         if (typeof createNewProjectAndEnter === 'function') {
           if (state.clips.length > 0 && typeof saveCurrentProjectSilently === 'function') await saveCurrentProjectSilently();
@@ -393,7 +393,7 @@
           const opened = await api.openProjectByPath(targetPath);
           if (opened && opened.data && typeof loadProjectIntoEditor === 'function') {
             if (state.clips.length > 0 && typeof saveCurrentProjectSilently === 'function') await saveCurrentProjectSilently();
-            loadProjectIntoEditor(opened.data, opened.filePath);
+            loadProjectIntoEditor(opened.data, opened.filePath, opened);
             logs.push(`Đã mở dự án "${state.project.name}"`);
           } else {
             fail(`Không thể mở dự án tại ${targetPath}`);
@@ -502,7 +502,7 @@
         const b = ctx.review ? await ctx.review.beats() : { beats: [] };
         if (!b.clip) fail('Chưa có nhạc để khớp nhịp');
         else if (b.beats.length < 3) fail('Không dò được nhịp của bài nhạc này');
-        else { ensureHistory(); const n = global.CapCapReview.snapCuts(state, b.beats, Math.min(1, Number(act.maxShift) || 0.35)); logs.push(n ? `Đã dời ${n} chỗ cắt về đúng nhịp` : 'Các chỗ cắt đã đúng nhịp hoặc nhịp ở quá xa'); }
+        else { ensureHistory(); const n = global.FrameLabReview.snapCuts(state, b.beats, Math.min(1, Number(act.maxShift) || 0.35)); logs.push(n ? `Đã dời ${n} chỗ cắt về đúng nhịp` : 'Các chỗ cắt đã đúng nhịp hoặc nhịp ở quá xa'); }
       } else if (t === 'review_video') {
         if (!ctx.review) fail('Chưa sẵn sàng xem lại');
         else if (!state.clips.length) fail('Chưa có gì để xem lại');
@@ -512,10 +512,10 @@
           if (rep.sheet) artifacts.snapshots.push(rep.sheet);
           logs.push(rep.summary);
         }
-      } else if (global.CapCapBridgeScene && global.CapCapBridgeScene.TYPES.has(t)) {
+      } else if (global.FrameLabBridgeScene && global.FrameLabBridgeScene.TYPES.has(t)) {
         // Tab Mở rộng: cảnh, dựng cả video, công cụ. Báo tiến độ lên thanh của Agent
         try {
-          await global.CapCapBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act) });
+          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act) });
         } catch (err) { fail(String((err && err.message) || err)); }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
@@ -622,7 +622,7 @@
           await waitMs(80);
         }
         const canvas = $ && $('previewCanvas');
-        const AiAuto = global.CapCapAiAutomation || null;
+        const AiAuto = global.FrameLabAiAutomation || null;
         if (canvas && api && api.bridgeSaveVisionFeedback) {
           const dataUrl = ctx.captureFrame ? ctx.captureFrame('image/png') : canvas.toDataURL('image/png');
           const report = AiAuto ? AiAuto.analyzePreviewLayoutForVision(canvas.width, canvas.height, state.renderedLayers, state.clips, state.currentTime) : { time: state.currentTime };
@@ -641,7 +641,7 @@
             fail('Không thể xuất video vì chưa có clip đang bật trên V1');
           } else {
             const dims = typeof getExportDimensions === 'function' ? getExportDimensions() : [1080, 1920];
-            const baseName = String(act.filename || state.project.name || 'CapCap-Export').replace(/[\\/:*?"<>|]/g, '_');
+            const baseName = String(act.filename || state.project.name || 'FrameLab-Export').replace(/[\\/:*?"<>|]/g, '_');
             const outPath = `${options.bridgeDir || ''}/exports/${baseName.endsWith('.mp4') ? baseName : `${baseName}.mp4`}`;
             const job = {
               outputPath: outPath,
@@ -695,7 +695,7 @@
       if (quiet) refreshAll();
     }
 
-    const AiAuto = global.CapCapAiAutomation || null;
+    const AiAuto = global.FrameLabAiAutomation || null;
     const switchedProject = list.some((a) => a && /^(create|open)_project$/i.test(String(a.type || '')));
     const diff = AiAuto && !switchedProject ? AiAuto.computeTimelineDiff(beforeClipsSnapshot, state.clips || []) : { changed: false, summary: '' };
     if (diff.changed && typeof ctx.onGeminiDiffReady === 'function') {
@@ -1088,7 +1088,7 @@
       if (!ctx.assets || !api.bridgePublishAssets) return;
       clearTimeout(assetTimer);
       assetTimer = setTimeout(async () => {
-        const all = { ...ctx.assets.text(), ...(global.CapCapBridgeScene ? global.CapCapBridgeScene.files() : {}) };
+        const all = { ...ctx.assets.text(), ...(global.FrameLabBridgeScene ? global.FrameLabBridgeScene.files() : {}) };
         const fresh = Object.fromEntries(Object.entries(all).filter(([k, v]) => written.get(k) !== v));
         if (!Object.keys(fresh).length) return;
         const res = await api.bridgePublishAssets(fresh).catch(() => null);
@@ -1190,5 +1190,5 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
   }
-  global.CapCapGeminiBridge = exported;
+  global.FrameLabGeminiBridge = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -1,7 +1,7 @@
-/* CapCap Studio - 200 hiệu ứng video bổ sung. Mỗi kiểu biến đổi hình là một cặp canvas và FFmpeg cho cùng kết quả */
+/* FrameLab Studio - 200 hiệu ứng video bổ sung. Mỗi kiểu biến đổi hình là một cặp canvas và FFmpeg cho cùng kết quả */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'), require('./fx-shapes'));
-  else factory(root.CapCapFxPack, root.CapCapFxShapes);
+  else factory(root.FrameLabFxPack, root.FrameLabFxShapes);
 })(typeof self !== 'undefined' ? self : this, function (X, Shapes) {
   const { clamp01, num, TAU, smooth, grade, toneMap, colorSvg, colorFf, loop, glow, star } = X.kit;
   const { ev } = X;

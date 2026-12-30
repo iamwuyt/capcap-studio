@@ -1,9 +1,9 @@
-/* CapCap Studio - Bảng Xưởng cảnh, Dựng cả video, Dựng theo video mẫu trong tab Mở rộng */
+/* FrameLab Studio - Bảng Xưởng cảnh, Dựng cả video, Dựng theo video mẫu trong tab Mở rộng */
 (function (root) {
-  const Tools = root.CapCapTools;
-  const Forms = root.CapCapForms;
-  const Scenes = root.CapCapScenes;
-  const Studio = root.CapCapStudio;
+  const Tools = root.FrameLabTools;
+  const Forms = root.FrameLabForms;
+  const Scenes = root.FrameLabScenes;
+  const Studio = root.FrameLabStudio;
   const K = Tools.kit;
   const { esc } = K;
   const C = () => Tools.context();
@@ -308,7 +308,7 @@
       Object.assign(S, { mode: 'ai', brief: String(v.brief).trim(), secs: Math.max(1.5, g.secs), clear: false, html: '', pick: null, edit: '' });
       const o = await Studio.draw({ brief: `${S.brief}\nREFERENCE MOTION (rebuild the movement and rhythm, with the new content only): ${g.text}`, secs: S.secs, clear: false, images: picsNow() }, run);
       S.html = o.html;
-      setTimeout(() => { root.CapCapExt.open('xuong'); C().rerender(); }, 60);
+      setTimeout(() => { root.FrameLabExt.open('xuong'); C().rerender(); }, 60);
       return 'Đã vẽ theo mẫu, xem rồi bấm Chèn';
     }
   };
@@ -320,9 +320,9 @@
     if (!k) return false;
     Object.assign(S, { edit: clip.id, style: k.style || S.style, secs: k.secs, clear: k.clear, from: k.images && k.images.length ? k.images : null, pick: null, open: '' });
     if (k.tpl && Scenes.byId.has(k.tpl)) { S.mode = 'mau'; S.tpl = k.tpl; S.vals[k.tpl] = { ...(k.v || {}) }; } else if (k.brief) { S.mode = 'ai'; S.brief = k.brief; S.html = k.html; } else { S.mode = 'ma'; S.code = k.html; }
-    root.CapCapExt.open('xuong');
+    root.FrameLabExt.open('xuong');
     C().openTab('ext');
     return true;
   }
-  root.CapCapScenePanel = { S, F, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
+  root.FrameLabScenePanel = { S, F, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
 })(window);

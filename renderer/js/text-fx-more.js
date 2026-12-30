@@ -1,7 +1,7 @@
-/* CapCap Studio - 200 hiệu ứng chữ bổ sung, cùng cách khai báo với text-fx.js. Màu luôn theo chữ người dùng chọn */
+/* FrameLab Studio - 200 hiệu ứng chữ bổ sung, cùng cách khai báo với text-fx.js. Màu luôn theo chữ người dùng chọn */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./text-fx'));
-  else factory(root.CapCapTextFx);
+  else factory(root.FrameLabTextFx);
 })(typeof self !== 'undefined' ? self : this, function (Fx) {
   const { rnd, TAU, out, back, elastic, bounce, io, fast } = Fx.kit;
   const { sin, cos, abs, max, min, floor, sign, pow, exp, PI } = Math;

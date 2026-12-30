@@ -1,7 +1,7 @@
-/* CapCap Studio - Phần tính toán của tab Công cụ: phụ đề, cắt dồn, hạ nhạc, bám vật, chia ô, màu, bảng tính */
+/* FrameLab Studio - Phần tính toán của tab Công cụ: phụ đề, cắt dồn, hạ nhạc, bám vật, chia ô, màu, bảng tính */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapToolsCore = factory();
+  else root.FrameLabToolsCore = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const plain = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
@@ -195,7 +195,7 @@
   }
   function matchCube(from, to, amount = 0.85, size = 17) {
     const k = [0, 1, 2].map((i) => Math.max(i ? 0.6 : 0.7, Math.min(i ? 1.6 : 1.4, to.std[i] / from.std[i])));
-    const lines = ['TITLE "CapCap"', `LUT_3D_SIZE ${size}`];
+    const lines = ['TITLE "FrameLab"', `LUT_3D_SIZE ${size}`];
     for (let b = 0; b < size; b++) for (let g = 0; g < size; g++) for (let r = 0; r < size; r++) {
       const rgb = [r, g, b].map((v) => (v / (size - 1)) * 255);
       const lab = toLab(...rgb);

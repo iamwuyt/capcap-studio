@@ -10,7 +10,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
   const CaptionAss = require('../renderer/js/caption-ass');
   const Html = require('../renderer/js/html-safe');
   const ff = ffmpegEngine.resolveBinary('ffmpeg');
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap_reg_'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab_reg_'));
   const M = path.join(tmp, 'media');
   fs.mkdirSync(M);
   const run = (args) => execFileSync(ff, ['-y', '-hide_banner', '-loglevel', 'error', ...args], { timeout: 60000, windowsHide: true });
@@ -143,12 +143,12 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     fs.mkdirSync(upd);
     const exe = Buffer.from('bo cai gia');
     const sha = crypto.createHash('sha512').update(exe).digest('base64');
-    fs.writeFileSync(path.join(upd, 'CapCap-Setup-1.8.0.exe'), exe);
+    fs.writeFileSync(path.join(upd, 'FrameLab-Setup-1.8.0.exe'), exe);
     const yml = (name, sum) => fs.writeFileSync(path.join(upd, 'latest.yml'), `version: 1.8.0\npath: ${name}\nsha512: ${sum}\n`);
-    yml('CapCap-Setup-1.8.0.exe', sha);
-    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'CapCap-Setup-1.8.0.exe')), true, 'sha512 đúng phải qua');
-    yml('CapCap-Setup-1.8.0.exe', crypto.createHash('sha512').update('khac').digest('base64'));
-    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'CapCap-Setup-1.8.0.exe')), false, 'sha512 sai phải bị chặn');
+    yml('FrameLab-Setup-1.8.0.exe', sha);
+    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'FrameLab-Setup-1.8.0.exe')), true, 'sha512 đúng phải qua');
+    yml('FrameLab-Setup-1.8.0.exe', crypto.createHash('sha512').update('khac').digest('base64'));
+    assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(upd, 'FrameLab-Setup-1.8.0.exe')), false, 'sha512 sai phải bị chặn');
     fs.writeFileSync(path.join(tmp, 'doc.exe'), exe);
     yml('../doc.exe', sha);
     assert.strictEqual(updater.verifyLocalInstaller(upd, path.join(tmp, 'doc.exe')), false, 'Đường dẫn .. phải bị chặn');
@@ -157,7 +157,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     const { Readable } = require('stream');
     const updDir = path.join(tmp, 'capnhat');
     const sha256 = crypto.createHash('sha256').update(exe).digest('hex');
-    const asset = { name: '../CapCap-Setup-1.8.0.exe', url: 'x', size: exe.length, version: '1.8.0', sha256 };
+    const asset = { name: '../FrameLab-Setup-1.8.0.exe', url: 'x', size: exe.length, version: '1.8.0', sha256 };
     const pct = [];
     const pending = await updater.downloadUpdate(asset, updDir, (p) => pct.push(p), async () => Readable.from([exe]));
     assert.strictEqual(path.dirname(pending.file), updDir, 'Tệp tải về không được ra ngoài thư mục cập nhật');
@@ -224,12 +224,12 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     assert.strictEqual(pkg.updateRepo, 'iamwuyt/capcap-studio');
     assert.strictEqual(pkg.devDependencies.electron, '^32.2.5');
     assert.strictEqual(pkg.devDependencies['electron-builder'], '^25.1.8');
-    assert.strictEqual(pkg.build.win.signAndEditExecutable, true, 'Tắt cờ này thì .exe mất logo CapCap');
+    assert.strictEqual(pkg.build.win.signAndEditExecutable, true, 'Tắt cờ này thì .exe mất logo FrameLab');
     assert(pkg.build.asarUnpack.includes('assets/fonts/**/*'), 'libass cần đọc phông ngoài app.asar');
     for (const need of ['LICENSE', 'THIRD_PARTY_NOTICES.md']) assert(fs.existsSync(path.join(rootDir, need)) && pkg.build.files.includes(need), `Thiếu ${need}`);
     for (const { file: face } of Object.values(CaptionAss.FONTS).map((v) => ({ file: `capsub-${v.face.slice(-2)}.ttf` }))) assert(fs.existsSync(path.join(rootDir, 'assets', 'fonts', face)), `Thiếu ${face}`);
     const readme = fs.readFileSync(path.join(rootDir, 'README.md'), 'utf8');
-    assert(readme.includes('CapCap-Setup-') && readme.includes('CapCap.exe'));
+    assert(readme.includes('FrameLab-Setup-') && readme.includes('FrameLab.exe'));
     console.log('  OK 17D: package.json, giay phep, phong chu, README');
 
     console.log('--- 18. Kiem thu giao dien that trong Electron ---');
@@ -241,7 +241,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
       console.log('  BO QUA: may nay khong co Electron hoac man hinh, cac ca giao dien CHUA duoc chay');
       return;
     }
-    const env = { ...process.env, CAPCAP_TEST_DIR: tmp };
+    const env = { ...process.env, FRAMELAB_TEST_DIR: tmp };
     delete env.ELECTRON_RUN_AS_NODE;
     const args = [path.join(__dirname, 'ui')];
     if (process.platform === 'linux') args.push('--no-sandbox', '--disable-gpu');

@@ -1,4 +1,4 @@
-/* CapCap Studio - Cầu nối tới luồng AI: tải mô hình khi cần, xử lý ảnh, mặt nạ người, khuôn mặt, xóa vật, tách giọng */
+/* FrameLab Studio - Cầu nối tới luồng AI: tải mô hình khi cần, xử lý ảnh, mặt nạ người, khuôn mặt, xóa vật, tách giọng */
 (function (root) {
   let worker = null;
   let seq = 0;
@@ -222,7 +222,7 @@
   }
   const separate = (pcm, onProgress) => send('separate', { pcm }, { onProgress });
 
-  root.CapCapML = {
+  root.FrameLabML = {
     init: (a, fileUrl) => { api = a; toUrl = fileUrl; a.tools.onProgress((d) => { if (d.model && need.onModel) need.onModel(d.model, d.value); }); },
     need, stop, canvas, ctxOf, pixels, imageCanvas, maskCanvas, png, cutImage, upscale, holeCrop, fill512, eraseImage, faces, personMask, personSize, separate
   };

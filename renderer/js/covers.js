@@ -1,7 +1,7 @@
-/* CapCap Studio - Ảnh bìa thật cho nhạc và âm thanh; có key Pixabay thì mỗi bài lấy một ảnh đúng chủ đề */
+/* FrameLab Studio - Ảnh bìa thật cho nhạc và âm thanh; có key Pixabay thì mỗi bài lấy một ảnh đúng chủ đề */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapCovers = factory();
+  else root.FrameLabCovers = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const ALL = 'ho,doi-cat,hem-nui,nui-da,rung-suong,hai-cau,bien-dem,chim-nui,nui-hoang-hon,canh-hoa,duong-xi,den-long,bai-bien,canh-thong,ve-tinh,thung-lung,bo-bien,nui-tuyet,dinh-tuyet,cau-tau,hoa-hong,cao-oc,tulip,co-gai,la-co,la-xanh,la-lon,vay-do,ao-hong,cua-so,anh-mat,nha-kinh,nha-da,cua-do,mu-mau,dua-xe,thuyen,hoa-cua-so,pho-co,thuyen-buom,ben-tau,suoi,cheo-thuyen,dao,tuong,hai-dang,may-bay,bo-da,nong-trai,vet,nha-go'.split(',');
   // [ảnh có sẵn, từ khóa Pixabay]

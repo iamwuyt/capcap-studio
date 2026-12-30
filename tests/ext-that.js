@@ -68,9 +68,9 @@ const RUN = {
   async manim() {
     const scene = (body) => `from manim import *\nimport numpy as np\nclass Canh(Scene):\n    def construct(self):\n${body.map((l) => `        ${l}`).join('\n')}\n`;
     const ok = async (name, code, more = {}) => step(name, async () => { const r = await T.manimScene({ code, w: 540, h: 960, fps: 15, dir, ...more }, pr); const v = probe(r.filePath).streams[0]; assert.strictEqual(v.codec_name, 'vp9'); assert.strictEqual((v.tags || {}).alpha_mode || (v.tags || {}).ALPHA_MODE, '1', 'Phải có nền trong suốt'); return [v.width, v.height, probe(r.filePath).format.duration]; });
-    global.window = { CapCapTools: { kit: { seg: (...a) => a, sel: (...a) => a, rng: (key) => ({ key }), col: (key) => ({ key }), chk: (key) => ({ key }), txt: (key) => ({ key }), esc: String }, add() {} }, CapCapPxList: [{ group: 'x' }], CapCapScene3D: { LIST: [], NEED: {} }, CapCapFilterGuard: require('../renderer/js/filter-guard'), CapCapCaptionAss: { FONTS: {} } };
+    global.window = { FrameLabTools: { kit: { seg: (...a) => a, sel: (...a) => a, rng: (key) => ({ key }), col: (key) => ({ key }), chk: (key) => ({ key }), txt: (key) => ({ key }), esc: String }, add() {} }, FrameLabPxList: [{ group: 'x' }], FrameLabScene3D: { LIST: [], NEED: {} }, FrameLabFilterGuard: require('../renderer/js/filter-guard'), FrameLabCaptionAss: { FONTS: {} } };
     require('../renderer/js/ext-features.js');
-    const { MANIM, mathFn } = window.CapCapExtFeatures;
+    const { MANIM, mathFn } = window.FrameLabExtFeatures;
     for (const [k, [name, make]] of Object.entries(MANIM)) await ok(name, make({ title: 'Lãi kép tăng dần', fn: mathFn('2sin(x)+x^2/8'), c1: '#ffffff', c2: '#22d3ee' }));
     await ok('khung ngang', MANIM['bien-hinh'][1]({ title: 'Đường tròn', c1: '#ffffff', c2: '#ff5a36' }), { w: 960, h: 540 });
     await assert.rejects(T.manimScene({ code: 'import os\nclass A: pass', dir }), /không cho phép: os/);

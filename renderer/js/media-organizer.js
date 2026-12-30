@@ -1,5 +1,5 @@
-/* CapCap Studio - Stage 2 Media Organizer (Color Tags, Search & Type Filter) */
-(function initCapCapMediaOrg(root) {
+/* FrameLab Studio - Stage 2 Media Organizer (Color Tags, Search & Type Filter) */
+(function initFrameLabMediaOrg(root) {
   const COLOR_TAGS = [
     { id: 'none', hex: 'transparent', label: 'Tất cả' },
     { id: 'red', hex: '#ef4444', label: 'Đỏ' },
@@ -44,5 +44,5 @@
     filterMediaLibrary
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapMediaOrg = exported;
+  else root.FrameLabMediaOrg = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

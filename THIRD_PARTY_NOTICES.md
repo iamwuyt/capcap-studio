@@ -1,6 +1,6 @@
 # Thành phần bên thứ ba
 
-Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành phần dưới đây giữ giấy phép riêng của tác giả.
+Mã nguồn FrameLab Studio dùng giấy phép MIT (xem `LICENSE`). Các thành phần dưới đây giữ giấy phép riêng của tác giả.
 
 | Thành phần | Phiên bản | Giấy phép | Mã nguồn |
 |---|---|---|---|
@@ -25,7 +25,7 @@ Mã nguồn CapCap Studio dùng giấy phép MIT (xem `LICENSE`). Các thành ph
 | Danh sách cú máy trong `renderer/js/shot-list.js` (rút gọn, dịch sang tiếng Việt) | bản tháng 12/2026 | Apache-2.0, © 2026 Wei Yihao | https://github.com/Vincentwei1021/video-shotcraft |
 | ONNX Runtime Web trong `renderer/vendor` | 1.31.1 | MIT, © Microsoft Corporation | https://github.com/microsoft/onnxruntime |
 
-Bộ chạy cảnh `renderer/canh/motion.js` do CapCap Studio viết, hiểu cách viết của HyperFrames (Apache-2.0, https://github.com/heygen-com/hyperframes) và các lệnh hay dùng của GSAP; không chứa mã của hai thư viện này. Quy tắc chuyển động và cách tìm chỗ nói vấp tham khảo từ Claude Motion Design (howseen-ai), Ghost Editor (kurbaitaev), Herk Edit Kit (nateherkai) và MotionClone (blixvip), đều giấy phép MIT.
+Bộ chạy cảnh `renderer/canh/motion.js` do FrameLab Studio viết, hiểu cách viết của HyperFrames (Apache-2.0, https://github.com/heygen-com/hyperframes) và các lệnh hay dùng của GSAP; không chứa mã của hai thư viện này. Quy tắc chuyển động và cách tìm chỗ nói vấp tham khảo từ Claude Motion Design (howseen-ai), Ghost Editor (kurbaitaev), Herk Edit Kit (nateherkai) và MotionClone (blixvip), đều giấy phép MIT.
 
 Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/capcap-studio/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.
 
@@ -45,13 +45,13 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 ## FFmpeg và FFprobe (GPL-3.0)
 
-CapCap Studio gọi `ffmpeg` và `ffprobe` như hai chương trình riêng qua dòng lệnh, không liên kết thư viện của chúng vào ứng dụng. Hai tệp chạy này được biên dịch với `--enable-gpl --enable-version3`, vì vậy khi phát hành bộ cài có kèm chúng, người phát hành phải:
+FrameLab Studio gọi `ffmpeg` và `ffprobe` như hai chương trình riêng qua dòng lệnh, không liên kết thư viện của chúng vào ứng dụng. Hai tệp chạy này được biên dịch với `--enable-gpl --enable-version3`, vì vậy khi phát hành bộ cài có kèm chúng, người phát hành phải:
 
 1. Gửi kèm tệp thông báo này và toàn văn GPL-3.0. Toàn văn nằm trong `node_modules/ffmpeg-static/LICENSE` của bộ cài và tại https://www.gnu.org/licenses/gpl-3.0.txt.
 2. Cho người nhận biết nơi lấy mã nguồn tương ứng của đúng phiên bản, theo các liên kết ở bảng trên.
 3. Không đặt thêm hạn chế nào lên quyền sao chép, sửa đổi và phân phối lại hai tệp đó.
 
-FFmpeg là nhãn hiệu của Fabrice Bellard. CapCap Studio không liên kết với dự án FFmpeg.
+FFmpeg là nhãn hiệu của Fabrice Bellard. FrameLab Studio không liên kết với dự án FFmpeg.
 
 ## Công cụ tải về trong mục Mở rộng
 
@@ -66,7 +66,7 @@ Các chương trình dưới đây không nằm trong bộ cài. App chỉ tải
 | Manim Community và các gói Python trong `electron/ext/manim.txt` | 0.22.1 | MIT, từng gói theo giấy phép riêng | https://github.com/ManimCommunity/manim |
 | WhisperX và các gói Python trong `electron/ext/whisperx.txt` | 3.8.6 | BSD-2-Clause, từng gói theo giấy phép riêng | https://github.com/m-bain/whisperX |
 
-Tính năng cắt khoảng lặng, phân tích nhạc, cắt clip ngắn và sửa video qua lời thoại được viết lại cho CapCap theo ý tưởng của Auto-Editor, Librosa, OpenShorts và Video-use, không chép mã của các dự án này.
+Tính năng cắt khoảng lặng, phân tích nhạc, cắt clip ngắn và sửa video qua lời thoại được viết lại cho FrameLab theo ý tưởng của Auto-Editor, Librosa, OpenShorts và Video-use, không chép mã của các dự án này.
 
 ## Phần mềm và nền tảng kết nối ngoài
 
@@ -81,7 +81,7 @@ App không chứa và không phân phối lại các phần mềm dưới đây.
 | Scarlet | MIT | https://github.com/Forward-Future/scarlet |
 | OpenScreen | MIT | https://github.com/siddharthvaddem/openscreen |
 
-Tên Google Gemini, fal.ai, Replicate, Kling, Runway, Seedance, BytePlus, Higgsfield, ElevenLabs, HeyGen, Blender và DaVinci Resolve thuộc về chủ sở hữu. CapCap Studio gọi API công khai của họ bằng key của người dùng, không liên kết và không được họ bảo trợ.
+Tên Google Gemini, fal.ai, Replicate, Kling, Runway, Seedance, BytePlus, Higgsfield, ElevenLabs, HeyGen, Blender và DaVinci Resolve thuộc về chủ sở hữu. FrameLab Studio gọi API công khai của họ bằng key của người dùng, không liên kết và không được họ bảo trợ.
 
 ## Tác giả các mẫu GL Transitions
 

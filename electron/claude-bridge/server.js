@@ -1,15 +1,15 @@
 #!/usr/bin/env node
-// CapCap cho Claude Desktop: máy chủ MCP qua stdio, không cần thư viện ngoài.
+// FrameLab cho Claude Desktop: máy chủ MCP qua stdio, không cần thư viện ngoài.
 // Dùng chung thư mục cầu nối với Gemini: ghi lệnh vào commands, đọc kết quả ở results.
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = process.env.CAPCAP_BRIDGE_DIR || '';
-const VERSION = process.env.CAPCAP_VERSION || '1.0.0';
-const WAIT_MS = Number(process.env.CAPCAP_WAIT_MS) || 50000;
+const ROOT = process.env.FRAMELAB_BRIDGE_DIR || process.env.CAPCAP_BRIDGE_DIR || '';
+const VERSION = process.env.FRAMELAB_VERSION || process.env.CAPCAP_VERSION || '1.0.0';
+const WAIT_MS = Number(process.env.FRAMELAB_WAIT_MS) || 50000;
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 
-// Lấy danh sách lệnh của đúng bản CapCap đang chạy, nên app cập nhật thì không phải cài lại tiện ích
+// Lấy danh sách lệnh của đúng bản FrameLab đang chạy, nên app cập nhật thì không phải cài lại tiện ích
 const own = require('./actions.js');
 function commands() {
   try { const c = JSON.parse(fs.readFileSync(path.join(ROOT, 'lenh.json'), 'utf8')); if (c.text && Array.isArray(c.allowed)) return c; } catch (_) { /* app bản cũ hoặc chưa mở */ }
@@ -18,14 +18,14 @@ function commands() {
 
 const tools = () => [
   {
-    name: 'capcap_state',
-    description: 'Xem dự án đang mở trong CapCap: các clip trên dòng thời gian, kho phương tiện, thời lượng, vị trí đầu phát. Gọi trước khi chỉnh sửa để biết clipId.',
+    name: 'framelab_state',
+    description: 'Xem dự án đang mở trong FrameLab: các clip trên dòng thời gian, kho phương tiện, thời lượng, vị trí đầu phát. Gọi trước khi chỉnh sửa để biết clipId.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_edit',
-    description: `Dựng, sửa và xuất video ngay trong CapCap bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được. Dùng công cụ này cho mọi yêu cầu dựng video khi CapCap đang mở, thay vì tự dựng bằng ffmpeg.\n${commands().text}`,
+    name: 'framelab_edit',
+    description: `Dựng, sửa và xuất video ngay trong FrameLab bằng một chuỗi thao tác, người dùng thấy từng bước và hoàn tác được. Dùng công cụ này cho mọi yêu cầu dựng video khi FrameLab đang mở, thay vì tự dựng bằng ffmpeg.\n${commands().text}`,
     inputSchema: {
       type: 'object',
       properties: {
@@ -37,44 +37,44 @@ const tools = () => [
     }
   },
   {
-    name: 'capcap_snapshot',
+    name: 'framelab_snapshot',
     description: 'Chụp khung hình xem trước tại một mốc thời gian (giây) để kiểm tra bố cục.',
     inputSchema: { type: 'object', properties: { time: { type: 'number' } } },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_review',
+    name: 'framelab_review',
     description: 'Xem lại cả bản dựng: trả ảnh ghép các mốc và danh sách lỗi (chữ đè hình, chữ đè chữ, khó đọc, khung đen, nhạc lệch nhịp, nhạc dài hơn hình...). BẮT BUỘC gọi sau khi dựng xong. Tự nhìn ảnh, sửa lỗi, xem lại, rồi hỏi người dùng trong đoạn chat trước khi xuất.',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_search',
+    name: 'framelab_search',
     description: 'Tìm tài nguyên dùng được ngay: nhạc, âm thanh, nhãn dán, phông, motion, hiệu ứng chữ, hiệu ứng, chuyển tiếp, bộ lọc, Kho chung của người dùng. Trả về mã để đưa vào add_clip {asset} hoặc thuộc tính tương ứng.',
     inputSchema: { type: 'object', properties: { query: { type: 'string', description: 'Từ khóa tiếng Việt hoặc tiếng Anh' }, kind: { type: 'string', enum: ['media', 'music', 'sfx', 'sticker', 'font', 'motion', 'text_motion', 'text_effect', 'effect', 'transition', 'filter', 'overlay', 'bg', 'photo', 'video'] }, limit: { type: 'number' }, maxDuration: { type: 'number' }, minDuration: { type: 'number' }, online: { type: 'boolean' } }, required: ['query'] },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_catalog',
-    description: 'Tìm chuyển tiếp, hiệu ứng hoặc bộ lọc màu có trong CapCap. Gọi trước khi nói rằng CapCap không có một kiểu nào đó.',
+    name: 'framelab_catalog',
+    description: 'Tìm chuyển tiếp, hiệu ứng hoặc bộ lọc màu có trong FrameLab. Gọi trước khi nói rằng FrameLab không có một kiểu nào đó.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['transition', 'effect', 'filter'] }, query: { type: 'string', description: 'Từ khóa trong tên hoặc nhóm; bỏ trống để lấy hết' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_extras',
-    description: 'Tra tab Mở rộng của CapCap trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
+    name: 'framelab_extras',
+    description: 'Tra tab Mở rộng của FrameLab trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene). Đọc guide trước khi viết cảnh html lần đầu.',
     inputSchema: { type: 'object', properties: { kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_scene_look',
+    name: 'framelab_scene_look',
     description: 'Xem thử một cảnh chuyển động trước khi đặt hoặc cảnh đã đặt: trả ảnh ghép các mốc và lỗi (chữ tràn, chữ đè, khung trống, mã lỗi). Dùng clipId cho cảnh đã có trên dòng thời gian, hoặc gửi html / template kèm values, style, secs.',
     inputSchema: { type: 'object', properties: { clipId: { type: 'string' }, html: { type: 'string' }, template: { type: 'string' }, values: { type: 'object' }, style: { type: 'string' }, secs: { type: 'number' }, transparent: { type: 'boolean' }, times: { type: 'array', items: { type: 'number' }, maxItems: 12 } } },
     annotations: { readOnlyHint: true }
   },
   {
-    name: 'capcap_result',
-    description: 'Lấy kết quả của lệnh chạy lâu (ví dụ xuất video) theo id mà capcap_edit đã trả về.',
+    name: 'framelab_result',
+    description: 'Lấy kết quả của lệnh chạy lâu (ví dụ xuất video) theo id mà framelab_edit đã trả về.',
     inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
     annotations: { readOnlyHint: true }
   }
@@ -89,7 +89,7 @@ function appRunning() {
   if (!info || !info.active) return false;
   try { process.kill(info.pid, 0); return true; } catch (err) { return err.code === 'EPERM'; }
 }
-const needApp = () => { if (!appRunning()) throw new Error('CapCap chưa mở. Nhờ người dùng mở CapCap rồi thử lại.'); };
+const needApp = () => { if (!appRunning()) throw new Error('FrameLab chưa mở. Nhờ người dùng mở FrameLab rồi thử lại.'); };
 
 function send(actions, label, more = {}) {
   needApp();
@@ -112,21 +112,22 @@ async function waitResult(id, ms) {
 function describe(id, r) {
   if (!r) {
     const st = readJson('state.json') || {};
-    const paused = st.agentVisual === 'paused' ? ' Người dùng đã dừng Agent; lệnh đã xếp hàng và tự chạy khi họ bấm lại ô Agent. Nhắc họ bấm, không dựng ngoài CapCap.' : '';
-    return text(`Lệnh ${id} vẫn đang chạy.${paused} Gọi capcap_result với id này để lấy kết quả.`);
+    const paused = st.agentVisual === 'paused' ? ' Người dùng đã dừng Agent; lệnh đã xếp hàng và tự chạy khi họ bấm lại ô Agent. Nhắc họ bấm, không dựng ngoài FrameLab.' : '';
+    return text(`Lệnh ${id} vẫn đang chạy.${paused} Gọi framelab_result với id này để lấy kết quả.`);
   }
-  if (!r.ok) return text(r.error || 'CapCap báo lỗi', true);
+  if (!r.ok) return text(r.error || 'FrameLab báo lỗi', true);
   const s = r.stateSummary || {};
   return text({ failed: r.failed, results: (r.results || []).map((x) => ({ ...x, ok: x.ok ? undefined : false })), logs: r.results ? undefined : r.logs, refs: r.refs, warnings: r.warnings, exports: (r.artifacts || {}).exports, totalDuration: s.totalDuration, clips: s.clips });
 }
 
 async function callTool(name, args = {}) {
-  if (!ROOT) throw new Error('Thiếu thư mục cầu nối. Bấm lại Kết nối Claude trong CapCap.');
-  if (name === 'capcap_state') {
+  name = String(name || '').replace(/^capcap_/, 'framelab_'); // tên công cụ trước v1.34
+  if (!ROOT) throw new Error('Thiếu thư mục cầu nối. Bấm lại Kết nối Claude trong FrameLab.');
+  if (name === 'framelab_state') {
     needApp();
     return text(readJson('state.json') || 'Chưa có dự án nào đang mở');
   }
-  if (name === 'capcap_edit') {
+  if (name === 'framelab_edit') {
     const actions = Array.isArray(args.actions) ? args.actions : [];
     if (!actions.length) throw new Error('Thiếu actions');
     const { allowed } = commands();
@@ -135,7 +136,7 @@ async function callTool(name, args = {}) {
     const id = send(actions, args.label, args.atomic ? { atomic: true } : {});
     return describe(id, await waitResult(id, WAIT_MS));
   }
-  if (name === 'capcap_snapshot') {
+  if (name === 'framelab_snapshot') {
     const id = send([{ type: 'capture_snapshot', ...(Number.isFinite(args.time) ? { time: args.time } : {}), filename: `claude_${Date.now()}.jpg` }], 'Claude đang xem khung hình');
     const r = await waitResult(id, WAIT_MS);
     const shot = r && r.ok && r.artifacts && r.artifacts.snapshots[0];
@@ -143,7 +144,7 @@ async function callTool(name, args = {}) {
     const file = path.join(ROOT, 'snapshots', path.basename(String(shot).replace(/\\/g, '/')));
     return { content: [{ type: 'image', data: fs.readFileSync(file).toString('base64'), mimeType: 'image/jpeg' }] };
   }
-  if (name === 'capcap_review') {
+  if (name === 'framelab_review') {
     const id = send([{ type: 'review_video' }], 'Claude đang xem lại bản dựng', { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const rep = r && r.ok && r.results && r.results[0];
@@ -152,7 +153,7 @@ async function callTool(name, args = {}) {
     try { out.push({ type: 'image', data: fs.readFileSync(path.join(ROOT, 'snapshots', path.basename(String(rep.sheet).replace(/\\/g, '/')))).toString('base64'), mimeType: 'image/jpeg' }); } catch (_) { /* vẫn còn phần chữ */ }
     return { content: out };
   }
-  if (name === 'capcap_search') {
+  if (name === 'framelab_search') {
     const id = send([{ type: 'search_assets', ...args }], 'Claude đang tìm tài nguyên', { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const hit = r && r.ok && r.results && r.results[0];
@@ -160,7 +161,7 @@ async function callTool(name, args = {}) {
     if (!hit.ok) return text(hit.msg || 'Không tìm được', true);
     return text(hit.items.length ? `${hit.total} mục\n${hit.items.map((x) => [x.id, x.name, x.group, x.duration ? `${x.duration}s` : '', x.from].filter(Boolean).join(' | ')).join('\n')}` : `Không có mục nào khớp. Các nhóm: ${(hit.groups || []).join(', ')}`);
   }
-  if (name === 'capcap_extras') {
+  if (name === 'framelab_extras') {
     const id = send([{ type: 'list_extras', ...args }], 'Claude đang tra tab Mở rộng', { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const hit = r && r.ok && r.results && r.results[0];
@@ -168,7 +169,7 @@ async function callTool(name, args = {}) {
     if (!hit.ok) return text(hit.msg || 'Không tra được', true);
     return text(hit.text || `${hit.total} mục\n${(hit.items || []).map((x) => JSON.stringify(x)).join('\n')}`);
   }
-  if (name === 'capcap_scene_look') {
+  if (name === 'framelab_scene_look') {
     const id = send([{ type: 'review_scene', ...args }], 'Claude đang xem thử cảnh', { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
     const rep = r && r.ok && r.results && r.results[0];
@@ -177,9 +178,9 @@ async function callTool(name, args = {}) {
     try { out.push({ type: 'image', data: fs.readFileSync(path.join(ROOT, 'snapshots', path.basename(String(rep.sheet).replace(/\\/g, '/')))).toString('base64'), mimeType: 'image/jpeg' }); } catch (_) { /* vẫn còn phần chữ */ }
     return { content: out };
   }
-  if (name === 'capcap_catalog') {
+  if (name === 'framelab_catalog') {
     const cat = readJson('catalog.json');
-    if (!cat) throw new Error('Chưa có danh mục. Nhờ người dùng cập nhật rồi mở lại CapCap.');
+    if (!cat) throw new Error('Chưa có danh mục. Nhờ người dùng cập nhật rồi mở lại FrameLab.');
     const plain = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
     const words = plain(args.query).split(/\s+/).filter(Boolean);
     const list = cat[args.kind];
@@ -187,7 +188,7 @@ async function callTool(name, args = {}) {
     const hit = list.filter(([id, title, group]) => { const hay = plain(`${id} ${title} ${group}`); return words.every((w) => hay.includes(w)); });
     return text(hit.length ? hit.map(([id, title, group]) => `${id} = ${title} [${group}]`).join('\n') : `Không có tên nào chứa "${args.query}". Các nhóm: ${[...new Set(list.map((x) => x[2]))].join(', ')}`);
   }
-  if (name === 'capcap_result') {
+  if (name === 'framelab_result') {
     const id = String(args.id || '').replace(/[^\w-]/g, '');
     return describe(id, await waitResult(id, WAIT_MS));
   }
@@ -200,8 +201,8 @@ async function handle(msg) {
     return {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
-      serverInfo: { name: 'capcap', title: 'CapCap', version: VERSION },
-      instructions: 'Điều khiển trình dựng video CapCap đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong CapCap, chỉ dựng ngoài khi họ yêu cầu. Xem capcap_state trước (có agentNote và guide), tìm tài nguyên bằng capcap_search, chỉnh bằng capcap_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng capcap_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra capcap_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng capcap_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Dựng xong bắt buộc capcap_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
+      serverInfo: { name: 'framelab', title: 'FrameLab', version: VERSION },
+      instructions: 'Điều khiển trình dựng video FrameLab đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong FrameLab, chỉ dựng ngoài khi họ yêu cầu. Xem framelab_state trước (có agentNote và guide), tìm tài nguyên bằng framelab_search, chỉnh bằng framelab_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng framelab_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra framelab_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng framelab_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Dựng xong bắt buộc framelab_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
     };
   }
   if (method === 'ping') return {};

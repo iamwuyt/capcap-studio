@@ -1,15 +1,17 @@
-/* CapCap Studio - Tab Mở rộng: thẻ các dự án mã nguồn mở, mô tả, tải về, gỡ và mở tính năng */
+/* FrameLab Studio - Tab Mở rộng: thẻ các dự án mã nguồn mở, mô tả, tải về, gỡ và mở tính năng */
 (function (root) {
-  const Tools = root.CapCapTools;
+  const Tools = root.FrameLabTools;
   const { esc, icon } = Tools.kit;
   const GROUPS = [['', 'Tất cả'], ['dung', 'Dựng video'], ['san', 'Chạy sẵn'], ['tai', 'Tải về'], ['nen', 'Nền tảng'], ['noi', 'Kết nối']];
-  const Panel = root.CapCapScenePanel;
+  const Panel = root.FrameLabScenePanel;
   const goTo = (id, scene) => () => { if (scene) Panel.set({ open: '', ...scene }); view.open = id; ctx.rerender(); };
   const GH = 'https://github.com/';
   // go: việc của nút mở; tool: bảng tùy chọn đặt ngay trong trang mô tả; dl: phần tải về
   const LIST = [
     { id: 'film', name: 'Dựng cả video', g: 'dung', line: '40 dạng, AI lập phân cảnh', ic: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 5v14M16 5v14M3 10h5M3 14h5M16 10h5M16 14h5"/>', desc: 'Chọn dạng video, ghi chủ đề, AI chia phân cảnh từ ảnh, video của bạn và cảnh vẽ, thêm giọng đọc, nhạc rồi tự xem lại. Chưa gắn AI thì dùng khung mẫu và tự điền chữ.', tool: 'dung-video' },
     { id: 'xuong', name: 'Xưởng cảnh', g: 'dung', line: '24 cảnh mẫu, AI vẽ, dán mã', ic: '<path d="M4 20l4-1 11-11-3-3L5 16z"/><path d="M14 7l3 3M4 4h6M4 8h3"/>', desc: 'Làm từng cảnh chuyển động: điền chữ vào cảnh mẫu, tả cho AI vẽ, hoặc dán mã HTML. Bấm vào hình để chỉ chỗ cần sửa. Cảnh chạy trong khung cách ly, không đọc được tệp trên máy và không ra mạng.', tool: 'xuong-canh' },
+    { id: 'threads', name: 'Tạo ảnh Threads', g: 'dung', line: 'Bài đăng và bình luận', ic: '<path d="M16.500 11.200c-.4-2.900-2-4.400-4.500-4.400-2.200 0-3.700 1-4.400 2.700"/><path d="M19.500 8.500C18.400 5 15.800 3 12 3c-5 0-7.500 3.500-7.500 9s2.500 9 7.500 9c4 0 7-2.200 7-5.300 0-3-2.800-4.200-6.300-4.200-2.700 0-4.200 1.100-4.200 2.800 0 1.600 1.300 2.700 3.200 2.700 2.800 0 4.300-1.900 4.300-5"/>', desc: 'Dựng ảnh bài đăng kèm bình luận kiểu Threads, xuất PNG nguyên bài hoặc tách từng khối.', tool: 'threads' },
+    { id: 'anh-tinh-nang', name: 'Ảnh tính năng', g: 'dung', line: 'Bộ ảnh 3:4 cho TikTok', ic: '<rect x="3" y="5" width="11" height="15" rx="2"/><path d="M17 6.500l4 1-3 12"/><rect x="6" y="9" width="2.500" height="2.500" rx=".6"/><rect x="9.500" y="9" width="2.500" height="2.500" rx=".6"/><path d="M6 15h6"/>', desc: 'Bộ ảnh 1080×1440: thư mục app kèm nhận xét viết tay, hoặc tour ảnh chụp màn hình có nhãn.', tool: 'anh-tinh-nang' },
     { id: 'hyper', name: 'HyperFrames', g: 'dung', line: 'Cảnh bằng mã HTML', repo: 'heygen-com/hyperframes', by: 'Apache-2.0', ic: '<path d="M8 6l-5 6 5 6M16 6l5 6-5 6M13.500 5l-3 14"/>', desc: 'Dán cảnh HTML theo kiểu HyperFrames hoặc GSAP, app chạy từng khung và quay thành video nền trong suốt. Mã do Claude hay Gemini viết ở nơi khác cũng dán vào đây được. App dùng bộ chạy tự viết đọc cùng cú pháp.', go: ['Dán mã cảnh', goTo('xuong', { mode: 'ma' })] },
     { id: 'explainer', name: 'Explainer Video', g: 'dung', line: '133 phong cách', repo: 'doorlessai/explainer-video', by: 'MIT', ic: '<circle cx="8" cy="8" r="3.500"/><circle cx="16" cy="8" r="3.500"/><circle cx="8" cy="16" r="3.500"/><circle cx="16" cy="16" r="3.500"/>', desc: 'Bảng màu, chất liệu và nhịp chuyển động của 133 kiểu video giải thích: tài liệu, kinh tế, bản đồ, khoa học, ra mắt sản phẩm. Cảnh mẫu lấy màu và dáng, AI vẽ dùng trọn phong cách.', go: ['Chọn phong cách', goTo('xuong', { mode: 'ai', open: 'canh', grp: 'explainer', q: '' })] },
     { id: 'cvs', name: 'Claude Video Skills', g: 'dung', line: '18 phong cách kể chuyện', repo: 'NiklasMVP/claude-video-skills', by: 'MIT', ic: '<path d="M4 5h16v11H9l-5 4z"/><path d="M10 8.500l4.500 2.500-4.500 2.500z"/>', desc: 'Các kiểu kể chuyện bằng hình: giấy, đất nung, khối vuông, bóng trăng, chữ khổng lồ, lời bài hát. Mỗi câu nói một hình mạnh.', go: ['Chọn phong cách', goTo('xuong', { mode: 'ai', open: 'canh', grp: 'Bộ kỹ năng video', q: '' })] },
@@ -17,7 +19,7 @@
     { id: 'shotcraft', name: 'Video ShotCraft', g: 'dung', line: '69 cú máy, cách vào cảnh', repo: 'Vincentwei1021/video-shotcraft', by: 'Apache-2.0', ic: '<rect x="3" y="7" width="12" height="11" rx="2"/><path d="M15 11l6-3v9l-6-3"/><circle cx="7" cy="4" r="1.500"/><circle cx="12" cy="4" r="1.500"/>', desc: 'Công thức máy quay cho cảnh vẽ: zoom giật, bay giữa các thẻ, lật nền, đèn rọi, tan hạt, ghép mảnh. Chọn một cú rồi tả nội dung, AI vẽ theo.', go: ['Chọn cú máy', goTo('xuong', { mode: 'ai' })] },
     { id: 'motion', name: 'Motion Skills', g: 'dung', line: 'Quy tắc và vòng tự sửa', repo: 'howseen-ai/claude-motion-design', by: 'MIT', ic: '<path d="M4 18c4 0 4-12 8-12s4 12 8 12"/><circle cx="4" cy="18" r="1.500"/><circle cx="20" cy="18" r="1.500"/>', desc: 'Quy tắc của người làm chuyển động đã nằm sẵn trong lời dặn AI: một ý mỗi cảnh, không khung chết, chữ đủ to. Vẽ xong AI tự xem từng khung, sửa tối đa ba lần.', go: ['AI vẽ cảnh', goTo('xuong', { mode: 'ai' })] },
     { id: 'clone', name: 'MotionClone', g: 'dung', line: 'Dựng theo video mẫu', repo: 'blixvip/MotionClone', by: 'MIT', ic: '<rect x="3" y="6" width="11" height="12" rx="1.500"/><path d="M10 6V4h11v12h-3"/><path d="M7 10l3 2-3 2z"/>', desc: 'AI xem một đoạn video mẫu, rút ra nhịp và cách chuyển động rồi vẽ lại với nội dung của bạn. Chỉ học chuyển động, không chép chữ, logo hay hình.', tool: 'theo-mau' },
-    { id: 'montage', name: 'OpenMontage', g: 'dung', line: 'Từ ý tưởng tới bản dựng', repo: 'calesthio/OpenMontage', by: 'AGPL-3.0', ic: '<path d="M3 6h6v5H3zM15 4h6v5h-6zM9 14h6v6H9z"/><path d="M9 8.500h6M12 11v3"/>', desc: 'Dự án dùng AI đi trọn các bước: kịch bản, tư liệu, dựng, kiểm tra. Giấy phép AGPL nên app không chép mã, phần Dựng cả video của CapCap tự viết theo cùng trình tự.', go: ['Dựng cả video', goTo('film')] },
+    { id: 'montage', name: 'OpenMontage', g: 'dung', line: 'Từ ý tưởng tới bản dựng', repo: 'calesthio/OpenMontage', by: 'AGPL-3.0', ic: '<path d="M3 6h6v5H3zM15 4h6v5h-6zM9 14h6v6H9z"/><path d="M9 8.500h6M12 11v3"/>', desc: 'Dự án dùng AI đi trọn các bước: kịch bản, tư liệu, dựng, kiểm tra. Giấy phép AGPL nên app không chép mã, phần Dựng cả video của FrameLab tự viết theo cùng trình tự.', go: ['Dựng cả video', goTo('film')] },
     { id: 'ghost', name: 'Ghost Editor', g: 'san', line: 'Bỏ câu nói vấp', repo: 'kurbaitaev/ghost-editor', by: 'MIT', ic: '<path d="M4 5h16v11H9l-5 4z"/><path d="M8 9l3 3M11 9l-3 3M14 10.500h3"/>', desc: 'Tìm chỗ vấp, câu nói lại và câu bỏ dở trong video nói trước máy quay, giữ lần nói tốt nhất. Xem danh sách rồi mới cắt. Kết hợp ý tưởng của Herk Edit Kit.', tool: 'cau-vap' },
     { id: 'gl', name: 'GL Transitions', g: 'san', line: '499 chuyển tiếp', repo: 'gl-transitions/gl-transitions', by: 'MIT, BSD', ic: '<rect x="3" y="5" width="11" height="14" rx="1.500"/><path d="M10 5l8 0a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-8M9 12h6m-2-2l2 2-2 2"/>', desc: 'Bộ chuyển tiếp chạy bằng card đồ họa: giấy xé, sóng nước, kính vỡ, máy quay 3D, cháy phim. Tất cả nằm trong tab Chuyển tiếp, xuất ra giống hệt lúc xem.', go: ['Mở chuyển tiếp', () => { ctx.showList('transition', { q: '', cat: 'Máy quay 3D' }); ctx.openTab('transitions'); }] },
     { id: 'pixelfx', name: 'PixelFX', g: 'san', line: '244 hiệu ứng pixel', repo: 'patch-gg/pixelfx', by: 'MIT', ic: '<path d="M10 3h4v4h4v4h3v4h-4v3h-3v3h-4v-3H7v-3H3v-4h3V7h4z"/>', desc: 'Lửa, nổ, sét, phép thuật, thời tiết, sinh vật vẽ theo từng điểm ảnh. Chọn mẫu, đổi màu rồi chèn thành lớp nền trong suốt ở chỗ kim phát.', tool: 'px' },
@@ -35,8 +37,8 @@
     { id: 'manim', name: 'Manim', g: 'tai', line: 'Hoạt hình toán, giải thích', repo: 'ManimCommunity/manim', by: 'MIT', ic: '<path d="M3 19L9 5l5 11 3-7 4 10"/><circle cx="9" cy="5" r="1.500"/>', desc: 'Vẽ đồ thị, biến hình, sơ đồ nét mảnh kiểu video giải thích. Có cảnh mẫu, hoặc tả bằng lời để AI viết cảnh. Mã AI viết chỉ được vẽ hình, không đụng tới tệp hay mạng.', dl: 'manim', tool: 'manim' }
   ];
   // Nền tảng tạo ảnh, video, giọng và phần mềm nối thêm lấy từ danh sách chung
-  const Gen = root.CapCapGen;
-  const Lists = root.CapCapGenList;
+  const Gen = root.FrameLabGen;
+  const Lists = root.FrameLabGenList;
   const IC = {
     google: '<path d="M12 3c.8 5 3.200 7.500 9 9-5.800 1.500-8.200 4-9 9-.8-5-3.200-7.500-9-9 5.800-1.500 8.200-4 9-9z"/>', fal: '<path d="M12 3l3 6 6 3-6 3-3 6-3-6-6-3 6-3z"/><circle cx="12" cy="12" r="1.500"/>', replicate: '<path d="M5 20V5h14M9 20V9h10M13 20v-7h6"/>',
     kling: '<circle cx="12" cy="12" r="8"/><path d="M8 15c3 1 6-1 8-6M8 9l3 2"/>', runway: '<path d="M4 19c4-9 8-13 16-14-1 8-5 12-14 16z"/><path d="M9 15l5-5"/>', seedance: '<path d="M5 19V9M10 19V5M15 19v-8M20 19V7"/>', higgsfield: '<path d="M4 17c5 0 5-10 8-10s3 10 8 10"/><circle cx="12" cy="7" r="1.600"/>',
@@ -132,7 +134,7 @@
     el.querySelector('i').style.width = wait ? '100%' : `${Math.round(s.value * 100)}%`;
     el.classList.toggle('wait', wait);
   }
-  root.CapCapExt = {
+  root.FrameLabExt = {
     init(c) {
       ctx = c;
       if (!c.api.ext) return;
@@ -147,7 +149,9 @@
       sync();
       Gen.sync().then(refresh).catch(() => {});
     },
-    render(box) { const x = byId.get(view.open); if (x) detail(box, x); else cards(box); },
+    // Báo cho bảng biết vừa được mở, kể cả khi quay lại từ tab khác
+    leave: () => { view.seen = ''; },
+    render(box) { const x = byId.get(view.open); if (view.seen !== view.open) { view.seen = view.open; if (x && x.tool) root.FrameLabAnh.enter(x.tool); } if (x) detail(box, x); else cards(box); },
     open: (id) => { view.open = id; },
     whisperReady: () => Boolean(state.whisper && state.whisper.ready && Object.values(state.whisper.models).some((m) => m.ready)),
     LIST, view, sync, status: () => state

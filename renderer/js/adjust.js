@@ -1,7 +1,7 @@
-/* CapCap Studio - Bảng Điều chỉnh: đường cong màu, độ nét, hạt, viền tối. Xem trước và bản xuất tính từ cùng một công thức */
+/* FrameLab Studio - Bảng Điều chỉnh: đường cong màu, độ nét, hạt, viền tối. Xem trước và bản xuất tính từ cùng một công thức */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'));
-  else root.CapCapAdjust = factory(root.CapCapFxPack);
+  else root.FrameLabAdjust = factory(root.FrameLabFxPack);
 })(typeof self !== 'undefined' ? self : this, function (FxPack) {
   const { clamp01, num, colorSvg, colorFf } = FxPack.kit;
   const N = 25;

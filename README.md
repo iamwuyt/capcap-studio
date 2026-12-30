@@ -1,4 +1,4 @@
-# CapCap Studio — Trình dựng video cục bộ FFmpeg và AI Gemini + Groq
+# FrameLab Studio — Trình dựng video cục bộ FFmpeg và AI Gemini + Groq
 
 ## Tính năng nổi bật
 - Giao diện tiếng Việt chuẩn bố cục dọc 9:16 với cột Trình phát cao toàn màn hình bên phải, 10 tab công cụ bên trái, bảng Chi tiết và Inspector ở giữa, Dòng thời gian đa track bên dưới.
@@ -8,7 +8,8 @@
 - Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; **kho trên GitHub thêm 8.615 tệp** (154 bài nhạc, 6.358 âm thanh, 1.357 nhãn dán tĩnh, 537 nhãn dán động, 209 phông), chỉ tải khi dùng tới. Tìm thêm nhạc qua Openverse, ảnh và video qua **Pixabay**, âm thanh qua **Freesound** (hai nơi sau cần gắn key miễn phí). Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
 - Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
-- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dữ liệu, đổi được trong **Cài đặt › Bản nháp**. Thư mục dữ liệu gồm: `Du-an` (dự án), `Video-xuat`, `Kho-chung`, `Tai-nguyen` (tệp app tải về và tạo ra), `He-thong` (xem nhẹ, thùng rác, cập nhật, sao lưu), `_gemini_bridge`. Bản cũ được xếp lại một lần khi mở app, đường dẫn trong dự án được sửa theo.
+- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dữ liệu, đổi được trong **Cài đặt › Bản nháp**. Thư mục dữ liệu gồm: `Du-an` (dự án), `Video-xuat`, `Kho-chung`, `Tai-nguyen` (tệp app tải về và tạo ra), `He-thong` (xem nhẹ, thùng rác, cập nhật, sao lưu, các bản trước), `_gemini_bridge`. Bản cũ được xếp lại một lần khi mở app, đường dẫn trong dự án được sửa theo.
+- **Đổi tên từ CapCap (v1.34):** thư mục `CapCap` được đổi thành `FrameLab` ở lần mở đầu và để lại lối tắt ở chỗ cũ; dự án `.capcap` vẫn mở và lưu bình thường, dự án mới có đuôi `.framelab`.
 - **1.588 mẫu:** 308 hiệu ứng, 300 chuyển tiếp, 300 bộ lọc màu, 300 hiệu ứng chữ, 380 Motion Graphics; tìm theo tên hoặc lọc theo nhóm; rê chuột vào ô mẫu để xem chạy thử, xuất khớp bản xem trước.
 - **Màu phim:** mô phỏng Fujifilm, Kodak, CineStill, Agfa, Lomography, Polaroid, Ilford và nhiều loại khác, cùng nhóm điện ảnh và vintage. Đây là màu tự dựng theo đặc tính từng loại, không phải LUT của hãng; tên phim thuộc về chủ sở hữu.
 - **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
@@ -26,17 +27,19 @@
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **284 phông tiếng Việt** đủ dấu; nút **+ Phông** thêm tệp `.ttf`, `.otf`, `.zip` của bạn, phông thiếu dấu bị báo và bỏ qua.
 - **Motion của bạn:** nút **+ Tệp** thêm `.mov`, `.webm` nền trong suốt vào danh sách mẫu; tệp chỉ nằm trên máy bạn.
-- **Kho riêng trên GitHub:** khai báo repo riêng tư và mã truy cập trong phần gắn key, phông và motion của bạn hiện trong nhóm **Của bạn**, bấm là tải về dùng.
+- **Kho riêng trên GitHub:** khai báo repo riêng tư và mã truy cập trong phần gắn key, phông và motion của bạn hiện trong nhóm **Của bạn**, bấm là tải về dùng. Nhạc của bạn nằm trong **Âm thanh › Nhạc nền › Của bạn**: nút **+ Tệp**, **+ Thư mục** đưa nhạc lên kho (bỏ bài trùng, tối đa 500 MB mỗi bài, mã truy cập cần quyền **Contents: Read and write**), tệp tự bỏ vào thư mục `nhac/` của repo cũng hiện.
+- **Tạo ảnh Threads** và **Ảnh tính năng** (tab Mở rộng): ảnh bài đăng kèm bình luận kiểu Threads, bộ ảnh 3:4 cho TikTok; ảnh ra nằm ngay trong Tệp phương tiện, Agent gọi bằng `run_tool`. Avatar lấy từ thư mục bạn chọn, chỉ nằm trên máy.
+- **Dự án:** thiếu tệp thì app tự tìm hoặc bấm **Chọn thư mục** để nối lại hết; **Menu › Đóng gói dự án** gộp dự án và tệp đã dùng thành một tệp `.framelabz` mở được trên máy khác; **Menu › Các bản trước** giữ các bản cũ để khôi phục.
 - **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn, sửa được chữ, màu, phông chính và phông phụ; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
 
 ## Yêu cầu trên Windows để đóng gói .exe
 - Cài sẵn **Node.js 18 trở lên** từ trang chủ nodejs.org.
 
 ## 1 lệnh PowerShell đóng gói thành file .exe
-Mở PowerShell ngay trong thư mục giải nén của CapCap và chạy:
+Mở PowerShell ngay trong thư mục giải nén của FrameLab và chạy:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\build-capcap.ps1
+powershell -ExecutionPolicy Bypass -File .\build-framelab.ps1
 ```
 
 Hoặc chạy trực tiếp 1 dòng không cần gọi file script:
@@ -45,7 +48,7 @@ Hoặc chạy trực tiếp 1 dòng không cần gọi file script:
 npm install; if ($LASTEXITCODE -eq 0) { npm test }; if ($LASTEXITCODE -eq 0) { $env:CSC_IDENTITY_AUTO_DISCOVERY="false"; npx electron-builder --win --x64 }
 ```
 
-File cài đặt `CapCap-Setup-<phiên bản>.exe` và bản chạy ngay `CapCap.exe` sẽ nằm trong thư mục `dist`.
+File cài đặt `FrameLab-Setup-<phiên bản>.exe` và bản chạy ngay `FrameLab.exe` sẽ nằm trong thư mục `dist`.
 
 ## Tải bản cài và cập nhật
 - Tải bản mới nhất tại [Releases](https://github.com/iamwuyt/capcap-studio/releases/latest).

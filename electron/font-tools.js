@@ -246,7 +246,7 @@ function exportDir(bundled, extra, tmp) {
   const files = (extra || []).filter((f) => f && /\.(ttf|otf)$/i.test(f.path || '') && fs.existsSync(f.path));
   if (!files.length) return bundled;
   const key = crypto.createHash('sha1').update(JSON.stringify(files.map((f) => [f.path, fs.statSync(f.path).size]).sort())).digest('hex').slice(0, 12);
-  const dir = path.join(tmp, `capcap-phong-${key}`);
+  const dir = path.join(tmp, `framelab-phong-${key}`);
   fs.mkdirSync(dir, { recursive: true });
   const put = (src) => { const to = path.join(dir, path.basename(src)); const data = fs.readFileSync(src); if (!fs.existsSync(to) || fs.statSync(to).size !== data.length) fs.writeFileSync(to, data); };
   fs.readdirSync(bundled).filter((f) => /\.(ttf|otf)$/i.test(f)).forEach((f) => put(path.join(bundled, f)));

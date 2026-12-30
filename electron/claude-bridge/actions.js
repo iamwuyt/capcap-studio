@@ -41,7 +41,7 @@ create_scene {brief, shot, style, secs}: để AI trong app tự vẽ (cần key
 update_scene {clipId, values | html | ask, style, secs}: sửa cảnh đã đặt, giữ nguyên vị trí · review_scene {clipId | html | template, times: []}: xem thử, trả ảnh sheet và lỗi, không đổi timeline
 make_video {scenes: [{kind: "canh", tpl, v: {ô: chữ}, secs, say} | {kind: "clip", media: "v1" (video thứ mấy trong dự án) hoặc "anh1", from, secs, say, over: {tpl, v}}], style, voice: "vi-VN-HoaiMyNeural" | true, music: "không khí nhạc", subs}: dựng trọn video từ phân cảnh bạn viết, kèm giọng đọc, phụ đề, nhạc
 make_video {form, brief, style, secs, voice}: để AI trong app lập phân cảnh
-run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, chữ sau người, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
+run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, chữ sau người, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Hai công cụ ra ảnh từ nội dung bạn viết: threads {blocks} (ảnh bài đăng, bình luận kiểu Threads; action "tach" ra từng khối; avatar tự lấy từ kho của người dùng) và anh-tinh-nang {apps, folder, hook} hoặc {slides} (bộ ảnh 3:4). Ảnh vào thẳng Tệp phương tiện, trả mediaId để add_clip. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
 gen_media {platform, kind: "video" | "image" | "audio", prompt, model, images: [mediaId | "khung"], ratio, secs, mode, voice, extra: {}, name, start | after, addToTimeline}: tạo bằng nền tảng người dùng đã gắn key (Gemini, fal.ai, Kling, Runway, Seedance, Higgsfield, ElevenLabs, HeyGen, nền tảng tự thêm). Tốn tiền của họ nên app hỏi họ trước mỗi lần; ưu tiên cảnh quay thật, kho và create_scene, chỉ tạo khi thật cần. Không hỏi hay nhận key trong đoạn chat
 mcp_call {server, tool, args, addToTimeline}: gọi công cụ của máy chủ MCP người dùng đã nối (Blender, DaVinci Resolve, OpenFilm, nền tảng khác). Tra công cụ bằng list_extras {kind: "platform"}. Không thêm được máy chủ mới
 learn_style {url | mediaId, name}: rút bảng màu, phông, cách bày từ trang web hoặc ảnh thành phong cách mới, trả mã style. Chỉ học màu và bố cục, không chép hình, chữ, logo
@@ -59,7 +59,7 @@ const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 
   'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style'];
 
 // Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
-const guide = (version) => `# Điều khiển CapCap Studio ${version} qua thư mục này
+const guide = (version) => `# Điều khiển FrameLab Studio ${version} qua thư mục này
 
 1. Đọc \`state.json\` để biết dự án, clip, vị trí đầu phát.
 2. Ghi lệnh vào \`commands/<ten-bat-ky>.json\` (ghi ra tệp .tmp rồi đổi tên). App chạy ngay khi thấy tệp:

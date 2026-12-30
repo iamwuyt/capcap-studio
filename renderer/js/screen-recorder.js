@@ -1,7 +1,7 @@
-/* CapCap Studio - Bộ ghi màn hình: ghép nguồn hình lên một khung cố định nên đổi được nguồn khi đang ghi */
+/* FrameLab Studio - Bộ ghi màn hình: ghép nguồn hình lên một khung cố định nên đổi được nguồn khi đang ghi */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapRecorder = factory();
+  else root.FrameLabRecorder = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const even = (n) => Math.max(2, Math.round(n / 2) * 2);
 
@@ -21,7 +21,7 @@
     return { x: (dstW - w) / 2, y: (dstH - h) / 2, w, h };
   }
 
-  // Đọc khung hình thẳng từ luồng, vẫn chạy khi cửa sổ CapCap đang thu nhỏ
+  // Đọc khung hình thẳng từ luồng, vẫn chạy khi cửa sổ FrameLab đang thu nhỏ
   function frameReader(stream) {
     const track = stream.getVideoTracks()[0];
     const reader = new MediaStreamTrackProcessor({ track }).readable.getReader();

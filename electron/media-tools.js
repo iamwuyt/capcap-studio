@@ -191,4 +191,24 @@ function model(name, base, dir, onProgress = () => {}, get) {
   return loading.get(name);
 }
 
-module.exports = { framesOpen, framesNext, sinkOpen, sinkFrame, sinkEnd, close, run, buildArgs, pcm, model, cancel: (token) => close(`t${token}`) };
+// Mọi ảnh trong một thư mục và thư mục con; k đổi khi tệp đổi nên biết ảnh nào phải đọc lại
+async function listImages(dir) {
+  const root = path.resolve(dir);
+  if (!dir || !(await fs.promises.stat(root).catch(() => null))?.isDirectory()) return { ok: false, gone: true };
+  const files = [];
+  const queue = [[root, path.basename(root)]];
+  while (queue.length && files.length < 5000) {
+    const [at, rel] = queue.shift();
+    for (const e of (await fs.promises.readdir(at, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+      if (e.name.startsWith('.')) continue;
+      const full = path.join(at, e.name);
+      if (e.isDirectory()) { if (queue.length < 2000) queue.push([full, `${rel}/${e.name}`]); continue; }
+      if (!e.isFile() || !/\.(jpe?g|png|webp|gif)$/i.test(e.name)) continue;
+      const st = await fs.promises.stat(full).catch(() => null);
+      if (st) files.push({ path: full, rel: `${rel}/${e.name}`, k: `${rel}/${e.name}|${st.size}|${Math.round(st.mtimeMs)}` });
+    }
+  }
+  return { ok: true, files };
+}
+
+module.exports = { listImages, framesOpen, framesNext, sinkOpen, sinkFrame, sinkEnd, close, run, buildArgs, pcm, model, cancel: (token) => close(`t${token}`) };

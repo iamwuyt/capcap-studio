@@ -2,7 +2,7 @@
   if (typeof module === 'object' && module.exports) {
     module.exports = factory([require('./fx-filters'), require('./fx-effects'), require('./fx-transitions'), require('./fx-film')][0], require('./text-fx-more'), require('./gl-list'));
   } else {
-    root.CapCapCatalog = factory(root.CapCapFxPack, root.CapCapTextFx, root.CapCapGlList);
+    root.FrameLabCatalog = factory(root.FrameLabFxPack, root.FrameLabTextFx, root.FrameLabGlList);
   }
 })(typeof self !== 'undefined' ? self : this, function (FxPack, TextFx, GlList) {
   if (!FxPack.transitionFx(GlList[0].id)) FxPack.add({ transitions: GlList });

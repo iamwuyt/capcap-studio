@@ -1,7 +1,7 @@
-/* CapCap Studio - Motion Graphics cho chữ: mỗi mẫu là một hàm vẽ theo thời gian, dùng chung cho xem trước và xuất video */
+/* FrameLab Studio - Motion Graphics cho chữ: mỗi mẫu là một hàm vẽ theo thời gian, dùng chung cho xem trước và xuất video */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory(require('./caption-ass'));
-  else root.CapCapMotion = factory(root.CapCapCaptionAss);
+  else root.FrameLabMotion = factory(root.FrameLabCaptionAss);
 })(typeof self !== 'undefined' ? self : this, function (CaptionAss) {
   // Đổi cách vẽ thì tăng số này để không dùng lại tệp đã dựng trước đó
   const RENDER_VERSION = 2;

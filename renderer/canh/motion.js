@@ -1,5 +1,5 @@
-/* CapCap Studio - Bộ chạy cảnh HTML: mọi chuyển động là hàm của thời gian, tua tới giây nào cũng ra đúng một hình.
-   Viết riêng cho CapCap. Cú pháp gsap.timeline().to(...) quen thuộc nhưng không chứa mã của GSAP.
+/* FrameLab Studio - Bộ chạy cảnh HTML: mọi chuyển động là hàm của thời gian, tua tới giây nào cũng ra đúng một hình.
+   Viết riêng cho FrameLab. Cú pháp gsap.timeline().to(...) quen thuộc nhưng không chứa mã của GSAP.
    Đọc được cảnh kiểu HyperFrames: data-composition-id, data-start, data-duration, window.__timelines */
 (function (win) {
   'use strict';
@@ -534,7 +534,7 @@
     registerPlugin() {}, config() {}, defaults() {}, registerEase(n, f) { easeCache.set(n, f); }, parseEase: easeOf, utils, ticker: { add: (fn) => frames.push((t) => fn(t, 1 / cfg.fps, 0)), remove() {}, fps() {}, lagSmoothing() {} },
     getProperty: (el, k) => { const e = toArray(el)[0]; const kk = ALIAS[k] || k; const h = store.get(e); return h && h.live && h.live[kk] !== undefined ? h.live[kk] : (parseFloat(initial(e, kk)) || initial(e, kk)); },
     quickTo: (el, k) => (v) => { const e = toArray(el)[0]; const h = home(e); if (k in TR) { transformOf(e, h); h.tr[k] = v; writeTransform(e, h.tr, h); } }, quickSetter: (el, k) => gsap.quickTo(el, k),
-    context: (fn) => { if (fn) fn(); return { revert() {}, add(f) { f(); } }; }, matchMedia: () => ({ add: (_q, fn) => fn({ conditions: {} }), revert() {} }), killTweensOf() {}, globalTimeline: { timeScale() {}, pause() {} }, version: 'CapCap'
+    context: (fn) => { if (fn) fn(); return { revert() {}, add(f) { f(); } }; }, matchMedia: () => ({ add: (_q, fn) => fn({ conditions: {} }), revert() {} }), killTweensOf() {}, globalTimeline: { timeScale() {}, pause() {} }, version: 'FrameLab'
   };
   win.gsap = gsap;
   win.SplitText = class { constructor(t, o = {}) { Object.assign(this, splitText(t, o.type || 'words,chars,lines')); } static create(t, o) { return new win.SplitText(t, o); } };

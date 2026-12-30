@@ -1,4 +1,4 @@
-// node tests/light-boot.js <CapCap.exe> <gói.asar> <phiên bản>: mở bản đã đóng gói với gói nhẹ và với gói hỏng
+// node tests/light-boot.js <FrameLab.exe> <gói.asar> <phiên bản>: mở bản đã đóng gói với gói nhẹ và với gói hỏng
 const { spawn } = require('child_process');
 const assert = require('assert');
 const fs = require('fs');
@@ -29,7 +29,7 @@ async function run(userData, until, ms = 60000) {
 }
 
 (async () => {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'capcap-boot-'));
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'framelab-boot-'));
   const seed = (name, file) => {
     const ud = path.join(tmp, name);
     fs.mkdirSync(ud, { recursive: true });

@@ -1,8 +1,8 @@
-/* CapCap Studio - Tìm chỗ nói vấp, nói lại và câu bỏ dở từ mốc từng từ. Không chạm giao diện.
-   Ý tưởng từ Herk Edit Kit và Ghost Editor (MIT); luật cho tiếng Việt do CapCap viết */
+/* FrameLab Studio - Tìm chỗ nói vấp, nói lại và câu bỏ dở từ mốc từng từ. Không chạm giao diện.
+   Ý tưởng từ Herk Edit Kit và Ghost Editor (MIT); luật cho tiếng Việt do FrameLab viết */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.CapCapSpeech = factory();
+  else root.FrameLabSpeech = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
   const norm = (w) => String(w || '').normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   // Lặp một từ trong tiếng Việt thường là từ láy ("từ từ", "luôn luôn"), chỉ chắc là vấp với các từ nối

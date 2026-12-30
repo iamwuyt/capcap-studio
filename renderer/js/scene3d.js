@@ -1,4 +1,4 @@
-/* CapCap Studio - Cảnh 3D dựng bằng three.js, nền trong suốt, vẽ theo đúng giây nên xem trước và xuất giống nhau */
+/* FrameLab Studio - Cảnh 3D dựng bằng three.js, nền trong suốt, vẽ theo đúng giây nên xem trước và xuất giống nhau */
 (function (root) {
   const LIST = [
     ['chu', 'Chữ 3D'], ['the', 'Thẻ ảnh nổi'], ['dt', 'Điện thoại'], ['hop', 'Khối hộp ảnh'], ['cau', 'Quả cầu điểm'],
@@ -277,5 +277,5 @@
       }
     };
   }
-  root.CapCapScene3D = { LIST, NEED, make, load };
+  root.FrameLabScene3D = { LIST, NEED, make, load };
 })(self);

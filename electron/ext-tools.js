@@ -95,7 +95,7 @@ async function download(file, target, { signal, onBytes = () => {} } = {}) {
     if (file.size && at > file.size) { fs.rmSync(part, { force: true }); at = 0; }
     try {
       if (!file.size || at < file.size) {
-        const res = await deps.fetch(file.url, { signal, redirect: 'follow', headers: { 'User-Agent': 'CapCap-Studio', ...(at ? { Range: `bytes=${at}-` } : {}) } });
+        const res = await deps.fetch(file.url, { signal, redirect: 'follow', headers: { 'User-Agent': 'FrameLab-Studio', ...(at ? { Range: `bytes=${at}-` } : {}) } });
         if (res.status === 416) { fs.rmSync(part, { force: true }); throw Object.assign(new Error('Tải lại từ đầu'), { again: true }); }
         if (!res.ok) throw Object.assign(new Error(res.status === 404 ? 'Tệp không còn trên máy chủ' : `Máy chủ trả lỗi ${res.status}`), { again: res.status >= 500 || res.status === 429 });
         if (at && res.status !== 206) { at = 0; }

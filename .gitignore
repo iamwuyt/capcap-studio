@@ -1,5 +1,5 @@
 # Dependencies & Build Output
-node_modules/
+node_modules
 dist/
 out/
 release/
@@ -10,19 +10,23 @@ release/
 *.key
 *.pem
 capcap-config.json
+framelab-config.json
 user-config.json
 secrets.json
 
-# CapCap Local Workspaces, Bridge & Caches
+# FrameLab Local Workspaces, Bridge & Caches
 _gemini_bridge/
 _proxy/
 _media_cache/
 _trash/
 *.capcap
+*.framelab
+*.framelabz
 vision-feedback.json
 _shared_assets/
 _updates/
 CapCap Projects/
+FrameLab Projects/
 
 # Logs & OS Junk
 *.log

@@ -1,5 +1,5 @@
-/* CapCap Studio - Stage 3 Motion & FX Engine (Keyframes, Compound Clip, Speed Ramp, Mask, Chroma Key) */
-(function initCapCapMotionFx(root) {
+/* FrameLab Studio - Stage 3 Motion & FX Engine (Keyframes, Compound Clip, Speed Ramp, Mask, Chroma Key) */
+(function initFrameLabMotionFx(root) {
   // Thu phóng riêng bề rộng và bề cao khi tắt Thu phóng đồng nhất
   const stretchOf = (c) => (c.uniformScale === false ? [c.stretchX, c.stretchY].map((v) => Math.max(0.1, Math.min(3, (Number(v) || 100) / 100))) : [1, 1]);
   const SPEED_RAMP_PRESETS = [
@@ -346,5 +346,5 @@
     buildChromaKeyFfmpegFilter
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
-  else root.CapCapMotionFx = exported;
+  else root.FrameLabMotionFx = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

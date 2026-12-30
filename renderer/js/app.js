@@ -1,38 +1,39 @@
 (() => {
-  const api = window.capcapAPI || null;
-  const Router = window.CapCapAIRouter;
-  const Ratios = window.CapCapRatios;
-  const FxPack = window.CapCapFxPack;
-  const Posters = window.CapCapPosters;
-  const Gl = window.CapCapGl;
-  const Motion = window.CapCapMotion;
-  const Count = window.CapCapMotionCount;
-  const Stab = window.CapCapStabilize;
-  const Adjust = window.CapCapAdjust;
-  const AudioFx = window.CapCapAudioFx;
-  const VideoFx = window.CapCapVideoFx;
-  const Fonts = window.CapCapFonts;
-  const CaptionSplit = window.CapCapCaptionSplit;
-  const Catalog = window.CapCapCatalog;
-  const BgmSynth = window.CapCapBgmSynth;
-  const Pro = window.CapCapProEngine;
-  const HistoryMod = window.CapCapHistory || null;
-  const PreflightMod = window.CapCapPreflight || null;
-  const SharedAssetsMod = window.CapCapSharedAssets || null;
-  const AudioTools = window.CapCapAudioTools || null;
-  const MediaOrg = window.CapCapMediaOrg || null;
-  const MotionFx = window.CapCapMotionFx || null;
-  const ColorVoiceTts = window.CapCapColorVoiceTts || null;
-  const AiAuto = window.CapCapAiAutomation || null;
-  const CaptionAss = window.CapCapCaptionAss;
-  const Covers = window.CapCapCovers;
-  const Core = window.CapCapToolsCore;
-  const Painted = window.CapCapPainted;
-  const Tools = window.CapCapTools;
-  const ExtPanel = window.CapCapExt;
-  const LibraryPanel = window.CapCapLibraryPanel;
-  const Playback = window.CapCapPlayback;
-  const { escapeHtml, sanitizeProjectData } = window.CapCapHtml;
+  const api = window.framelabAPI || null;
+  const Router = window.FrameLabAIRouter;
+  const Ratios = window.FrameLabRatios;
+  const FxPack = window.FrameLabFxPack;
+  const Posters = window.FrameLabPosters;
+  const Gl = window.FrameLabGl;
+  const Motion = window.FrameLabMotion;
+  const Count = window.FrameLabMotionCount;
+  const Stab = window.FrameLabStabilize;
+  const Adjust = window.FrameLabAdjust;
+  const AudioFx = window.FrameLabAudioFx;
+  const VideoFx = window.FrameLabVideoFx;
+  const Fonts = window.FrameLabFonts;
+  const CaptionSplit = window.FrameLabCaptionSplit;
+  const Catalog = window.FrameLabCatalog;
+  const BgmSynth = window.FrameLabBgmSynth;
+  const Pro = window.FrameLabProEngine;
+  const HistoryMod = window.FrameLabHistory || null;
+  const PreflightMod = window.FrameLabPreflight || null;
+  const SharedAssetsMod = window.FrameLabSharedAssets || null;
+  const AudioTools = window.FrameLabAudioTools || null;
+  const MediaOrg = window.FrameLabMediaOrg || null;
+  const MotionFx = window.FrameLabMotionFx || null;
+  const ColorVoiceTts = window.FrameLabColorVoiceTts || null;
+  const AiAuto = window.FrameLabAiAutomation || null;
+  const CaptionAss = window.FrameLabCaptionAss;
+  const Covers = window.FrameLabCovers;
+  const Core = window.FrameLabToolsCore;
+  const Painted = window.FrameLabPainted;
+  const Tools = window.FrameLabTools;
+  const ExtPanel = window.FrameLabExt;
+  const LibraryPanel = window.FrameLabLibraryPanel;
+  const Playback = window.FrameLabPlayback;
+  const ProjectTools = window.FrameLabProjectTools;
+  const { escapeHtml, sanitizeProjectData } = window.FrameLabHtml;
   const macroRecorder = AiAuto ? AiAuto.createMacroRecorder() : null;
   const historyMgr = HistoryMod ? HistoryMod.createHistoryManager(50) : null;
   let aiEditorCtrl = null;
@@ -1239,7 +1240,7 @@
     showToast(on ? 'Đã ghim lên đầu' : 'Đã bỏ yêu thích');
   }
 
-  // Nhạc, âm thanh, nhãn dán có sẵn của CapCap không hiện trong kho phương tiện của người dùng
+  // Nhạc, âm thanh, nhãn dán có sẵn của FrameLab không hiện trong kho phương tiện của người dùng
   const isBuiltinMedia = (m) => Boolean(m.bgmTrackId) || /\/(?:_library|Tai-nguyen\/Thu-vien)\/[^/]+$/i.test(normalizeMediaPath(m.filePath));
   // Bản cũ của cảnh đã sửa (cu) không hiện nữa, trừ khi hoàn tác đưa nó về dòng thời gian
   const userMedia = () => state.mediaLibrary.filter((m) => !isBuiltinMedia(m) && (!m.cu || state.clips.some((c) => c.mediaId === m.id)));
@@ -1318,10 +1319,46 @@
     showToast(job.bad ? `Đã tải ${job.done}/${job.total}. ${job.bad}` : `Đã lưu ${job.done} mục vào kho chung`);
   }
 
+  // ===== NHẠC TRONG KHO RIÊNG =====
+  async function loadMyMusic(fresh) {
+    const res = await (fresh ? api.music.list().then((r) => (r.ok ? r.songs : null)) : api.music.cached()).catch(() => null);
+    if (!res || (fresh && LibraryPanel.mine.sync)) return;
+    LibraryPanel.setMine(res);
+    if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
+    if (state.activeTab === 'audio') renderMediaPanel();
+  }
+  // Bài còn trên kho thì tải về Kho chung rồi mới nghe hoặc thêm
+  async function mineFile(item) {
+    const res = await api.music.get(item.rel).catch((err) => ({ ok: false, error: err.message }));
+    if (!res.ok) { showToast(res.error); return ''; }
+    if (res.probe) { item.duration = res.probe.duration; item.probe = res.probe; }
+    refreshSharedAssetsList();
+    return res.filePath;
+  }
+  async function myMusic(what) {
+    if (what === 'stop') { api.music.stop(); return showToast('Đang dừng sau gói hiện tại'); }
+    if (LibraryPanel.mine.sync) return;
+    LibraryPanel.mine.sync = { percent: 0 };
+    const res = await api.music.upload(what === 'folder').catch((err) => ({ ok: false, error: err.message }));
+    LibraryPanel.mine.sync = null;
+    if (res.ok) LibraryPanel.setMine(res.songs); else await loadMyMusic(false);
+    renderMediaPanel();
+    if (res.canceled) return;
+    if (res.needSetup) { openModal('aiModal'); $('khoRepoInput').scrollIntoView({ block: 'center' }); }
+    showToast(!res.ok ? res.error : [`${res.stopped ? 'Đã dừng, đưa' : 'Đã đưa'} lên ${res.added} bài`, res.skipped ? `bỏ ${res.skipped} bài trùng` : '', res.big ? `bỏ ${res.big} bài quá nặng` : ''].filter(Boolean).join(', '));
+    if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
+  }
+
   async function addLibraryItem(id, atSec = null, track = null) {
     if (String(id).startsWith('pic:')) return addPic(id, atSec, track);
     const item = LibraryPanel.find(id);
     if (!item || !api) return;
+    if (item.rel) {
+      const filePath = await mineFile(item);
+      const [m] = filePath ? addMediaItems([{ name: item.name, filePath, probe: item.probe, type: 'audio', duration: item.duration }]) : [];
+      if (m) addMediaToTimeline(m.id, atSec === null ? state.currentTime : Math.max(0, atSec), track && getTrackFamily(track) === 'A' ? track : null);
+      return;
+    }
     const kho = LibraryPanel.isKho(item);
     const res = await (kho ? api.getKhoAsset(item.file) : api.importLibraryAsset(item.file)).catch(() => null);
     if (!res || !res.ok) return showToast(kho ? 'Không tải được từ kho, kiểm tra mạng' : 'Không lấy được tệp từ thư viện');
@@ -1378,6 +1415,9 @@
       openPage: (url) => api && api.openSourcePage(url),
       onDragStart: (id) => { _dragLibraryId = id; },
       onAdd: (id) => addLibraryItem(id),
+      onMusic: myMusic,
+      mineFile,
+      fileUrl: toFileUrl,
       pics,
       picBusy: (id) => remoteBusy.has(id),
       picFar: (kind) => pics(kind).filter((x) => x.far).length,
@@ -1671,7 +1711,7 @@
     }
     const dt = e && e.dataTransfer;
     if (!dt || !dt.getData) return '';
-    const direct = dt.getData('application/x-capcap-media');
+    const direct = dt.getData('application/x-framelab-media');
     if (direct && state.mediaLibrary.some((m) => m.id === direct)) return direct;
     const plain = dt.getData('text/plain');
     if (plain && state.mediaLibrary.some((m) => m.id === plain)) return plain;
@@ -1813,7 +1853,7 @@
     const res = await api.bridgeProbeFile(item.filePath).catch(() => null);
     const lost = Boolean(res && !res.ok);
     if (lost === lostMedia.has(item.id)) return lost;
-    if (lost) { lostMedia.add(item.id); showToast(`Không tìm thấy tệp "${item.name}". Chuột phải vào clip › Thay thế clip`); }
+    if (lost) { lostMedia.add(item.id); ProjectTools.check(); }
     else { lostMedia.delete(item.id); if (AudioTools) AudioTools.forgetWave(item.id); createMediaElement(item); }
     scheduleTimelineRefresh();
     return lost;
@@ -2123,7 +2163,7 @@
               return `
               <div class="media-card ${isSel ? 'selected' : ''}" data-mid="${escapeHtml(m.id)}" draggable="true" title="Bấm để xem trước · Giữ Shift hoặc quét chuột để chọn nhiều">
                 <div class="media-thumb">
-                  ${isUsed ? '<span class="media-added-badge">Đã thêm</span>' : ''}
+                  ${lostMedia.has(m.id) ? '<span class="media-added-badge lost">Thiếu</span>' : isUsed ? '<span class="media-added-badge">Đã thêm</span>' : ''}
                   ${m.type === 'video' && resLabel(m) ? `<span class="media-proxy-badge" title="${Number(m.width)} × ${Number(m.height)}">${resLabel(m)}</span>` : ''}
                   ${thumbInner}
                   <span class="media-dur">${formatMmSs(m.duration)}</span>
@@ -2164,6 +2204,7 @@
       body.innerHTML = `
         <div class="media-content">
           ${subBarHtml}
+          ${ProjectTools.bar()}
           ${filterBarHtml}
           ${mediaCardsHtml}
           <div class="quick-divider">Công cụ tạo nhanh</div>
@@ -2185,6 +2226,7 @@
         else renderMediaPanel();
       }));
 
+      body.querySelector('[data-relink]')?.addEventListener('click', () => ProjectTools.find(true));
       const dz = $('mediaDropzone');
       if (dz) {
         dz.addEventListener('click', handleImportMedia);
@@ -2218,7 +2260,7 @@
           const ids = pickedWith(card.dataset.mid);
           activeInternalDragMediaId = card.dataset.mid;
           activeInternalDragIds = ids;
-          e.dataTransfer.setData('application/x-capcap-media', card.dataset.mid);
+          e.dataTransfer.setData('application/x-framelab-media', card.dataset.mid);
           e.dataTransfer.setData('text/plain', card.dataset.mid);
           e.dataTransfer.effectAllowed = 'copy';
           if (ids.length > 1) {
@@ -2722,10 +2764,10 @@
     const key = c ? `${c.id}|${c.type === 'text' ? state.textInspectorTab : state.inspectorTab}` : '';
     if (c && c.type !== 'audio' && !isLook(c) && (c.type !== 'text' || state.textInspectorTab !== 'effects')) showApplied(c, $('inspectorBody'));
     // Cảnh của Xưởng cảnh giữ nguồn trong dự án, mở lại sửa được
-    if (c && c.type === 'video' && window.CapCapStudio && window.CapCapStudio.sceneOf(c) && !$('inspectorBody').querySelector('[data-scene-edit]')) {
+    if (c && c.type === 'video' && window.FrameLabStudio && window.FrameLabStudio.sceneOf(c) && !$('inspectorBody').querySelector('[data-scene-edit]')) {
       const b = document.createElement('button');
       b.className = 'btn-secondary'; b.dataset.sceneEdit = ''; b.textContent = 'Sửa cảnh'; b.style.width = '100%';
-      b.addEventListener('click', () => window.CapCapScenePanel.editClip(c));
+      b.addEventListener('click', () => window.FrameLabScenePanel.editClip(c));
       $('inspectorBody').prepend(b);
     }
     if (key !== _inspKey) { _inspKey = key; ease($('inspectorBody'), { opacity: 0.2 }, { duration: 130 }); }
@@ -3222,7 +3264,7 @@
       $('chkVidStab').addEventListener('change', (e) => {
         const on = e.target.checked;
         pushHistory('Ổn định hình ảnh');
-        stabAll((c) => { c.stabilize = on; if (!on && window.capcapAPI && window.capcapAPI.stab) window.capcapAPI.stab.cancel(c.filePath); });
+        stabAll((c) => { c.stabilize = on; if (!on && window.framelabAPI && window.framelabAPI.stab) window.framelabAPI.stab.cancel(c.filePath); });
         renderTimeline(); renderInspector(); renderPreview();
       });
       const setStab = (part) => { stabAll((c) => { c.stab = { ...Stab.optionsOf(c), ...part }; }); scheduleAutosave(); showStab(); renderPreview(); };
@@ -4180,14 +4222,14 @@
     return clip.stab;
   }
   function stabJob(clip) {
-    if (!Stab.isOn(clip) || !window.capcapAPI || !window.capcapAPI.stab) return null;
+    if (!Stab.isOn(clip) || !window.framelabAPI || !window.framelabAPI.stab) return null;
     const o = stabRange(clip);
     const key = stabKey(o, clip);
     let job = stabStore.get(key);
     if (!job) {
       job = { percent: 0 };
       stabStore.set(key, job);
-      window.capcapAPI.stab.analyze({ key, filePath: clip.filePath, from: o.from, to: o.to }).then((r) => {
+      window.framelabAPI.stab.analyze({ key, filePath: clip.filePath, from: o.from, to: o.to }).then((r) => {
         if (r.ok) job.data = r.data; else job.error = r.error;
         if (!r.ok && r.error === 'Đã hủy') stabStore.delete(key);
         else if (!r.ok) showToast(`Chưa ổn định được hình ảnh: ${r.error}`);
@@ -4197,7 +4239,7 @@
     }
     return job;
   }
-  if (window.capcapAPI && window.capcapAPI.stab) window.capcapAPI.stab.onProgress((d) => { const job = stabStore.get(d.key); if (job) { job.percent = d.percent; showStab(); } });
+  if (window.framelabAPI && window.framelabAPI.stab) window.framelabAPI.stab.onProgress((d) => { const job = stabStore.get(d.key); if (job) { job.percent = d.percent; showStab(); } });
   function showStab() {
     const box = $('stabInfo');
     const clip = getSelectedClip();
@@ -5853,7 +5895,7 @@
       return showToast('Hãy chọn một clip video có tệp nguồn để trích xuất âm thanh');
     }
     try {
-      if (!api) return showToast('Chức năng trích xuất âm thanh hoạt động trong ứng dụng CapCap Desktop');
+      if (!api) return showToast('Chức năng trích xuất âm thanh hoạt động trong ứng dụng FrameLab Desktop');
       showToast('Đang trích xuất âm thanh bằng FFmpeg...');
       const srcDur = c.duration * (c.speed || 1);
       const res = await api.extractAudio({ inputPath: c.filePath, startSec: c.trimStart || 0, durationSec: srcDur, keep: true });
@@ -5903,7 +5945,7 @@
   async function replaceSelectedClipMedia() {
     const c = getSelectedClip();
     if (!c) return;
-    if (!api) return showToast('Thay thế tệp hoạt động trong ứng dụng CapCap Desktop');
+    if (!api) return showToast('Thay thế tệp hoạt động trong ứng dụng FrameLab Desktop');
     const files = await api.openMediaDialog();
     if (!files || files.length === 0) return;
     const f = files[0];
@@ -5966,7 +6008,7 @@
   }
 
 
-  // ===== CAPCAP v1.5.0 PRO AI & AUDIO FEATURES =====
+  // ===== FRAMELAB v1.5.0 PRO AI & AUDIO FEATURES =====
   function splitClipAtTime(clip, cutTime) {
     if (!clip || cutTime <= clip.start + 0.08 || cutTime >= clip.start + clip.duration - 0.08) return;
     const leftDur = Number((cutTime - clip.start).toFixed(3));
@@ -6076,7 +6118,7 @@
   function exportTranscript(fmt) {
     const t1 = state.clips.filter((c) => c.track === 'T1').sort((a, b) => a.start - b.start);
     if (t1.length === 0) return showToast('Chưa có phụ đề trên T1 để xuất Transcript');
-    const base = (state.project.name || 'CapCap').replace(/[^a-zA-Z0-9_-]+/g, '_');
+    const base = (state.project.name || 'FrameLab').replace(/[^a-zA-Z0-9_-]+/g, '_');
     let content = '';
     let mime = 'text/plain;charset=utf-8';
     let ext = 'txt';
@@ -6398,7 +6440,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       screenRec.writes = Promise.resolve();
       screenRec.fileId = await api.recFileOpen();
       const fileId = screenRec.fileId;
-      screenRec.rec = window.CapCapRecorder.createRecorder({
+      screenRec.rec = window.FrameLabRecorder.createRecorder({
         fps: Number(s.screenRecFps) || 30,
         maxH,
         bitrate: Number(s.screenRecBitrate) || 4500000,
@@ -6639,7 +6681,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     statusEl.textContent = 'Đang kiểm tra kết nối và quét model...';
 
     try {
-      if (!api) throw new Error('Cần chạy trong ứng dụng CapCap Electron để gọi API trực tiếp.');
+      if (!api) throw new Error('Cần chạy trong ứng dụng FrameLab Electron để gọi API trực tiếp.');
       const res = provider === 'gemini' ? await api.testGemini(key) : (provider === 'claude' ? await api.testClaude(key) : await api.testGroq(key));
 
       if (!res.ok) {
@@ -7127,8 +7169,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     if (exportRun.active) return;
     exportOnly = Array.isArray(only) && only.length ? only : null;
     $('exportProgressBox').dataset.state = '';
-    if ($('exportModalTitle')) $('exportModalTitle').textContent = exportOnly ? `Xuất ${exportOnly.length} clip đã chọn` : `Xuất - ${state.project.name || 'CapCap'}`;
-    if ($('exportNameInput')) $('exportNameInput').value = `${state.project.name || 'CapCap'}${exportOnly ? ' clip' : ''}`;
+    if ($('exportModalTitle')) $('exportModalTitle').textContent = exportOnly ? `Xuất ${exportOnly.length} clip đã chọn` : `Xuất - ${state.project.name || 'FrameLab'}`;
+    if ($('exportNameInput')) $('exportNameInput').value = `${state.project.name || 'FrameLab'}${exportOnly ? ' clip' : ''}`;
     const hasValidInOut = !exportOnly && state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05;
     if ($('chkExportInOut')) $('chkExportInOut').checked = hasValidInOut;
     if ([...$('exportFpsSelect').options].some((o) => Number(o.value) === Number(state.project.fps))) $('exportFpsSelect').value = String(state.project.fps);
@@ -7220,7 +7262,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   // Tên tệp xuất nằm trong thư mục mặc định, tự thêm số nếu đã có tệp trùng tên
   async function refreshExportTarget() {
     if (!api) return '';
-    const name = $('exportNameInput').value.trim() || state.project.name || 'CapCap';
+    const name = $('exportNameInput').value.trim() || state.project.name || 'FrameLab';
     const res = await api.exportTarget({ name, ext: $('exportFormatSelect').value || 'mp4' }).catch(() => null);
     $('exportPathInput').value = (res && res.path) || '';
     $('exportPathInput').title = $('exportPathInput').value;
@@ -7228,7 +7270,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   }
 
   async function startExportJob() {
-    if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng CapCap Desktop');
+    if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng FrameLab Desktop');
     try { await ensureCaptionFonts(); } catch (err) { return showToast(`${err.message}, kiểm tra mạng`); }
     const [exportClips, total] = withExportOnly(() => [collectExportClips(), getTotalDuration()]);
     if (exportClips.videoClips.length === 0) return showToast(exportOnly ? 'Hãy chọn ít nhất một video hoặc ảnh' : 'Chưa có clip đang bật nào trên track V1 để xuất');
@@ -7283,6 +7325,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   let _tabBeforeAdjust = '';
   function setActiveTab(tab) {
     const swap = state.activeTab !== tab;
+    if (swap && ExtPanel) ExtPanel.leave();
     state.activeTab = tab;
     $('mainToolTabs').querySelectorAll('.tool-tab').forEach((b) => {
       b.classList.toggle('active', b.dataset.tab === tab);
@@ -7442,7 +7485,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       card.addEventListener('click', async () => {
         if (!api) return;
         const opened = await api.openProjectByPath(card.dataset.openProj);
-        if (opened && opened.data) loadProjectIntoEditor(opened.data, opened.filePath);
+        if (opened && opened.data) loadProjectIntoEditor(opened.data, opened.filePath, opened);
       });
     });
 
@@ -7477,7 +7520,10 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
   }
 
-  function loadProjectIntoEditor(data, filePath = '') {
+  function loadProjectIntoEditor(data, filePath = '', more = null) {
+    if (more && more.fonts) Fonts.setMine(more.fonts);
+    ProjectTools.reset();
+    lostMedia.clear();
     exitSourcePreview(true);
     state.smartCuts = [];
     state.audioDiagnosis = {};
@@ -7492,7 +7538,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     state.selectedClipId = null;
     state.currentTime = 0;
     state.currentProjectFilePath = filePath;
-    $('projectTitleInput').value = state.project.name || 'CapCap';
+    $('projectTitleInput').value = state.project.name || 'FrameLab';
     $('ratioSelect').value = state.project.ratio || '9:16';
     applyCanvasAspectRatio();
     resetProjectSession();
@@ -7504,10 +7550,12 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     renderPreview();
     showToast(`Đã mở dự án "${state.project.name}"`);
     reloadProjectLuts();
+    ProjectTools.check();
   }
 
   function createNewProjectAndEnter(ratio = null) {
     exitSourcePreview(true);
+    ProjectTools.reset();
     state.smartCuts = [];
     state.audioDiagnosis = {};
     const now = new Date();
@@ -7515,7 +7563,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const name = `${two(now.getMonth() + 1)}${two(now.getDate())}_${two(now.getHours())}${two(now.getMinutes())}`;
     state.project = {
       name,
-      path: `${state.settings.draftDir || 'D:\\CapCap'}\\Du-an\\${name}`,
+      path: `${state.settings.draftDir || 'D:\\FrameLab'}\\Du-an\\${name}`,
       ratio: Ratios.valid(ratio || state.homeRatio),
       fps: Number(state.settings.defaultFps) || 30,
       proxy: Boolean(state.settings.proxyEnabled),
@@ -7614,7 +7662,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const s = state.settings;
     $('setDraftDir').value = s.draftDir || '';
     $('setExportDir').value = s.exportDir || '';
-    if (!s.exportDir && api) api.exportTarget({ name: 'CapCap', ext: 'mp4' }).then((x) => { if (x && x.dir) $('setExportDir').value = x.dir; }).catch(() => {});
+    if (!s.exportDir && api) api.exportTarget({ name: 'FrameLab', ext: 'mp4' }).then((x) => { if (x && x.dir) $('setExportDir').value = x.dir; }).catch(() => {});
     $('setPresetsDir').value = s.presetsDir || '';
     $('radCacheKeep').checked = s.cachePolicy !== 'auto';
     $('radCacheAuto').checked = s.cachePolicy === 'auto';
@@ -7644,7 +7692,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     $('setAutoUpdate').checked = s.autoUpdate !== false;
     $('setFfmpegPath').value = state.ffmpegPath || '';
     if ($('agentBridgePathInput')) {
-      const bDir = (geminiBridgeCtrl && geminiBridgeCtrl.getBridgeDir && geminiBridgeCtrl.getBridgeDir()) || `${s.draftDir || 'D:\\CapCap'}\\_gemini_bridge`;
+      const bDir = (geminiBridgeCtrl && geminiBridgeCtrl.getBridgeDir && geminiBridgeCtrl.getBridgeDir()) || `${s.draftDir || 'D:\\FrameLab'}\\_gemini_bridge`;
       $('agentBridgePathInput').value = bDir;
     }
     refreshShortcutList();
@@ -7758,6 +7806,14 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
   // Chạy lệnh của Agent từ các tab khác; gán khi cầu nối đã sẵn sàng
   let runAgent = async () => { throw new Error('App đang mở, chờ một chút'); };
+  ProjectTools.init({
+    state, api, toast: showToast, openModal, closeModal, history: () => historyMgr, size: formatCompactSize, clock: formatMmSs,
+    save: () => flushAutosave().then(saveCurrentProjectSilently),
+    cover: () => { try { return captureFrame('image/jpeg', 0.65); } catch (_) { return ''; } },
+    load: loadProjectIntoEditor,
+    revive: (items) => items.forEach((m) => { lostMedia.delete(m.id); proxyTried.delete(m.id); if (AudioTools) AudioTools.forgetWave(m.id); createMediaElement(m); if (needsProxy(m)) makeProxy(m); }),
+    refresh: () => { if (state.activeTab === 'media') renderMediaPanel(); renderTimeline(); renderPreview(); scheduleAutosave(); reloadProjectLuts(); }
+  });
   function initTools() {
     if (!api || !api.tools) return;
     Tools.init({
@@ -7812,7 +7868,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         const url = URL.createObjectURL(new Blob(['\uFEFF', content], { type: 'text/plain;charset=utf-8' }));
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${(state.project.name || 'CapCap').replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
+        a.download = `${(state.project.name || 'FrameLab').replace(/[\\/:*?"<>|]+/g, '_')}.${ext}`;
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
@@ -7852,7 +7908,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       }
     });
     ExtPanel.init(Tools.context());
-    window.CapCapPoint.init(Tools.context());
+    window.FrameLabPoint.init(Tools.context());
   }
 
   async function init() {
@@ -7861,7 +7917,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     if (api) {
       const cfg = await api.getConfig();
-      $('appVersionLabel').textContent = `CapCap v${cfg.appVersion}`;
+      $('appVersionLabel').textContent = `FrameLab v${cfg.appVersion}`;
       state.aiConfig.geminiKey = cfg.geminiKey || '';
       state.aiConfig.groqKey = cfg.groqKey || '';
       state.aiConfig.claudeKey = cfg.claudeKey || '';
@@ -7915,7 +7971,9 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     }
     if (api && api.privateKho) {
       await loadPrivateKho(false);
-      if (state.khoRieng) loadPrivateKho(true);
+      await loadMyMusic(false);
+      if (state.khoRieng) loadPrivateKho(true).then(() => loadMyMusic(true));
+      api.music.onProgress((p) => { if (!LibraryPanel.mine.sync) return; const b = document.querySelector('[data-nhac="stop"]'); LibraryPanel.mine.sync = p; if (b) b.textContent = `Đang đưa lên ${p.percent}%`; else if (state.activeTab === 'audio') renderMediaPanel(); });
       api.privateKho.onProgress((p) => { if (!remoteBusy.has(p.id)) return; remoteBusy.set(p.id, p.percent); const el = document.querySelector(`:is([data-far="${p.id}"], [data-shared="motion:${p.id}"]) .far-get`); if (el) el.textContent = `${p.percent}%`; });
     }
     updateAiStatusPill();
@@ -7929,18 +7987,18 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     // Bộ xem lại dùng chung cho cầu nối Agent và AI Editor
     let agentCtx = null;
-    runAgent = (acts, o = {}) => window.CapCapGeminiBridge.executeBridgeActions({ ...agentCtx, onGeminiDiffReady: undefined }, acts, { agent: 'CapCap', stepDelayMs: 0, silentToast: true, ...o });
-    const agentReview = window.CapCapReview.create({
+    runAgent = (acts, o = {}) => window.FrameLabGeminiBridge.executeBridgeActions({ ...agentCtx, onGeminiDiffReady: undefined }, acts, { agent: 'FrameLab', stepDelayMs: 0, silentToast: true, ...o });
+    const agentReview = window.FrameLabReview.create({
       state, api, total: getTotalDuration, draw: renderPreview, canvas: () => $('previewCanvas'),
       stop: () => { if (state.isPlaying) togglePlay(); },
       settle: async (t) => { await getPlayback().prepare(t, 2500); await new Promise((r) => setTimeout(r, 30)); },
       pcm: async (file) => { const res = await api.tools.pcm({ file, rate: 8000, ch: 1 }); return res && res.ok ? new Float32Array(res.data.buffer, res.data.byteOffset, res.data.byteLength >> 2) : null; },
       detectBeats: AudioTools.detectBeatsFromSamples
     });
-    if (window.CapCapAIEditor) {
-      aiEditorCtrl = window.CapCapAIEditor.init({
+    if (window.FrameLabAIEditor) {
+      aiEditorCtrl = window.FrameLabAIEditor.init({
         review: agentReview,
-        run: (acts, onStep) => window.CapCapGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true, onStep }),
+        run: (acts, onStep) => window.FrameLabGeminiBridge.executeBridgeActions(agentCtx, acts, { agent: 'AI Editor', stepDelayMs: 0, silentToast: true, onStep }),
         look: (imageBase64, prompt) => (getAiCandidates('vision').length ? callAi('vision', (cfg) => api.analyzeFrame({ ...cfg, imageBase64, prompt })) : null),
         openExport: () => $('btnExportTop').click(),
         $,
@@ -7971,7 +8029,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       else aiEditorCtrl?.minimizeToFab();
     }
 
-    if (window.CapCapGeminiBridge) {
+    if (window.FrameLabGeminiBridge) {
       const aiBridgeCtx = {
         $, state, api, Router, Catalog, Pro,
         getMediaSrc, getTotalDuration, pushHistory, recordAiUsage,
@@ -7979,7 +8037,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         runAutoCaptions, runBatchTranslateCaptions, runSpectralDenoiseClip,
         captureExportCover, renderTimeline, renderMediaPanel, renderInspector, renderPreview, showToast, addLook
       };
-      const agentAssets = window.CapCapBridgeAssets.create({
+      const agentAssets = window.FrameLabBridgeAssets.create({
         state, api, Catalog, LibraryPanel, Fonts, Motion, addMediaItems,
         motions: () => ({ local: localMotions, remote: remoteMotions }),
         pics: () => [...pics('pack'), ...pics('meme').map((x) => ({ ...x, cat: `Meme · ${x.cat}` }))].filter((x) => x.far),
@@ -8013,11 +8071,11 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
           if ($('geminiDiffLabel')) $('geminiDiffLabel').textContent = `${agent}: ${diff.summary}`;
           if (bar) bar.classList.add('open');
         },
-        aiEditorExecuteActions: (acts) => window.CapCapAIEditor && window.CapCapAIEditor.executeActions
-          ? window.CapCapAIEditor.executeActions(aiBridgeCtx, acts)
+        aiEditorExecuteActions: (acts) => window.FrameLabAIEditor && window.FrameLabAIEditor.executeActions
+          ? window.FrameLabAIEditor.executeActions(aiBridgeCtx, acts)
           : []
       };
-      geminiBridgeCtrl = window.CapCapGeminiBridge.init(agentCtx);
+      geminiBridgeCtrl = window.FrameLabGeminiBridge.init(agentCtx);
     }
 
     $('winMin').addEventListener('click', () => api && api.minimize());
@@ -8047,18 +8105,20 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         } else if (act === 'save-project' && api) {
           const res = await saveCurrentProjectSilently();
           if (res && res.ok) showToast(`Đã lưu dự án tại ${res.filePath}`);
-        } else if (act === 'open-project' && api) {
+        } else if (act === 'versions') ProjectTools.versions();
+        else if (act === 'pack-project') ProjectTools.pack();
+        else if (act === 'open-project' && api) {
           const opened = await api.openProject();
           if (opened && opened.data) {
             await flushAutosave();
-            loadProjectIntoEditor(opened.data, opened.filePath);
-          }
+            loadProjectIntoEditor(opened.data, opened.filePath, opened);
+          } else if (opened && opened.error) showToast(opened.stopped ? 'Đã dừng' : opened.error);
         }
       });
     });
 
     $('projectTitleInput').addEventListener('input', (e) => {
-      state.project.name = e.target.value || 'CapCap';
+      state.project.name = e.target.value || 'FrameLab';
       renderInspector();
     });
 
@@ -8158,9 +8218,10 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       document.documentElement.setAttribute('data-theme', mode);
     });
     $('btnHomeOpenFile')?.addEventListener('click', async () => {
-      if (!api) return showToast('Mở tệp dự án hoạt động trong ứng dụng CapCap Desktop');
+      if (!api) return showToast('Mở tệp dự án hoạt động trong ứng dụng FrameLab Desktop');
       const opened = await api.openProject();
-      if (opened && opened.data) loadProjectIntoEditor(opened.data, opened.filePath);
+      if (opened && opened.data) loadProjectIntoEditor(opened.data, opened.filePath, opened);
+      else if (opened && opened.error) showToast(opened.stopped ? 'Đã dừng' : opened.error);
     });
 
     // 4-Tab Settings Modal events
@@ -8257,7 +8318,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       }
       updatePlayheadUI();
       closeModal('settingsModal');
-      showToast('Đã lưu cài đặt hệ thống CapCap');
+      showToast('Đã lưu cài đặt hệ thống FrameLab');
     });
 
     $('mainToolTabs').querySelectorAll('.tool-tab').forEach((btn) => {
@@ -8353,7 +8414,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       if (!api || !api.saveCoverPng) return;
       try {
         const dataUrl = $('coverDesignerCanvas').toDataURL('image/png');
-        const res = await api.saveCoverPng({ dataUrl, defaultName: `${state.project.name || 'CapCap'}_Cover.png` });
+        const res = await api.saveCoverPng({ dataUrl, defaultName: `${state.project.name || 'FrameLab'}_Cover.png` });
         if (res && res.ok) showToast('Đã xuất ảnh bìa PNG chất lượng cao');
       } catch (err) {
         showToast(`Lỗi xuất ảnh bìa: ${err.message}`);
@@ -8584,7 +8645,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       const exportClips = collectExportClips();
       if (exportClips.videoClips.length === 0) return showToast('Chưa có clip V1 để thêm vào hàng đợi');
       const [w, h] = getExportDimensions();
-      const baseName = ($('exportNameInput')?.value.trim()) || state.project.name || 'CapCap';
+      const baseName = ($('exportNameInput')?.value.trim()) || state.project.name || 'FrameLab';
       const target = await api.exportTarget({ name: `${baseName}_${Date.now()}`, ext: 'mp4' }).catch(() => null);
       if (!target || !target.path) return showToast('Không mở được thư mục xuất');
       const outPath = target.path;
@@ -9071,6 +9132,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       await api.saveConfig({ khoRepo: $('khoRepoInput').value.trim(), githubToken: $('khoTokenInput').value.trim() });
       const res = await loadPrivateKho(true);
       box.textContent = res.ok ? `${res.fonts.length} phông, ${res.motion.length} motion` : res.error;
+      await loadMyMusic(true);
+      if (LibraryPanel.mine.items.length) box.textContent = `${res.ok ? `${box.textContent}, ` : ''}${LibraryPanel.mine.items.length} bài nhạc`;
     });
     $('btnAutoAssignAll').addEventListener('click', () => {
       recomputeAiAssignments(true);
@@ -9109,7 +9172,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     $('btnCancelExport').addEventListener('click', () => { exportRun.abort = true; if (api) api.cancelExport(); closeModal('exportModal'); });
 
     $('btnSaveProjectModal').addEventListener('click', async () => {
-      state.project.name = $('pmName').value.trim() || 'CapCap';
+      state.project.name = $('pmName').value.trim() || 'FrameLab';
       state.project.ratio = $('pmRatio').value;
       state.project.fps = Number($('pmFps').value) || 30;
       $('projectTitleInput').value = state.project.name;
@@ -9135,7 +9198,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const hasExternalFiles = (dt) => {
       if (!dt || activeInternalDragMediaId) return false;
       const types = dt.types ? Array.from(dt.types) : [];
-      if (types.includes('application/x-capcap-media')) return false;
+      if (types.includes('application/x-framelab-media')) return false;
       if (dt.files && dt.files.length > 0) return true;
       if (types.includes('Files')) return true;
       if (dt.items && Array.from(dt.items).some((it) => it.kind === 'file')) return true;

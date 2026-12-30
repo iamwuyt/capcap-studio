@@ -1,8 +1,8 @@
-/* CapCap Studio - Bảng nền tảng tạo ảnh, video, giọng; máy chủ MCP; phần mềm nối thêm; lấy phong cách từ trang web hoặc ảnh */
+/* FrameLab Studio - Bảng nền tảng tạo ảnh, video, giọng; máy chủ MCP; phần mềm nối thêm; lấy phong cách từ trang web hoặc ảnh */
 (function (root) {
-  const Tools = root.CapCapTools;
-  const List = root.CapCapGenList;
-  const Forms = root.CapCapForms;
+  const Tools = root.FrameLabTools;
+  const List = root.FrameLabGenList;
+  const Forms = root.FrameLabForms;
   const K = Tools.kit;
   const { esc } = K;
   const C = () => Tools.context();
@@ -468,7 +468,7 @@
       bind(el, _v, redo) {
         all(el, '[data-l]', 'input', (x) => { L[x.dataset.l] = x.value; });
         all(el, '[data-page]', 'click', (b) => C().openPage(b.dataset.page));
-        all(el, '[data-use]', 'click', (b) => { root.CapCapScenePanel.set({ style: b.dataset.use, open: '' }); root.CapCapScenePanel.setFilm({ style: b.dataset.use }); root.CapCapExt.open('film'); C().rerender(); });
+        all(el, '[data-use]', 'click', (b) => { root.FrameLabScenePanel.set({ style: b.dataset.use, open: '' }); root.FrameLabScenePanel.setFilm({ style: b.dataset.use }); root.FrameLabExt.open('film'); C().rerender(); });
         all(el, '[data-sx]', 'click', (b) => { saveStyles(myStyles().filter((s) => s.id !== b.dataset.sx)); redo(); });
       }
     }],
@@ -528,5 +528,5 @@
   let duty = null;
   Tools.add([{ id: 'gen-agent', g: 9, name: 'Nền tảng', hand: true, opts: [], run: () => duty() }]);
   async function asJob(fn) { let out; duty = async () => { out = await fn(); return 'Đã xong'; }; await Tools.call('gen-agent'); return out; }
-  root.CapCapGen = { asJob, checkGen, findSrv,  sync, make, connect, callMcp, askGen, askMcp, learnStyle, describe, paletteOf, loadStyles, servers: () => servers, customs: () => customs, has: (id) => Boolean(keyOf(id)), answer: (ok) => asking && asking(ok), F, M, N, L };
+  root.FrameLabGen = { asJob, checkGen, findSrv,  sync, make, connect, callMcp, askGen, askMcp, learnStyle, describe, paletteOf, loadStyles, servers: () => servers, customs: () => customs, has: (id) => Boolean(keyOf(id)), answer: (ok) => asking && asking(ok), F, M, N, L };
 })(window);
