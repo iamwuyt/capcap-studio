@@ -343,7 +343,7 @@ assert(vFilter.includes('transpose=1') && vFilter.includes('colorchannelmixer=')
   const { pics } = kho.normalize({ pics: [ok, { ...ok, ext: 'exe' }, { ...ok, id: '../x' }, { ...ok, drive: 'a/../b' }, { ...ok, name: '../../thoat', cat: '..' }, { ...ok, kind: 'meme', ext: 'mp4', thumb: 'javascript:1' }] });
   assert.strictEqual(pics.length, 3);
   assert(pics[2].type === 'video' && !pics[2].thumb);
-  pics.forEach((p) => assert(path.resolve(kho.picPath(p, (k) => `/kho/${k}`)).startsWith(`/kho/${p.kind}/`), kho.picPath(p, (k) => `/kho/${k}`)));
+  pics.forEach((p) => { const rel = path.relative(path.resolve('/kho', p.kind), path.resolve(kho.picPath(p, (k) => path.resolve('/kho', k)))); assert(rel && !rel.startsWith('..') && !path.isAbsolute(rel), rel); });
 }
 
 // Giảm nhiễu, luồng quang học: dựng ra tệp riêng rồi thay phần hình, tiếng vẫn lấy từ tệp gốc
