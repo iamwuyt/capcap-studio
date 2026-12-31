@@ -105,7 +105,8 @@ function makeProject(name, clips, media = [], extra = {}) {
 const menu = (a) => js(`document.querySelector('[data-action="${a}"]').click();0`);
 const click = (id) => js(`document.getElementById('${id}').click();0`);
 const openTab = async (t) => { await js(`document.querySelector('.tool-tab[data-tab="${t}"]').click();0`); await sleep(120); };
-const openProject = (p) => cmd([{ type: 'open_project', filePath: p }]);
+// Ca trước lỗi giữa chừng thì thu lại phần đang giữ, không kéo theo các ca sau
+const openProject = async (p) => { await js(`(() => { const c = window.FrameLabLab && FrameLabLab.context(); if (c && c.room) c.room.closeCrew(); return 0; })()`); return cmd([{ type: 'open_project', filePath: p }]); };
 const text = (id, t, start = 0) => ({ id, type: 'text', track: 'T1', name: t, text: t, start, duration: 2, fontFamily: 'Anton', fontSize: 40 });
 const file = (n) => path.join(MEDIA, n);
 const video = { id: 'v1', mediaId: 'mv', type: 'video', track: 'V1', name: 'red.mp4', filePath: file('red.mp4'), start: 0, trimStart: 0, duration: 2, sourceDuration: 3, speed: 1, scale: 100, volume: 100, hasAudio: true, effect: 'none' };

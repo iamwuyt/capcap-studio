@@ -193,7 +193,7 @@ module.exports = (T) => {
       got.forEach((g, i) => assert(g.ok && g.failed === 0 && g.worker === `Đoạn ${i + 1}`, JSON.stringify(g).slice(0, 500)));
       const [most, hues] = await top;
       assert(most >= 8 && hues >= 8, `Con trỏ cùng lúc: ${most}, màu: ${hues}`);
-      const s = await state();
+      const s = await until(async () => { const x = await state(); return all.every((_p, i) => x.clips.some((c) => c.text === `PHẦN ${i + 1}`)) && x; }, 'đủ 10 phần', 8000).catch(async () => { throw new Error(`Mất phần: ${await js(`JSON.stringify(FrameLabTools.context().state.clips.map((c) => [c.text || c.name, c.track, c.start]))`)} ${JSON.stringify(got[1]).slice(0, 700)}`); });
       all.forEach((p, i) => { const c = s.clips.find((x) => x.text === `PHẦN ${i + 1}`); assert(c && c.track === 'T2' && Math.abs(c.start - i * 3) < 0.01, `Phần ${i + 1}: ${JSON.stringify(c)}`); });
       assert.strictEqual(s.clips.filter((c) => c.track === 'V3').length, 2, `Hai cảnh quay song song: ${JSON.stringify(s.clips.filter((c) => /^V/.test(c.track)).map((c) => [c.track, c.name, c.start]))} ${JSON.stringify(got.slice(0, 2).map((g) => g.results))}`);
       assert.strictEqual(s.swarm.filter((x) => x.state === 'xong').length, 10);
