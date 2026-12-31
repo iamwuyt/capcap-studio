@@ -18,3 +18,10 @@
   FunctionEnd
   !define MUI_PAGE_CUSTOMFUNCTION_LEAVE framelabDirLeave
 !macroend
+
+; Bản cũ gỡ xong còn để lại thư mục rỗng; lệnh này chỉ xóa được khi thư mục rỗng
+!macro customInstall
+  ${if} $installMode == "CurrentUser"
+    RMDir "$LOCALAPPDATA\Programs\CapCap"
+  ${endif}
+!macroend

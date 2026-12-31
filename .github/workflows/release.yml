@@ -56,7 +56,7 @@ jobs:
           ls "$P/CapCap/CapCap.exe" "$D"
           MSYS_NO_PATHCONV=1 "dist/FrameLab-Setup-$VERSION.exe" /S /currentuser
           ls "$P" "$D" "$P/FrameLab/FrameLab.exe" "$D/FrameLab.lnk"
-          test ! -e "$P/CapCap/CapCap.exe" && test ! -e "$D/CapCap.lnk"
+          test ! -e "$P/CapCap" && test ! -e "$D/CapCap.lnk"
       - name: Tạo bản phát hành
         run: |
           ls -la dist
