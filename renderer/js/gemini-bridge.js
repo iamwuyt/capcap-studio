@@ -142,6 +142,8 @@
       apply_recipe: 'Dựng theo công thức',
       learn_sample: 'Học video mẫu',
       apply_sample: 'Dựng theo video mẫu',
+      swarm: 'Chia việc cho subagent',
+      lessons: act.note ? 'Ghi kinh nghiệm' : 'Đọc kinh nghiệm',
       run_tool: `Chạy công cụ ${act.tool || ''}`
     };
     return map[t] || `Thực thi ${t}`;
@@ -194,6 +196,8 @@
       nhanh: 'Gộp nhiều thao tác vào một lệnh. Đặt as: "ten" cho clip vừa tạo rồi dùng "$ten" ở các thao tác sau trong cùng lệnh. Mọi thuộc tính của update_clip dùng được ngay trong add_clip, add_text.',
       taiNguyen: 'add_clip {asset: "tên hoặc từ khóa", kind} tìm trong mọi kho rồi tự tải và đặt lên timeline. Xem trước bằng search_assets {query, kind}. fontFamily, captionAnim, motion, lut cũng nhận tên hoặc từ khóa.',
       dungMoiDangVideo: 'Không có cảnh quay vẫn dựng được: create_scene {template, values} hoặc create_scene {html} do bạn viết (đọc XUONG-CANH.md), make_video {scenes} dựng trọn video có giọng đọc, nhạc, run_tool chạy mọi công cụ. Tra bằng list_extras hoặc các tệp mau_canh, phong_cach, cu_may, dang_video, cong_cu trong thư mục kho.',
+      nhieuTay: 'Video dài hoặc người dùng muốn nhanh: chia cho tới 10 subagent bằng swarm {op: "open", parts}, mỗi subagent một con trỏ và một phần riêng, chạy cùng lúc. Xem mục NHIỀU SUBAGENT.',
+      kinhNghiem: 'Biết dạng video rồi thì gọi lessons {form} trước khi dựng để tránh lỗi người dùng từng sửa. Người dùng góp ý trong đoạn chat thì ghi lại bằng lessons {form, note}.',
       viec: 'Dựng và sửa video ngay trong FrameLab bằng framelab_edit, xuất bằng export_video. Không dựng thay bằng ffmpeg hay công cụ khác, trừ khi người dùng yêu cầu làm ngoài FrameLab.',
       chuyenTiep: `Có ${Catalog.VIDEO_TRANSITIONS.length - 1} kiểu, không chỉ fade/wipeleft/dissolve. Gắn riêng từng chỗ nối: update_clip {clipId của clip đứng sau, transition}. transition nhận mã, tên tiếng Việt hoặc từ khóa; không khớp sẽ trả về các kiểu gần nhất. Hay dùng: ${pick(Catalog.VIDEO_TRANSITIONS, ['t2_whip', 't2_x_m_whipup', 't2_x_m_whipdiag', 'zoomin', 't2_through', 't2_x_m_doublezoom', 't2_slam', 't2_jolt', 't2_x_m_beat', 't2_speed', 't2_burst', 't2_leak', 't2_digital', 'fadewhite', 'fadeblack', 'smoothleft', 't2_defocus', 't2_x_m_cube'])}`,
       hieuUng: `Có ${Catalog.VIDEO_EFFECTS.length - 1} hiệu ứng, dùng update_clip {clipId, effect} theo mã, tên hoặc từ khóa. Hay dùng: ${pick(Catalog.VIDEO_EFFECTS, ['zoom_in', 'zoom_out', 'shake_soft', 'shake_hard', 'm_beatzoom', 'm_stepzoom', 'flash_white', 'glitch_rgb', 'vignette_dark'])}`,
@@ -282,6 +286,13 @@
     return out;
   }
 
+  // Subagent phải ở đúng lớp được giao, app không tự dời sang lớp khác nếu chỗ đó còn trống
+  function stay(state, c, act) {
+    const t = String(act.track || '').toUpperCase();
+    if (!act.inLane || !c || c.track === t || c.track[0] !== t[0]) return;
+    if (!state.clips.some((x) => x !== c && x.track === t && x.start < c.start + c.duration - 0.02 && x.start + x.duration > c.start + 0.02)) c.track = t;
+  }
+
   // Đặt tệp lên timeline đúng kiểu của nó: nhãn dán nhỏ, hiệu ứng phủ kín và lọc nền đen, nhạc xuống lớp tiếng
   function placeMedia(ctx, m, act, row, notes) {
     const { state } = ctx;
@@ -299,7 +310,7 @@
     if (!track && over && ctx.freeOverlayTrack) track = ctx.freeOverlayTrack(at, long);
     if (!track && m.type === 'audio' && ctx.findFreeTrack) track = ctx.findFreeTrack('A', at || 0, act.end === 'video' ? Edit.videoEnd(state) - (at || 0) : long);
     if (!track && at === undefined) track = 'V1';
-    ctx.addMediaToTimeline(m.id, at === undefined ? null : at, track);
+    ctx.addMediaToTimeline(m.id, at === undefined ? null : at, track, Boolean(act.inLane));
     const c = (state.clips || []).find((x) => x.id === state.selectedClipId);
     if (!c) return null;
     const cover = ctx.coverScale && m.width && m.height && m.type !== 'audio' ? ctx.coverScale(m) : 100;
@@ -307,6 +318,7 @@
     if (['effect', 'transition'].includes(kind)) { c.scale = cover; if (!m.hasAlpha) c.blendMode = 'screen'; }
     if (act.fit === 'cover' || act.fit === true || (act.fit === undefined && kind === 'bg')) c.scale = cover; else if (act.fit === 'contain') c.scale = 100;
     Edit.apply(state, c, { ...act, start: undefined, after: undefined, before: undefined, effect: row && row.kind === 'effect' ? undefined : act.effect }, notes, true);
+    stay(state, c, act);
     return c;
   }
 
@@ -353,7 +365,8 @@
     const unref = (a) => { ['clipId', 'after', 'before'].forEach((k) => { if (a[k] !== undefined) a[k] = real(a[k]); }); ['clipIds', 'order'].forEach((k) => { if (Array.isArray(a[k])) a[k] = a[k].map(real); }); };
 
     // Tra tên và tải mọi tài nguyên của cả loạt cùng lúc trước khi dựng
-    const ready = await prepareAssets(assets, list, logs, onStep);
+    const ready = options.ready ? options.ready.items : await prepareAssets(assets, list, logs, onStep);
+    if (options.ready) logs.push(...options.ready.logs);
     const quiet = ctx.batch || null;
     let drawn = Date.now();
     if (quiet) quiet.begin(`${options.agent || 'Gemini'} Agent`);
@@ -532,7 +545,7 @@
       } else if (global.FrameLabBridgeScene && global.FrameLabBridgeScene.TYPES.has(t)) {
         // Tab Mở rộng: cảnh, dựng cả video, công cụ. Báo tiến độ lên thanh của Agent
         try {
-          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act), who: options.agent, session: options.session || options.agent || 'Gemini', jobId: list.length === 1 ? options.jobId : '' });
+          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act), baked: (ready[i] || {}).scene, who: options.agent, session: options.session || options.agent || 'Gemini', jobId: list.length === 1 ? options.jobId : '' });
         } catch (err) { fail(String((err && err.message) || err)); }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
@@ -685,10 +698,11 @@
         }
       } else if (typeof aiEditorExecuteActions === 'function') {
         // add_text dùng chung bộ thuộc tính với update_clip nên bộ dựng cũ chỉ cần tạo chữ
-        const subLogs = await aiEditorExecuteActions([t === 'add_text' ? { ...act, start: Edit.when(state, act, null), ...(Number(act.end) ? { duration: Number(act.end) - (Edit.when(state, act, null) ?? state.currentTime) } : {}) } : act]);
+        let broke = '';
+        const subLogs = await Promise.resolve().then(() => aiEditorExecuteActions([t === 'add_text' ? { ...act, start: Edit.when(state, act, null), ...(Number(act.end) ? { duration: Number(act.end) - (Edit.when(state, act, null) ?? state.currentTime) } : {}) } : act])).catch((err) => { broke = String((err && err.message) || err); return []; });
         if (Array.isArray(subLogs)) logs.push(...subLogs);
         if (t === 'add_text') { const c = (state.clips || []).find((x) => !had.has(x.id)); if (c) Edit.apply(state, c, { ...act, text: undefined, start: undefined, end: undefined, after: undefined, before: undefined, preset: undefined }, notes, true); }
-        if (Array.isArray(subLogs) && !subLogs.length) fail(`${t} chưa làm gì, kiểm tra lại timeline`);
+        if (broke) fail(broke); else if (Array.isArray(subLogs) && !subLogs.length) fail(`${t} chưa làm gì, kiểm tra lại timeline`);
       } else {
         fail(`Chưa hỗ trợ lệnh: ${t}`);
       }
@@ -715,7 +729,7 @@
     }
 
     // AI khác đang giữ chỗ vừa bị sửa: trả lại cả loạt
-    const clash = ctx.room && options.session ? ctx.room.touching(beforeClipsSnapshot, state.clips || [], options.session) : null;
+    const clash = ctx.room && options.session && !options.look ? ctx.room.touching(beforeClipsSnapshot, state.clips || [], options.session) : null;
     if (clash) {
       state.clips = JSON.parse(JSON.stringify(beforeClipsSnapshot));
       logs.push(`Đã trả lại như trước: ${clash.agent} đang giữ ${clash.what}. Sửa phần khác hoặc chờ`);
@@ -724,9 +738,10 @@
     }
     const AiAuto = global.FrameLabAiAutomation || null;
     const switchedProject = list.some((a) => a && (/^(create|open)_project$/i.test(String(a.type || '')) || (a.type === 'variant' && a.op !== 'list')));
-    const diff = AiAuto && !switchedProject ? AiAuto.computeTimelineDiff(beforeClipsSnapshot, state.clips || []) : { changed: false, summary: '' };
+    const diff = AiAuto && !switchedProject && !options.look ? AiAuto.computeTimelineDiff(beforeClipsSnapshot, state.clips || []) : { changed: false, summary: '' };
     if (diff.changed && typeof ctx.onGeminiDiffReady === 'function') {
       ctx.onGeminiDiffReady(beforeClipsSnapshot, diff, options.agent || 'Gemini');
+      if (global.FrameLabLab && global.FrameLabLab.aiEdited) global.FrameLabLab.aiEdited(beforeClipsSnapshot, options.agent || 'Gemini');
     }
 
     // Thanh Chấp nhận / Hoàn tác đã báo có thay đổi thì không báo thêm lần nữa
@@ -895,14 +910,27 @@
       document.body.appendChild(liveBanner);
     }
 
-    let virtualCursor = typeof document !== 'undefined' ? document.getElementById('geminiVirtualCursor') : null;
-    if (!virtualCursor && typeof document !== 'undefined') {
-      virtualCursor = document.createElement('div');
-      virtualCursor.id = 'geminiVirtualCursor';
-      virtualCursor.className = 'gemini-virtual-cursor';
-      virtualCursor.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="#22c55e" stroke="#052e16" stroke-width="1.6"><path d="M4 3l7.2 17.5 2.6-6.2 6.2-2.6L4 3z"/></svg><span class="gemini-cursor-tag" id="geminiCursorTag">Agent</span>';
-      document.body.appendChild(virtualCursor);
+    // Mỗi Agent một con trỏ riêng; subagent thứ n lấy màu thứ n
+    const HUES = ['#22c55e', '#38bdf8', '#f472b6', '#facc15', '#a78bfa', '#fb923c', '#2dd4bf', '#f87171', '#a3e635', '#60a5fa', '#e879f9'];
+    const cursors = new Map();
+    function cursorOf(key = '') {
+      if (typeof document === 'undefined') return null;
+      const old = cursors.get(key);
+      if (old) return old;
+      const used = new Set([...cursors.values()].map((c) => c.hue));
+      const hue = key ? HUES.slice(1).find((h) => !used.has(h)) || HUES[1] : HUES[0];
+      const el = document.createElement('div');
+      if (!key) el.id = 'geminiVirtualCursor';
+      el.className = 'gemini-virtual-cursor';
+      if (key) el.dataset.worker = key;
+      el.innerHTML = `<svg width="22" height="22" viewBox="0 0 24 24" fill="${hue}" stroke="#0b1220" stroke-width="1.6"><path d="M4 3l7.2 17.5 2.6-6.2 6.2-2.6L4 3z"/></svg><span class="gemini-cursor-tag"${key ? ` style="background:${hue}"` : ' id="geminiCursorTag"'}>Agent</span>`;
+      document.body.appendChild(el);
+      const c = { el, hue, tag: el.querySelector('.gemini-cursor-tag') };
+      cursors.set(key, c);
+      return c;
     }
+    const virtualCursor = (cursorOf() || {}).el;
+    const dropCursor = (key) => { const c = cursors.get(key); if (!c) return; c.el.classList.remove('visible'); cursors.delete(key); setTimeout(() => c.el.remove(), 240); };
 
     function resolveCursorTarget(act) {
       if (typeof document === 'undefined' || !act) return null;
@@ -942,21 +970,22 @@
       return centerOf($ && $('previewCanvas'));
     }
 
-    async function moveVirtualCursorTo(act, labelText, ms = 220) {
+    async function moveVirtualCursorTo(act, labelText, ms = 220, key = '') {
       // Lệnh dày quá thì mắt không kịp nhìn, bỏ con trỏ cho nhanh
-      if (!virtualCursor || typeof document === 'undefined' || ms < 45) return;
+      const cur = cursorOf(key);
+      if (!cur || ms < 45) return;
       const pt = resolveCursorTarget(act);
       if (!pt) return;
-      const tagEl = document.getElementById('geminiCursorTag');
-      if (tagEl) tagEl.textContent = labelText ? String(labelText).slice(0, 26) : 'Agent';
-      virtualCursor.classList.add('visible');
-      virtualCursor.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
-      virtualCursor.style.transitionDuration = `${ms}ms`;
+      cur.tag.textContent = labelText ? String(labelText).slice(0, 26) : 'Agent';
+      cur.el.classList.add('visible');
+      cur.el.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+      cur.el.style.transitionDuration = `${ms}ms`;
       await waitMs(ms);
       const ripple = document.createElement('div');
       ripple.className = 'gemini-cursor-ripple';
       ripple.style.left = `${pt.x}px`;
       ripple.style.top = `${pt.y}px`;
+      if (key) ripple.style.borderColor = cur.hue;
       document.body.appendChild(ripple);
       setTimeout(() => { try { ripple.remove(); } catch (_) {} }, 460);
     }
@@ -965,7 +994,8 @@
       if (virtualCursor) virtualCursor.classList.remove('visible');
     }
 
-    const hasPendingWork = () => busy || queue.length > 0;
+    const flying = new Map(); // subagent đang chạy: mã -> số lệnh
+    const hasPendingWork = () => busy || queue.length > 0 || flying.size > 0;
 
     function showLiveBanner(text, paused = false) {
       if (!liveBanner) return;
@@ -1028,7 +1058,7 @@
       snap.agentVisual = status === 'paused_timeline' ? 'idle' : agentCtrl.getVisualState();
       snap.agentNote = agentNote(status, snap.resumeInSec);
       snap.guide = agentGuide(ctx.Catalog);
-      if (ctx.room) { snap.rev = ctx.room.sync(ctx.state); snap.reserved = ctx.room.held(); snap.sessions = ctx.room.sessions(); }
+      if (ctx.room) { snap.rev = ctx.room.sync(ctx.state); snap.reserved = ctx.room.held(); snap.sessions = ctx.room.sessions(); const crew = ctx.room.crewList(); if (crew.length) snap.swarm = crew; }
       if (ctx.jobs) snap.jobs = ctx.jobs.list().slice(-12);
       if (global.FrameLabLab) Object.assign(snap, global.FrameLabLab.stateOf());
       return snap;
@@ -1044,13 +1074,24 @@
       publishTimer = setTimeout(publishStateNow, delay);
     }
 
+    // Subagent chỉ cần thấy phần của mình nên đọc ít chữ hơn
+    function stateFor(session) {
+      const st = { ...fullState(), guide: undefined };
+      const lane = ctx.room && ctx.room.lane(session);
+      if (!lane) return st;
+      const inLane = (c) => (!lane.tracks.length || lane.tracks.some((t) => c.track === t || (t.length === 1 && String(c.track).startsWith(t)))) && c.start < lane.to && c.start + c.duration > lane.from;
+      return { ...st, clips: (st.clips || []).filter(inLane) };
+    }
+
     // Phiên của AI gửi lệnh: Claude, Antigravity có mã riêng; Gemini Task ghi tệp thì chung một phiên theo tên
     function whoOf(payload) {
       const clean = global.FrameLabRoom ? global.FrameLabRoom.nameOf : (v, d) => v || d;
       const agent = clean(payload && payload.agent, 'Gemini');
       const session = String((payload && payload.session) || agent).replace(/[^\w .-]/g, '').slice(0, 40) || agent;
-      if (ctx.room) ctx.room.meet(session, agent);
-      return { agent, session };
+      const worker = payload && payload.worker && global.FrameLabRoom ? clean(payload.worker, '') : '';
+      const key = worker ? global.FrameLabRoom.crewId(worker) : '';
+      if (ctx.room) ctx.room.meet(key || session, key ? worker : agent);
+      return { agent, session: key || session, worker: key ? worker : '' };
     }
     const BACK = new Set(['lab', 'view_media', 'review_draft', 'gen_media', 'learn_sample']);
     // Việc không đụng dòng thời gian thì chạy ngoài hàng đợi; trả true nếu đã nhận
@@ -1071,6 +1112,86 @@
       const job = ctx.jobs.start(describeAction(first), (j) => global.FrameLabLab.aside({ ...first }, { job: j, who: who.agent, ctx }), { id, who: who.agent });
       scheduleStatePublish(30);
       job.done.then((r) => write({ type: first.type, ok: true, ...r }), (err) => write({ type: first.type, ok: false, msg: err.message, ...(job.extra || {}) }));
+      return true;
+    }
+
+    // ===== NHIỀU SUBAGENT CÙNG LÚC =====
+    // Tìm tệp, tải, quay cảnh, đưa con trỏ tới chỗ làm: mỗi subagent tự chạy song song.
+    // Chỉ lúc ghi vào dòng thời gian mới lần lượt, mỗi lượt vài phần nghìn giây, nên không giẫm lên nhau
+    const LEAD_ONLY = new Set(['export_video', 'create_project', 'open_project', 'variant', 'undo', 'set_ratio', 'make_video']);
+    const chains = new Map();
+    function crewBanner() {
+      const l = ctx.room.crewList();
+      const at = [...flying.keys()].length;
+      lastStepText = `${at} Agent đang dựng${l.length ? ` · xong ${l.filter((x) => x.state === 'xong').length}/${l.length}` : ''}`;
+      if (!agentCtrl.isPaused()) showLiveBanner(lastStepText, false);
+    }
+    function rest() {
+      if (busy || queue.length || flying.size) return;
+      lastStepText = '';
+      hideVirtualCursor();
+      if (!agentCtrl.isPaused()) { agentCtrl.setEditing(false); hideLiveBanner(); }
+    }
+    async function crewJob(job, who) {
+      const { id, payload } = job;
+      const from = Date.now();
+      const { room } = ctx;
+      const actions = room.dress(who.session, (Array.isArray(payload.actions) ? payload.actions : payload.type ? [payload] : []).filter((a) => a && a.type));
+      const barred = actions.find((a) => LEAD_ONLY.has(String(a.type).toLowerCase()) || (a.type === 'swarm' && a.op !== 'done' && a.op !== 'status'));
+      if (barred) throw new Error(`Subagent không dùng ${barred.type}. Để Agent điều phối làm sau khi mọi phần đã xong`);
+      await agentCtrl.waitIfPaused();
+      agentCtrl.setEditing(true);
+      crewBanner();
+      const early = room.refuse(ctx.state, { session: who.session, rev: payload.rev, actions });
+      if (early) return { ok: false, stale: true, error: early, stateSummary: stateFor(who.session) };
+      const logs = [];
+      const say = (m) => { const c = cursors.get(who.session); if (c) c.tag.textContent = `${who.worker} · ${m}`.slice(0, 40); };
+      const walk = async () => {
+        const seen = actions.filter((a) => !['swarm', 'lessons', 'search_assets', 'list_extras'].includes(a.type)).slice(0, 6);
+        for (const a of seen) { if (agentCtrl.isPaused()) return; await moveVirtualCursorTo(a, `${who.worker} · ${describeAction(a)}`.slice(0, 40), Math.min(260, 1300 / seen.length), who.session); }
+      };
+      const Scene = global.FrameLabBridgeScene;
+      const heavy = async () => {
+        const items = await prepareAssets(ctx.assets, actions, logs, () => {});
+        await Promise.all(actions.map(async (a, i) => {
+          if (String(a.type).toLowerCase() !== 'create_scene' || items[i].error || !Scene || !Scene.prebake) return;
+          try { say('Quay cảnh'); items[i].scene = await Scene.prebake(a, ctx); } catch (err) { items[i].error = String((err && err.message) || err); }
+        }));
+        return items;
+      };
+      // Chỉ xem và tra cứu thì không giữ lượt của ai
+      if (actions.length && actions.every((a) => ['review_scene', 'list_extras', 'search_assets', 'lessons', 'swarm', 'ping'].includes(String(a.type).toLowerCase()))) {
+        const [res] = await Promise.all([executeBridgeActions({ ...ctx, batch: null, renderTimeline: null, renderMediaPanel: null, renderInspector: null, renderPreview: null }, actions, { look: true, stepDelayMs: 0, jobId: id, agent: who.agent, session: who.session, silentToast: true }), walk()]);
+        return { ok: true, failed: res.results.filter((x) => !x.ok).length, logs: res.logs, results: res.results, artifacts: res.artifacts, look: payload.look ? true : undefined, stateSummary: { rev: room.rev() } };
+      }
+      const [items] = await Promise.all([heavy(), walk()]);
+      await agentCtrl.waitIfPaused();
+      return room.enter(who.session, async () => {
+        const no = room.refuse(ctx.state, { session: who.session, rev: payload.rev, actions });
+        if (no) return { ok: false, stale: true, error: no, stateSummary: stateFor(who.session) };
+        agentCtrl.setEditing(true);
+        const res = await executeBridgeActions(ctx, actions, { stepDelayMs: 0, atomic: Boolean(payload.atomic), jobId: id, bridgeDir: job.bridgeDir || bridgeDir, agent: who.agent, session: who.session, ready: { items, logs }, silentToast: true, onStep: (_i, _n, desc) => say(desc) });
+        room.sync(ctx.state, who.session);
+        room.crewDid(who.session, { edit: res.diff && res.diff.changed });
+        return { ok: true, failed: res.results.filter((x) => !x.ok).length, logs: res.logs, results: res.results, refs: res.refs, warnings: res.warnings, tookMs: Date.now() - from, artifacts: res.artifacts, look: payload.look ? true : undefined, stateSummary: stateFor(who.session) };
+      });
+    }
+    function takeCrew(job) {
+      if (!job.payload || !job.payload.worker || !ctx.room) return false;
+      const who = whoOf(job.payload);
+      if (!who.worker) return false;
+      if (!flying.has(who.session) && flying.size >= global.FrameLabRoom.MOST) { api.bridgeWriteResult(job.id, { ok: false, error: `Đang có ${global.FrameLabRoom.MOST} subagent chạy, chờ một phần xong rồi gửi lại` }); return true; }
+      flying.set(who.session, (flying.get(who.session) || 0) + 1);
+      cursorOf(who.session);
+      const last = chains.get(who.session) || Promise.resolve();
+      const run = last.then(() => crewJob(job, who)).catch((err) => ({ ok: false, error: String((err && err.message) || err) })).then((r) => api.bridgeWriteResult(job.id, { ...r, worker: who.worker })).catch(() => {}).then(() => {
+        const n = flying.get(who.session) - 1;
+        if (n > 0) flying.set(who.session, n); else { flying.delete(who.session); chains.delete(who.session); setTimeout(() => { if (!flying.has(who.session)) dropCursor(who.session); }, 1200); }
+        if (flying.size) crewBanner(); else publishAssets();
+        scheduleStatePublish(60);
+        rest();
+      });
+      chains.set(who.session, run);
       return true;
     }
 
@@ -1144,12 +1265,8 @@
       }
 
       busy = false;
-      lastStepText = '';
-      hideVirtualCursor();
-      if (!agentCtrl.isPaused()) {
-        agentCtrl.setEditing(false);
-        hideLiveBanner();
-      }
+      if (flying.size) { hideVirtualCursor(); crewBanner(); }
+      rest();
     }
 
     // Danh mục tài nguyên thành tệp chữ trong thư mục cầu nối; chỉ ghi phần thay đổi
@@ -1184,7 +1301,7 @@
     }
 
     api.onBridgeCommand((cmdJob) => {
-      if (runAside(cmdJob)) return;
+      if (runAside(cmdJob) || takeCrew(cmdJob)) return;
       queue.push(cmdJob);
       if (agentCtrl.isPaused()) {
         if (agentCtrl.getStatus() === 'paused_timeline') {
@@ -1256,6 +1373,7 @@
     createAgentController,
     buildStateSnapshot,
     executeBridgeActions,
+    stay,
     describeAction
   };
 

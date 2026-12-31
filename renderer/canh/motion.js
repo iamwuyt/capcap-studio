@@ -482,6 +482,9 @@
     for (const a of doc.getAnimations ? doc.getAnimations() : []) { try { a.pause(); a.currentTime = t * 1000; } catch (_) { /* hoạt ảnh vô hạn */ } }
     const q = rafs; rafs = [];
     for (const [, fn] of q) { try { fn(t * 1000); } catch (err) { note(err); } }
+    // Cảnh three.js kiểu HyperFrames tự vẽ khi nghe hf-seek
+    win.__hfThreeTime = t;
+    try { win.dispatchEvent(new CustomEvent('hf-seek', { detail: { time: t } })); } catch (err) { note(err); }
     for (const fn of frames) { try { fn(t, Math.min(1, t / cfg.secs)); } catch (err) { note(err); } }
     lastT = t;
   }

@@ -300,12 +300,51 @@ module.exports = async function run() {
     const again = JSON.parse(all).project.variants[1].clips[0].filePath;
     assert(fs.existsSync(again) && again !== pv, `Tệp của bản khác cũng phải đi theo: ${again}`);
 
+    // ===== Chia việc cho subagent, rút kinh nghiệm =====
+    {
+      const r = FrameLabRoom.create({ stamp: (x) => JSON.stringify(x) });
+      const st = { n: 1 };
+      r.sync(st);
+      r.openCrew('A', 'A', [{ worker: 'Phụ đề', tracks: ['T1'] }, { worker: 'Nhạc', tracks: ['A1', 'A2'] }, { worker: 'Đoạn 2', tracks: ['V1'], from: 5, to: 10 }]);
+      const id = FrameLabRoom.crewId('phu de');
+      assert.strictEqual(id, FrameLabRoom.crewId('Phụ đề'));
+      assert.strictEqual(r.dress(id, [{ type: 'add_text' }])[0].track, 'T1');
+      assert.strictEqual(r.dress(FrameLabRoom.crewId('Nhạc'), [{ type: 'add_clip', kind: 'sfx', track: 'A2' }])[0].track, 'A2');
+      assert.deepStrictEqual(r.dress(FrameLabRoom.crewId('Đoạn 2'), [{ type: 'add_clip' }])[0], { type: 'add_clip', track: 'V1', start: 5, inLane: true });
+      no(() => r.openCrew('A', 'A', [{ worker: 'a', tracks: ['T1'] }, { worker: 'b', tracks: ['T'] }]), /cùng chạm/);
+      no(() => r.openCrew('A', 'A', [{ worker: 'a', tracks: ['T1'] }, { worker: 'A', tracks: ['V1'] }]), /tên khác/);
+      no(() => r.openCrew('A', 'A', [{ worker: 'a', tracks: ['T1'] }]), /từ 2 phần/);
+      assert.strictEqual(r.crewList().length, 3, 'Chia sai thì giữ nguyên cách chia cũ');
+      const base = r.rev();
+      st.n = 2; r.sync(st, 'to:nhac');
+      assert.strictEqual(r.refuse(st, { session: id, rev: base, actions: [{ type: 'add_text' }] }), '', 'Phần khác đổi thì không phải làm lại');
+      st.n = 3; r.sync(st, 'user');
+      assert(/người dùng vừa sửa/.test(r.refuse(st, { session: id, rev: base, actions: [{ type: 'add_text' }] })));
+      assert.strictEqual(r.closeCrew(), 3); assert.strictEqual(r.held().length, 0);
+
+      const L = require('../renderer/js/ai-learn');
+      const T = (i, o) => ({ id: i, type: 'text', caption: true, track: 'T1', start: 0, duration: 2, text: 'Xin chào.', fontSize: 30, captionAnim: 'pop', ...o });
+      const kept = { id: 'cu', type: 'text', track: 'T1', start: 9, duration: 1, text: 'x', fontSize: 20 };
+      const made = L.mark([kept], [kept, T('a'), T('b')]);
+      assert.strictEqual(made.size, 2, 'Chỉ nhớ clip AI đụng tới');
+      assert.deepStrictEqual(L.diff(made, [kept, ...made.values()]), []);
+      const d = L.diff(made, [T('a', { fontSize: 44, text: 'XIN CHÀO' }), T('b', { fontSize: 46, captionAnim: 'none', text: 'XIN CHÀO' })]);
+      let l = L.merge(L.merge([], 'mon-an', d), 'mon-an', d);
+      assert(l.every((x) => x.n === 2 && x.form === 'mon-an') && l.some((x) => /cỡ chữ 30 sửa thành 46/.test(x.text)) && l.some((x) => /viết hoa toàn bộ/.test(x.text)));
+      assert.deepStrictEqual(L.pick(l, 'game'), [], 'Dạng khác không nạp nhầm');
+      l = L.note(l, 'chung', 'Đừng dùng nhãn dán khi bán hàng'); l = L.note(l, 'chung', 'Đừng dùng nhãn dán khi bán hàng nhé');
+      assert.strictEqual(l.filter((x) => x.own).length, 1, 'Ghi chú trùng thì gộp');
+      for (const x of ['ngắn', 'xem https://a.b/c nhé', 'api key của tôi là 123']) no(() => L.note(l, 'chung', x));
+      for (let i = 0; i < 90; i++) l = L.note(l, 'game', `Điều số ${i} riêng biệt ${'abcdefghij'[i % 10]}${i * 7} ${i * 13}`);
+      assert(l.filter((x) => x.form === 'game').length <= 40 && L.pick(l, 'game').length <= 12);
+    }
+
     // ===== Hướng dẫn cho AI =====
     ALLOWED.filter((a) => !['capture_snapshot', 'open_project'].includes(a)).forEach((a) => assert(ACTIONS.includes(a), `Hướng dẫn thiếu lệnh ${a}`));
     assert(guide('1').includes('HỎI TRƯỚC RỒI DỰNG') && ACTIONS.includes('rev cũ'));
     assert(Book.LIST.length >= 6 && Book.LIST.every((x) => x.id && x.name && x.text.length > 900 && !/https?:/.test(x.text)));
     const html = fs.readFileSync(path.join(__dirname, '..', 'renderer', 'index.html'), 'utf8');
-    ['ai-core', 'agent-room', 'so-tay', 'lab-bridge', 'ai-kho'].forEach((f) => assert(html.includes(`js/${f}.js`), f));
+    ['ai-core', 'agent-room', 'ai-learn', 'so-tay', 'lab-bridge', 'ai-kho'].forEach((f) => assert(html.includes(`js/${f}.js`), f));
     ['btnJobs', 'btnLinkAll', 'variantBar', 'btnConnectClaude', 'agentBridgePathInput'].forEach((i) => assert(html.includes(`id="${i}"`), i));
   } finally { fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); }
   console.log('  OK Phòng AI, nối AI, nhiều AI, việc nền, chi phí, gu, công thức, video mẫu, kỹ năng');

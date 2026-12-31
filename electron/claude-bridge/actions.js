@@ -71,6 +71,14 @@ VIỆC LÂU: thêm "background": true cạnh actions thì chạy nền (chỉ ch
 
 NHIỀU AI CÙNG DỰNG: ghi "agent" (tên), "session" (mã phiên cố định) và "rev" (số rev trong state.json lúc đọc) cạnh actions. App chạy lần lượt; rev cũ thì trả stale: true kèm clips mới để làm lại. reserve {tracks: ["T1"] | from, to, minutes}: giữ lớp hoặc khoảng giây cho mình, AI khác sửa vào sẽ bị trả lại; release {} để thôi giữ
 
+
+NHIỀU SUBAGENT (tới 10 con trỏ chạy cùng lúc): dùng khi video dài, nhiều phần độc lập, hoặc người dùng yêu cầu làm nhanh. Việc nhỏ thì làm một mình, đỡ tốn lượt
+1. Agent điều phối dựng khung chung trước (tỷ lệ, lời đọc, thứ tự cảnh), rồi swarm {op: "open", parts: [{worker: "Phụ đề", tracks: ["T1"], task: "..."}, {worker: "Đoạn 1", tracks: ["V1", "V2", "F1"], from: 0, to: 8, task: "..."}, ...], minutes}. Các phần không được chung cả lớp lẫn khoảng giây; app trả workers kèm brief viết sẵn
+2. Giao mỗi brief cho một subagent chạy song song (Swarm, subagent hoặc agent manager của Antigravity; subagent của Claude). Mỗi subagent ghi "worker": tên phần cạnh actions, có con trỏ và làn riêng, tự tìm tệp, tải, quay cảnh cùng lúc; app ghi vào dòng thời gian không giẫm nhau. Không mở được subagent thì một AI gửi nhiều lệnh song song, mỗi lệnh một worker
+3. Subagent xong thì swarm {op: "done", note}. Agent điều phối xem swarm {}, đủ hết thì swarm {op: "close"}, review_video, sửa chỗ nối, hỏi người dùng. Chỉ Agent điều phối được xuất, đổi dự án, undo, make_video
+
+KINH NGHIỆM: lessons {form: "mã dạng video"}: đọc trước khi dựng, trả những điều người dùng từng sửa ở đúng dạng đó (mã xem list_extras {kind: "form"}, hoặc "chung"). lessons {form, note: "một câu"}: ghi khi người dùng chê, sửa ý hoặc tự chỉnh lại. App cũng tự so bản bạn dựng với bản họ sửa. state.json có userUndid thì họ vừa bỏ cả loạt sửa, hỏi vì sao rồi ghi lại
+
 BẢN DỰNG KHÁC NHAU: variant {op: "new", name}: chép bản đang mở thành bản mới và sửa trên bản đó, bản cũ giữ nguyên · {op: "open", name} · {op: "list"} · {op: "remove", name}. compare_variants {}: ảnh ghép của từng bản để người dùng chọn. Muốn đưa 2-3 phương án thì tạo mỗi phương án một bản
 NHẬN GU: channel {name}: chọn kênh cho dự án (xem list_extras {kind: "channel"}); state.json có channel thì theo đúng phông, màu, kiểu chữ, nhịp, nhạc, nên và không nên trong đó
 CÔNG THỨC: save_recipe {name}: lưu cách dựng đang có · apply_recipe {recipe, media: [mediaId...], texts: []}: dựng lại cách đó với tư liệu khác
@@ -92,7 +100,7 @@ const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 
   'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
   'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat',
   'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style',
-  'lab', 'view_media', 'review_draft', 'job', 'reserve', 'release', 'variant', 'compare_variants', 'channel', 'save_recipe', 'apply_recipe', 'learn_sample', 'apply_sample'];
+  'lab', 'view_media', 'review_draft', 'job', 'reserve', 'release', 'variant', 'compare_variants', 'channel', 'save_recipe', 'apply_recipe', 'learn_sample', 'apply_sample', 'swarm', 'lessons'];
 
 // Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
 const guide = (version) => `# Điều khiển FrameLab Studio ${version} qua thư mục này

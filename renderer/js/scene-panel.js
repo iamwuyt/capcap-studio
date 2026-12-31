@@ -286,6 +286,7 @@
         F.plan = p; F.row = -1;
         return p.blank ? (F.brief.trim() ? 'Chưa gắn AI nên dùng khung mẫu, bấm từng cảnh để sửa chữ' : 'Đã có khung mẫu, bấm từng cảnh để sửa chữ') : `Đã lập ${p.scenes.length} cảnh`;
       }
+      C().state.project.form = F.form;
       const r = await Studio.film({ ...F.plan, style: F.style || F.plan.style }, { voice: F.voice, music: F.music, subs: F.subs }, run);
       setTimeout(() => C().reviewWithUser(r.made, F.brief || form.name), 50);
       return r.bad.length ? `Đã dựng ${r.secs}s. ${r.bad.slice(0, 2).join('. ')}` : `Đã dựng ${r.secs}s`;

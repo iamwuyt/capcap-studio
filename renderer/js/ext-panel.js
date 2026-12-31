@@ -52,6 +52,7 @@
   Lists.LINKS.forEach((x) => LIST.push({ id: `noi-${x.id}`, name: x.name, g: 'noi', line: x.line, repo: x.repo, by: x.by, desc: x.desc, ic: IC[x.id], tool: `noi-${x.id}`, on: () => Gen.servers().some((s) => s.live && s.name === x.name) }));
   // Phần dành cho AI: bảng ở ai-kho.js
   [
+    ['kinh-nghiem', 'Rút kinh nghiệm', 'AI nhớ chỗ bạn sửa', '<path d="M4 12a8 8 0 1 1 2.500 5.800"/><path d="M4 20v-4h4"/><path d="M12 8v4l3 2"/>', 'Bạn sửa bản AI dựng, app ghi lại theo dạng video để lần sau AI làm đúng hơn. Mọi AI dùng chung.'],
     ['nhan-vat', 'Nhân vật, sản phẩm', 'Giữ đúng ngoại hình', '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.6-4 3-6 6-6s5.400 2 6 6"/><path d="M15.500 6.500h5.500v5.500h-5.500z"/>', 'Đặt tên, tả ngắn, chọn ảnh mẫu rồi nhắc @Tên khi tạo ảnh, video.'],
     ['kenh', 'Gu của kênh', 'Phông, màu, nhịp, nhạc', '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>', 'Mỗi kênh một gu. App học từ các bản bạn bấm Chấp nhận, AI dựng theo.'],
     ['cong-thuc', 'Công thức dựng', 'Lưu cách dựng, thay tư liệu', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>', 'Lưu bản đang dựng thành công thức rồi dựng lại với ảnh, video khác.'],

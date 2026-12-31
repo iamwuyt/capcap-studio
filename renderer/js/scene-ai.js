@@ -86,7 +86,7 @@
   const canWrite = () => C().aiReady('scene');
   const canSee = () => C().aiReady('vision');
   const needWrite = () => { if (!canWrite()) throw new Error('Chưa gắn API Key cho AI. Mở Cài đặt AI để gắn, hoặc dùng cảnh mẫu'); };
-  const askText = async (p) => (await C().callAi('scene', (cfg) => C().api.generateText({ ...cfg, prompt: p.prompt, systemInstruction: p.system }))).text;
+  const askText = async (p) => (await C().callAi('scene', (cfg) => C().api.generateText({ ...cfg, prompt: p.prompt, systemInstruction: p.system }), { tokens: root.FrameLabAIRouter.guess(p.prompt, p.system) })).text;
   const see = async (dataUrl, prompt) => { if (!canSee() || !dataUrl) return ''; try { return String((await C().callAi('vision', (cfg) => C().api.analyzeFrame({ ...cfg, imageBase64: dataUrl, prompt }))).text || ''); } catch (_) { return ''; } };
   const spec = (o) => {
     const [w, h] = o.w && o.h ? [o.w, o.h] : size();

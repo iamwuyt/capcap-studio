@@ -13,6 +13,8 @@ const LIB = { 'motion.js': path.join(APP, 'renderer', 'canh', 'motion.js'), 'thr
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
 const CSP = ["default-src 'none'", `script-src 'unsafe-inline' 'unsafe-eval' canh://${HOST}/lib/`, "style-src 'unsafe-inline'", `img-src canh://${HOST}/anh/ data: blob:`, `font-src canh://${HOST}/phong/ data:`, `connect-src canh://${HOST}/anh/ data: blob:`, "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'", "worker-src 'none'", "media-src 'none'"].join('; ');
 
+// Phông hay gặp trong cảnh nước ngoài nhưng thiếu dấu tiếng Việt: thay bằng phông gần giống có đủ dấu
+const LIKE = { 'Inter Tight': 'Inter', Geist: 'Inter', 'Helvetica Neue': 'Inter', Poppins: 'Montserrat', Outfit: 'Lexend', Sora: 'Lexend', Gabarito: 'Lexend', 'DM Sans': 'Be Vietnam Pro', Lato: 'Be Vietnam Pro', 'IBM Plex Sans': 'Be Vietnam Pro', 'Bebas Neue': 'Oswald', Caveat: 'Patrick Hand', 'Permanent Marker': 'Patrick Hand', 'Instrument Serif': 'Playfair Display', Newsreader: 'Lora', 'Space Mono': 'JetBrains Mono', 'Courier Prime': 'JetBrains Mono', 'Geist Mono': 'JetBrains Mono', 'Pixelify Sans': 'VT323', 'Press Start 2P': 'VT323' };
 const scenes = new Map(); // mã -> { doc, images, fonts }
 const files = new Map(); // mã tệp -> đường dẫn trên máy, chỉ tệp được giao cho cảnh
 let deps = { ffmpeg: () => '', fonts: () => ({}) };
@@ -53,18 +55,21 @@ function tidy(html) {
 }
 
 function compose(scene) {
-  const t = tidy(scene.html);
+  // Cảnh trong kho mẫu đã được dọn sẵn và rất dài: giữ nguyên, không quét lại từng chữ
+  const t = scene.raw ? { html: scene.html, bodyAttr: '', notes: [] } : tidy(scene.html);
   const { w, h } = scene;
   const text = t.html;
-  const all = deps.fonts();
-  const used = Object.entries(all).filter(([name]) => new RegExp(`['",:\\s]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['",;\\s]`, 'i').test(text));
+  const own = deps.fonts();
+  const all = { ...Object.fromEntries(Object.entries(LIKE).filter(([, b]) => own[b]).map(([a, b]) => [a, own[b]])), ...own };
+  const lower = scene.raw ? text.toLowerCase() : '';
+  const used = Object.entries(all).filter(([name]) => (!scene.raw || lower.includes(name.toLowerCase())) && new RegExp(`['",:\\s]${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}['",;\\s]`, 'i').test(text));
   const faces = used.map(([name, file]) => `@font-face{font-family:'${name}';src:url('canh://${HOST}/phong/${fileToken(file)}');font-weight:100 900;font-display:block}`).join('');
   const images = {};
   const list = (scene.images || []).filter((f) => f && fs.existsSync(f.filePath || f)).slice(0, 40);
   list.forEach((f, i) => { const url = `canh://${HOST}/anh/${fileToken(f.filePath || f)}`; images[f.name || `anh${i + 1}`] = url; images[`anh${i + 1}`] = url; });
   // Cảnh viết src="anh1" hoặc "assets/ten.png" đều trỏ được tới ảnh đã giao
   const byName = (raw) => { const k = decodeURIComponent(String(raw).trim()).split(/[\\/]/).pop(); return images[k] || images[k.replace(/\.\w+$/, '')] || (/^anh\d+/i.test(k) && images[k.toLowerCase().replace(/\.\w+$/, '')]) || null; };
-  const body = text.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, a, q, v) => { if (/^(data:|canh:|blob:)/i.test(v)) return m; const u = byName(v); return u ? `${a}${q}${u}${q}` : m; })
+  const body = scene.raw ? text : text.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, a, q, v) => { if (/^(data:|canh:|blob:)/i.test(v)) return m; const u = byName(v); return u ? `${a}${q}${u}${q}` : m; })
     .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, v) => { if (/^(data:|canh:|blob:|#)/i.test(v)) return m; const u = byName(v); return u ? `url("${u}")` : m; });
   const cfg = { w, h, secs: scene.secs, fps: scene.fps, seed: scene.seed || 7, images };
   const bodyStyle = (/style\s*=\s*"([^"]*)"/i.exec(t.bodyAttr) || /style\s*=\s*'([^']*)'/i.exec(t.bodyAttr) || [])[1] || '';
@@ -80,8 +85,8 @@ function clean(p) {
   const h = even(clampN(p.h, 64, 4096, 1920));
   const html = String(p.html || '');
   if (!html.trim()) throw new Error('Cảnh chưa có nội dung');
-  if (html.length > 900000) throw new Error('Cảnh quá lớn');
-  return { html, w, h, secs: clampN(p.secs, 0.2, 120, 5), fps: clampN(p.fps, 10, 60, 30), images: p.images || [], seed: clampN(p.seed, 1, 1e6, 7) };
+  if (html.length > (p.raw ? 8e6 : 900000)) throw new Error('Cảnh quá lớn');
+  return { html, raw: Boolean(p.raw), w, h, secs: clampN(p.secs, 0.2, 120, 5), fps: clampN(p.fps, 10, 60, 30), images: p.images || [], seed: clampN(p.seed, 1, 1e6, 7) };
 }
 // Đăng ký cảnh để khung xem trước mở được bằng địa chỉ canh://
 function open(p) {
@@ -118,52 +123,58 @@ function attach(electron) {
   lab.seal(own, /^(canh|data|blob|devtools):/);
 }
 
-// Một cửa sổ chụp dùng lại cho nhiều cảnh, tự đóng khi rảnh
-let stage = null;
-let idle = null;
-async function getStage(electron) {
-  clearTimeout(idle);
-  if (stage && !stage.isDestroyed() && !stage.webContents.isCrashed()) return stage;
+// Vài cửa sổ chụp dùng lại cho nhiều cảnh, tự đóng khi rảnh. Nhiều Agent cùng dựng thì mỗi cảnh một cửa sổ
+const ROOMS = Math.max(1, Math.min(4, Number(process.env.FRAMELAB_CANH) || Math.floor(require('os').cpus().length / 3)));
+const rooms = Array.from({ length: ROOMS }, () => ({ win: null, idle: null, busy: false, stop: null }));
+const waits = [];
+async function getStage(electron, room) {
+  clearTimeout(room.idle);
+  if (room.win && !room.win.isDestroyed() && !room.win.webContents.isCrashed()) return room.win;
   const win = new electron.BrowserWindow({ show: false, width: 1080, height: 1080, frame: false, transparent: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, partition: PART, backgroundThrottling: false, disableDialogs: true, spellcheck: false } });
   lab.sealWindow(win);
   win.webContents.setFrameRate(120);
   win.webContents.debugger.attach('1.3');
-  stage = win;
+  room.win = win;
   return win;
 }
-function rest() { clearTimeout(idle); idle = setTimeout(close, 45000); if (idle.unref) idle.unref(); }
-function close() {
-  clearTimeout(idle);
-  const win = stage;
-  stage = null;
+function rest(room) { clearTimeout(room.idle); room.idle = setTimeout(() => shut(room), 45000); if (room.idle.unref) room.idle.unref(); }
+function shut(room) {
+  clearTimeout(room.idle);
+  const { win } = room;
+  room.win = null;
   if (!win || win.isDestroyed()) return;
   // Mã lặp vô tận làm tiến trình vẽ đứng hẳn: tắt tiến trình đó trước rồi mới bỏ cửa sổ
   try { win.webContents.debugger.detach(); } catch (_) { /* đã rời */ }
   try { win.webContents.forcefullyCrashRenderer(); } catch (_) { /* đã tắt */ }
   setTimeout(() => { if (!win.isDestroyed()) win.destroy(); }, 400);
 }
+const close = () => rooms.forEach(shut);
 
-let line = Promise.resolve();
-let cancelNow = null;
-// Cảnh chụp lần lượt; việc bị treo quá lâu thì đóng cửa sổ và báo lỗi chứ không giữ hàng đợi
-const queue = (fn) => { const run = line.then(fn, fn); line = run.catch(() => {}); return run; };
-const within = (p, ms, msg) => new Promise((resolve, reject) => { const t = setTimeout(() => { close(); reject(new Error(msg)); }, ms); p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
+// Hết cửa sổ rảnh thì xếp hàng; việc bị treo quá lâu thì đóng cửa sổ và báo lỗi chứ không giữ hàng đợi
+async function queue(fn) {
+  let room = rooms.find((x) => !x.busy);
+  if (room) room.busy = true; else room = await new Promise((r) => waits.push(r));
+  try { return await fn(room); } finally { const next = waits.shift(); if (next) next(room); else room.busy = false; }
+}
+// Máy vẽ 3D bằng CPU chậm hơn nhiều: FRAMELAB_CHAM nới thời gian chờ khi kiểm thử
+const SLOW = Math.max(1, Number(process.env.FRAMELAB_CHAM) || 1);
+const within = (room, p, ms, msg) => new Promise((resolve, reject) => { const t = setTimeout(() => { shut(room); reject(new Error(msg)); }, ms * SLOW); p.then((v) => { clearTimeout(t); resolve(v); }, (e) => { clearTimeout(t); reject(e); }); });
 
-async function mount(electron, p) {
+async function mount(electron, p, room) {
   const scene = clean(p);
   const id = `v${(++seq).toString(36)}`;
   const made = compose(scene);
   scenes.set(id, made);
-  const win = await getStage(electron);
+  const win = await getStage(electron, room);
   const d = win.webContents.debugger;
   const cdp = (m, a) => d.sendCommand(m, a);
   const state = { stopped: false };
-  cancelNow = () => { state.stopped = true; };
-  await within(win.loadURL(`canh://${HOST}/canh/${id}`), 20000, 'Cảnh mở quá lâu, có thể mã bị lặp vô tận').catch((err) => { if (/ERR_ABORTED|ERR_BLOCKED/.test(err.message)) { close(); throw new Error('Cảnh cố mở trang khác nên đã bị chặn'); } throw err; });
+  room.stop = () => { state.stopped = true; };
+  await within(room, win.loadURL(`canh://${HOST}/canh/${id}`), 20000, 'Cảnh mở quá lâu, có thể mã bị lặp vô tận').catch((err) => { if (/ERR_ABORTED|ERR_BLOCKED/.test(err.message)) { shut(room); throw new Error('Cảnh cố mở trang khác nên đã bị chặn'); } throw err; });
   await cdp('Emulation.setDeviceMetricsOverride', { width: scene.w, height: scene.h, deviceScaleFactor: 1, mobile: false });
   await cdp('Emulation.setDefaultBackgroundColorOverride', { color: { r: 0, g: 0, b: 0, a: 0 } });
   const call = async (code, ms = 15000) => {
-    const r = await within(cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }), ms, 'Cảnh chạy quá lâu, có thể mã bị lặp vô tận');
+    const r = await within(room, cdp('Runtime.evaluate', { expression: code, awaitPromise: true, returnByValue: true }), ms, 'Cảnh chạy quá lâu, có thể mã bị lặp vô tận');
     if (r.exceptionDetails) throw new Error((r.exceptionDetails.exception && r.exceptionDetails.exception.description || r.exceptionDetails.text || 'Cảnh lỗi').split('\n')[0].slice(0, 200));
     return r.result.value;
   };
@@ -171,15 +182,15 @@ async function mount(electron, p) {
   if (!info) throw new Error('Cảnh không mở được');
   const shot = async (t, scale = 1, format = 'png') => {
     await call(`CANH.seek(${Number(t) || 0})`);
-    const r = await within(cdp('Page.captureScreenshot', { format, ...(format === 'png' ? { optimizeForSpeed: true } : { quality: 95 }), fromSurface: true, clip: { x: 0, y: 0, width: scene.w, height: scene.h, scale } }), 20000, 'Máy không chụp được cảnh này');
+    const r = await within(room, cdp('Page.captureScreenshot', { format, ...(format === 'png' ? { optimizeForSpeed: true } : { quality: 95 }), fromSurface: true, clip: { x: 0, y: 0, width: scene.w, height: scene.h, scale } }), 20000, 'Máy không chụp được cảnh này');
     return Buffer.from(r.data, 'base64');
   };
-  return { scene, info, call, shot, state, notes: made.notes, done() { scenes.delete(id); cancelNow = null; rest(); } };
+  return { scene, info, call, shot, state, notes: made.notes, done() { scenes.delete(id); room.stop = null; rest(room); } };
 }
 
 // Chụp vài mốc kèm kết quả soi lỗi, dùng cho AI tự xem lại
-const look = (electron, p) => queue(async () => {
-  const m = await mount(electron, p);
+const look = (electron, p) => queue(async (room) => {
+  const m = await mount(electron, p, room);
   try {
     const { secs } = m.scene;
     const times = (Array.isArray(p.times) && p.times.length ? p.times : [0.04, 0.2, 0.4, 0.6, 0.8, 0.98].map((k) => k * secs)).map((t) => clampN(t, 0, secs, 0)).slice(0, 12);
@@ -197,8 +208,8 @@ const look = (electron, p) => queue(async () => {
 });
 
 // Chụp trọn cảnh thành video: nền trong suốt ra webm, nền kín ra mp4
-const bake = (electron, p, onProgress = () => {}) => queue(async () => {
-  const m = await mount(electron, p);
+const bake = (electron, p, onProgress = () => {}) => queue(async (room) => {
+  const m = await mount(electron, p, room);
   let ff = null;
   let out = '';
   try {
@@ -206,7 +217,7 @@ const bake = (electron, p, onProgress = () => {}) => queue(async () => {
     const total = Math.max(1, Math.round(secs * fps));
     const clear = p.transparent !== false;
     fs.mkdirSync(p.dir, { recursive: true });
-    out = path.join(p.dir, `${String(p.name || 'Canh').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'Canh'}_${Date.now()}.${clear ? 'webm' : 'mp4'}`);
+    out = path.join(p.dir, `${String(p.name || 'Canh').replace(/[^\p{L}\p{N} _-]/gu, '').slice(0, 40).trim() || 'Canh'}_${Date.now()}${++seq}.${clear ? 'webm' : 'mp4'}`);
     ff = spawn(deps.ffmpeg(), ['-y', '-v', 'error', '-f', 'image2pipe', '-framerate', String(fps), '-c:v', clear ? 'png' : 'mjpeg', '-i', '-', '-an', ...(clear
       ? ['-vf', `${color709.FROM_RGB},format=yuva420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-b:v', '0', '-crf', '18', '-deadline', 'realtime', '-cpu-used', '5', '-row-mt', '1', '-auto-alt-ref', '0']
       : ['-vf', `scale=in_color_matrix=bt601:in_range=pc:out_color_matrix=bt709:out_range=tv,format=yuv420p,${color709.MARK}`, ...color709.TAGS, '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '14', '-movflags', '+faststart']), out], { windowsHide: true });
@@ -231,6 +242,6 @@ const bake = (electron, p, onProgress = () => {}) => queue(async () => {
     throw err;
   } finally { m.done(); }
 });
-const cancel = () => { if (cancelNow) cancelNow(); };
+const cancel = () => rooms.forEach((x) => { if (x.stop) x.stop(); });
 
-module.exports = { scheme, setup, attach, open, look, bake, cancel, close, _test: { tidy, compose, clean, serve, scenes, files, CSP } };
+module.exports = { scheme, setup, attach, open, look, bake, cancel, close, LIKE, _test: { tidy, compose, clean, serve, scenes, files, CSP } };

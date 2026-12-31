@@ -47,6 +47,18 @@
     return rep;
   }
 
+  // Vẽ, soi và quay sẵn một cảnh, chưa đụng dòng thời gian: nhiều subagent làm cùng lúc
+  async function prebake(act, ctx) {
+    const o = await build(act, null, () => {});
+    const extra = {};
+    const artifacts = { snapshots: [] };
+    if (o.own) {
+      const rep = await report(o, extra, act, ctx.api, artifacts);
+      if (rep.failed || (rep.errors || []).length) throw new Error(`Cảnh chưa chạy được: ${rep.errors[0]}`);
+    }
+    return { o, extra, snapshots: artifacts.snapshots, item: await Studio.bake(o, nameOf(act, o), quiet) };
+  }
+
   // Đặt tệp vừa tạo lên dòng thời gian; quiet: các khóa đã dùng để tạo, không phải thuộc tính clip
   const USED = ['html', 'template', 'values', 'v', 'brief', 'ask', 'style', 'secs', 'transparent', 'images', 'shot', 'name', 'times', 'addToTimeline', 'start', 'after', 'before', 'duration', 'track', 'platform', 'kind', 'model', 'prompt', 'ratio', 'extra', 'mode', 'voice', 'server', 'tool', 'args', 'takes', 'scenes', 'op', 'file', 'as', 'words', 'count'];
   function put(item, act, h, over, what) {
@@ -58,11 +70,12 @@
     const start = at !== undefined ? at : (over || sound ? state.currentTime : v1.reduce((m, c) => Math.max(m, c.start + c.duration), 0));
     const busy = v1.some((c) => start < c.start + c.duration - 0.02 && start + item.duration > c.start + 0.02);
     const track = act.track || (sound ? undefined : over || busy ? h.ctx.freeOverlayTrack(start, item.duration) : 'V1');
-    h.ctx.addMediaToTimeline(item.id, start, track);
+    h.ctx.addMediaToTimeline(item.id, start, track, Boolean(act.inLane));
     const c = state.clips.find((x) => x.id === state.selectedClipId);
     if (!c) return;
     const skip = Object.fromEntries(USED.map((k) => [k, undefined]));
     Edit.apply(state, c, { ...act, ...skip, start }, h.notes, true);
+    root.FrameLabGeminiBridge.stay(state, c, act);
     h.logs.push(`Đã thêm ${what} "${item.name}" lên ${c.track} tại ${Edit.r3(c.start)}s, dài ${Edit.r3(c.duration)}s`);
   }
 
@@ -152,6 +165,7 @@
       } else {
         const form = act.form ? (Forms.formById.get(act.form) || Forms.FORMS.find((f) => Forms.plain(f.name).includes(Forms.plain(act.form)))) : null;
         if (act.form && !form) { fail(`Không có dạng "${act.form}", tra bằng list_extras {kind: "form"}`); return; }
+        if (form) state.project.form = form.id;
         if (!Studio.canWrite()) { fail('App chưa gắn AI nên không tự lập phân cảnh. Hãy gửi scenes do bạn viết'); return; }
         if (!text(act.brief).trim()) { fail('Cần brief: chủ đề và ý chính'); return; }
         plan = await Studio.plan({ form: form ? form.id : '', brief: text(act.brief), style: act.style, secs: act.secs, voice: Boolean(act.voice) }, run2);
@@ -161,6 +175,13 @@
       if (r.bad.length) notes.push(...r.bad);
       Object.assign(result, { start: r.start, secs: r.secs, scenes: plan.scenes.map((s) => ({ kind: s.kind, tpl: s.tpl, secs: s.secs })) });
       logs.push(`Đã dựng ${plan.scenes.length} cảnh, ${r.secs}s`);
+      return;
+    }
+    if (h.baked && t === 'create_scene') {
+      Object.assign(result, h.baked.extra);
+      artifacts.snapshots.push(...h.baked.snapshots);
+      history();
+      put(h.baked.item, act, h, h.baked.o.clear, `cảnh`);
       return;
     }
     const target = act.clipId || act.where || act.index !== undefined ? Edit.targets(state, act)[0] : (t === 'update_scene' ? state.clips.find((c) => c.id === state.selectedClipId) : null);
@@ -208,5 +229,5 @@
       guide: guide()
     };
   }
-  root.FrameLabBridgeScene = { TYPES, run, guide, files };
+  root.FrameLabBridgeScene = { TYPES, run, prebake, guide, files };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -6746,7 +6746,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     }
   }
 
-  function getAiCandidates(featureId) {
+  function getAiCandidates(featureId, waitable = false) {
     recomputeAiAssignments();
     const allModels = ['gemini', 'groq', 'claude'].flatMap((provider) => (state.aiConfig[`${provider}Key`]
       ? (state.aiConfig.discoveredModels[provider] || []).map((m) => ({ ...m, provider }))
@@ -6757,6 +6757,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
     const assign = state.aiConfig.assignments[featureId] || {};
     const first = list.filter((c) => c.provider === assign.provider && c.id === assign.model);
+    if (waitable) return [...first, ...list.filter((c) => !first.includes(c))].filter((c) => !c.spent).sort((a, b) => Number(a.exhausted) - Number(b.exhausted));
     const rest = list.filter((c) => !first.includes(c) && !c.exhausted);
     return [...first.filter((c) => !c.exhausted), ...rest, ...first.filter((c) => c.exhausted)];
   }
@@ -6767,7 +6768,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   }
 
   // Gọi AI cho một tính năng; chỉ lỗi 429 và 503 mới đánh dấu model và xoay sang model kế tiếp
-  async function callAi(featureId, call) {
+  const aiPacer = Router.createPacer();
+  async function callAi(featureId, call, { tokens = 1000, onWait, halted } = {}) {
     const queue = getAiCandidates(featureId);
     // Whisper trên máy: dùng khi người dùng chọn, hoặc khi chưa gắn key nào
     if (featureId === 'stt' && ExtPanel && ExtPanel.whisperReady() && (state.settings.sttLocal || !queue.length)) {
@@ -6779,19 +6781,14 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       openModal('aiModal');
       throw new Error('Chưa có model AI phù hợp. Hãy gắn Gemini hoặc Groq API Key và bấm Kiểm tra kết nối.');
     }
-    let lastErr = null;
-    for (const cand of queue) {
-      const cfg = { provider: cand.provider, model: cand.id, apiKey: state.aiConfig[`${cand.provider}Key`] };
-      const res = await call(cfg);
-      if (res && res.ok) {
-        await recordAiUsage(cfg.provider, cfg.model, res.rateLimit || null);
-        return { ...res, usedModel: cfg.model };
-      }
-      lastErr = Object.assign(new Error((res && res.error) || 'Không gọi được AI'), { status: res && res.status, retryAfter: res && res.retryAfter });
-      if (!Router.isRotatableStatus(lastErr.status)) throw lastErr;
-      await markAiBlocked(cfg.provider, cfg.model, lastErr);
-    }
-    throw lastErr;
+    // Model đang nghỉ ngắn vẫn giữ trong danh sách để chờ, chỉ bỏ model hết lượt cả ngày
+    const pool = getAiCandidates(featureId, true);
+    const { res, used } = await aiPacer.run(pool.length ? pool : queue, async (cand) => {
+      const got = await call({ provider: cand.provider, model: cand.id, apiKey: state.aiConfig[`${cand.provider}Key`] });
+      if (got && got.ok) await recordAiUsage(cand.provider, cand.id, got.rateLimit || null);
+      return got;
+    }, { cost: () => tokens, onWait, halted, onBusy: (cand, err) => markAiBlocked(cand.provider, cand.id, err) });
+    return { ...res, usedModel: used.id };
   }
 
   const captionSize = () => CaptionSplit.get(state.settings.captionSize);
@@ -6877,12 +6874,13 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   }
 
   // ===== AI FEATURE RUNNERS =====
-  async function runAutoCaptions() {
-    const log = $('captionStatusLog');
+  // Agent gọi thì bảng Chú thích có thể chưa mở nên các ô của bảng không có
+  async function runAutoCaptions({ agent = false } = {}) {
+    const log = $('captionStatusLog') || {};
     try {
       const clip = getSelectedClip() || state.clips.find((c) => c.type === 'video' || c.type === 'audio');
       if (!clip || !clip.filePath) {
-        return showToast('Hãy chọn một clip video hoặc âm thanh trên dòng thời gian');
+        throw new Error('Hãy chọn một clip video hoặc âm thanh trên dòng thời gian');
       }
       log.textContent = 'Đang tách âm thanh bằng FFmpeg...';
       const extracted = await api.extractAudio({
@@ -6891,7 +6889,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         durationSec: clip.duration * (clip.speed || 1)
       });
 
-      const lang = $('sttLangSelect').value;
+      const lang = $('sttLangSelect') ? $('sttLangSelect').value : (state.settings.sttLang || 'vi');
       const res = await callAi('stt', (cfg) => {
         log.textContent = `Đang chép lời bằng ${cfg.provider.toUpperCase()} / ${cfg.model}...`;
         return api.transcribeAudio({ ...cfg, audioPath: extracted.audioPath, language: lang });
@@ -6903,25 +6901,29 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       renderPreview();
       log.textContent = `Hoàn tất: đã thêm ${made} dòng phụ đề vào track T1.`;
       showToast(`Đã tạo ${made} dòng phụ đề tự động`);
+      return made;
     } catch (err) {
+      if (agent) throw err;
       log.textContent = `Lỗi: ${err.message}`;
       showToast(err.message);
     }
   }
 
+  // Trong lúc chờ AI người dùng có thể đã sang tab khác
+  const scriptOut = (t) => { const o = $('aiScriptOutput'); if (o) o.value = t; };
   async function runScriptAi() {
     const prompt = $('aiScriptPrompt').value.trim();
     if (!prompt) return showToast('Hãy nhập yêu cầu nội dung');
     try {
-      $('aiScriptOutput').value = 'Đang gọi AI...';
+      scriptOut('Đang gọi AI...');
       const res = await callAi('script', (cfg) => api.generateText({
         ...cfg,
         systemPrompt: 'Bạn là biên tập viên video ngắn chuyên nghiệp. Trả lời ngắn gọn bằng tiếng Việt, chia từng dòng rõ ràng để làm phụ đề hoặc tiêu đề video.',
         prompt
       }));
-      $('aiScriptOutput').value = res.text || '';
+      scriptOut(res.text || '');
     } catch (err) {
-      $('aiScriptOutput').value = `Lỗi: ${err.message}`;
+      scriptOut(`Lỗi: ${err.message}`);
     }
   }
 
@@ -6935,7 +6937,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         prompt: 'Phân tích ngắn gọn khung hình video này bằng tiếng Việt và gợi ý 1 tiêu đề thu hút để đặt lên video.'
       }));
       setActiveTab('text');
-      $('aiScriptOutput').value = res.text || '';
+      scriptOut(res.text || '');
       showToast('Đã phân tích xong khung hình hiện tại');
     } catch (err) {
       showToast(err.message);
@@ -7284,6 +7286,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const spent = (Date.now() - exportRun.startedAt) / 1000;
     endExportRun('done');
     exportRun.outputPath = outputPath;
+    leaveEdits();
     $('exportProgressLabel').textContent = `Đã xuất xong · ${formatMmSs(spent)}`;
     $('exportProgressPct').textContent = '100%';
     $('exportProgressFill').style.width = '100%';
@@ -7567,8 +7570,14 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
   }
 
+  // Tới điểm dừng: so chỗ người dùng đã sửa sau AI để rút kinh nghiệm
+  const leaveEdits = () => { if (window.FrameLabLab) window.FrameLabLab.settle(); };
+  // Dự án khác thì AI Editor bắt đầu hội thoại mới
+  const freshChat = () => { const c = window.FrameLabLab && window.FrameLabLab.context(); if (c && c.room) c.room.closeCrew(); if (aiEditorCtrl && aiEditorCtrl.reset) aiEditorCtrl.reset(); };
   function loadProjectIntoEditor(data, filePath = '', more = null) {
     if (more && more.fonts) Fonts.setMine(more.fonts);
+    leaveEdits();
+    freshChat();
     ProjectTools.reset();
     lostMedia.clear();
     exitSourcePreview(true);
@@ -7601,6 +7610,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   }
 
   function createNewProjectAndEnter(ratio = null) {
+    leaveEdits();
+    freshChat();
     exitSourcePreview(true);
     ProjectTools.reset();
     state.smartCuts = [];
@@ -7641,6 +7652,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     if (state.clips.length > 0 || state.mediaLibrary.length > 0) {
       await saveCurrentProjectSilently();
     }
+    leaveEdits();
     $('homeScreen').classList.add('open');
     if (aiEditorCtrl) aiEditorCtrl.hideAll();
     if (geminiBridgeCtrl) geminiBridgeCtrl.scheduleStatePublish(100);
@@ -8042,14 +8054,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const watchVideo = async (videoPath, prompt) => {
       const list = getAiCandidates('vision').filter((c) => c.provider === 'gemini' && !/gemma/i.test(c.id)).slice(0, 3);
       if (!list.length) throw new Error('Chưa có key Gemini để nghe và xem video');
-      let last = null;
-      for (const c of list) {
-        const res = await api.lab.watch({ provider: 'gemini', model: c.id, apiKey: state.aiConfig.geminiKey, videoPath, prompt });
-        if (res && res.ok) { await recordAiUsage('gemini', c.id, null); return res; }
-        last = res;
-        if (res && Router.isRotatableStatus(res.status)) await markAiBlocked('gemini', c.id, Object.assign(new Error(res.error), res));
-      }
-      throw new Error((last && last.error) || 'Gemini chưa xem được video');
+      const { res } = await aiPacer.run(list, async (c) => { const got = await api.lab.watch({ provider: 'gemini', model: c.id, apiKey: state.aiConfig.geminiKey, videoPath, prompt }); if (got && got.ok) await recordAiUsage('gemini', c.id, null); return got; }, { cost: () => 12000, onBusy: (c, err) => markAiBlocked('gemini', c.id, err) });
+      return res;
     };
     const settleAt = async (t) => { await getPlayback().prepare(t, 2500); await new Promise((r) => setTimeout(r, 30)); };
     // Mỗi bản dựng giữ riêng các bước hoàn tác của nó trong lúc mở app
@@ -8092,6 +8098,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         pushHistory,
         recordAiUsage,
         markAiBlocked,
+        pacer: aiPacer,
         addTextClip,
         addBgmTrackToTimeline,
         cutRangeOnTimeline,
@@ -8176,7 +8183,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
     $('winMin').addEventListener('click', () => api && api.minimize());
     $('winMax').addEventListener('click', () => api && api.toggleMaximize());
-    $('winClose').addEventListener('click', async () => { if (!api) return; await flushAutosave().catch(() => {}); api.closeWindow(); });
+    $('winClose').addEventListener('click', async () => { if (!api) return; leaveEdits(); await flushAutosave().catch(() => {}); api.closeWindow(); });
 
     $('btnMenu').addEventListener('click', (e) => {
       e.stopPropagation();
@@ -8705,6 +8712,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         pushHistory('Trước khi hoàn tác Gemini');
         state.clips = JSON.parse(JSON.stringify(state.geminiDiffBase));
         state.geminiDiffBase = null;
+        if (window.FrameLabLab.context()) window.FrameLabLab.rejected();
         renderTimeline(); renderMediaPanel(); renderInspector(); renderPreview();
       }
       $('geminiDiffBar')?.classList.remove('open');

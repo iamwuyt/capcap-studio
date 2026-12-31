@@ -292,6 +292,38 @@ assert.strictEqual(qAuto[0].used, 12, 'Phai doc dung so luot dung tu object {use
 const qDeep = AiEd.buildRotationQueue(mockAiCfg, aiRouter, 'deep');
 assert.strictEqual(qDeep[0].model, 'gemini-2.5-flash', 'Che do deep phai uu tien Gemini Flash');
 
+// Giữ nhịp gọi AI: không vượt giới hạn mỗi phút, hết chỗ thì xoay hoặc chờ
+const pacerTest = (async () => {
+  let t = 0;
+  const slept = [];
+  const mk = () => aiRouter.createPacer({ now: () => t, sleep: async (ms) => { slept.push(ms); t += ms; } });
+  const lite = { provider: 'gemini', model: 'gemini-3.1-flash-lite-preview' };
+  const flash = { provider: 'gemini', model: 'gemini-2.5-flash' };
+  const at = [];
+  const p = mk();
+  for (let i = 0; i < 40; i++) await p.run([lite], async () => { at.push(t); t += 200; return { ok: true }; });
+  for (const x of at) assert(at.filter((y) => y >= x && y < x + 60000).length <= 15, 'Vượt 15 lượt một phút');
+  assert(slept.length > 0, 'Phải chờ chứ không bắn dồn');
+  // Model đầu báo 429 thì xoay sang model sau, không báo lỗi
+  const q = mk();
+  const r = await q.run([lite, flash], async (c) => (c === lite ? { ok: false, status: 429, retryAfter: 30, error: 'quota' } : { ok: true, text: 'a' }));
+  assert(r.used === flash && r.res.text === 'a');
+  // Chỉ có một model: chờ đúng retryAfter rồi gọi lại
+  const s = mk(); let n = 0; const from = t;
+  assert((await s.run([lite], async () => (++n === 1 ? { ok: false, status: 429, retryAfter: 12, error: 'quota' } : { ok: true }))).res.ok);
+  assert(n === 2 && t - from >= 12000 && t - from < 16000, `${n} ${t - from}`);
+  // Hết lượt cả ngày thì báo ngay, sai key thì không thử lại
+  let k = 0; const day = await s.run([flash], async () => { k++; return { ok: false, status: 429, error: 'limit per day' }; }).catch((e) => e);
+  assert(day.status === 429 && k === 1);
+  k = 0; const bad = await mk().run([lite, flash], async () => { k++; return { ok: false, status: 400, error: 'API key not valid' }; }).catch((e) => e);
+  assert(/API key/.test(bad.message) && k === 1);
+  // Lời nhắc dài hơn giới hạn token của Groq thì bỏ qua model đó
+  const g = { provider: 'groq', model: 'llama-3.3-70b-versatile' };
+  assert.strictEqual(mk().delay(g, 9000), Infinity); assert.strictEqual(mk().delay(g, 3000), 0);
+  // Trả lời sai mẫu thì xin lại một lần
+  k = 0; assert((await mk().run([lite], async () => (++k === 1 ? { ok: false, bad: true, error: 'x' } : { ok: true }))).res.ok);
+})();
+pacerTest.catch((e) => { console.error(e); process.exit(1); });
 const qGroq = AiEd.buildRotationQueue(mockAiCfg, aiRouter, 'groq');
 assert.strictEqual(qGroq[0].model, 'llama-3.3-70b-versatile', 'Che do groq phai uu tien Groq Llama 3.3');
 

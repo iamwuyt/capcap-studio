@@ -152,6 +152,70 @@
     return counts[key];
   }
 
+  // ===== GIỮ NHỊP GỌI AI =====
+  // Mỗi model miễn phí có giới hạn lượt và token trong một phút. Tự đếm trước khi gọi: model còn chỗ thì dùng ngay,
+  // mọi model đều đầy thì chờ đúng số giây cần thiết, không bắn dồn rồi báo lỗi
+  const MINUTE = 61000;
+  const tokensIn = (t) => { const m = /^([\d.]+)\s*([KM])?$/i.exec(String(t || '').trim()); return m ? Number(m[1]) * (/k/i.test(m[2] || '') ? 1000 : /m/i.test(m[2] || '') ? 1e6 : 1) : Infinity; };
+  const guess = (...texts) => Math.ceil(texts.reduce((n, t) => n + String(t || '').length, 0) / 2.8) + 600;
+  function createPacer({ now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), most = 150000 } = {}) {
+    const past = new Map(); // model -> [{ at, tokens }]
+    const rest = new Map(); // model -> nghỉ tới lúc nào
+    const idOf = (c) => usageKey(c.provider, c.model || c.id);
+    const recent = (k) => { const l = (past.get(k) || []).filter((x) => now() - x.at < MINUTE); past.set(k, l); return l; };
+    // Còn phải chờ bao lâu; Infinity là yêu cầu quá dài so với model này
+    function delay(c, tokens = 0) {
+      const q = getModelQuotaInfo(c.provider, c.model || c.id);
+      const k = idOf(c);
+      const until = Math.max(rest.get(k) || 0, Number(c.blockedUntil) || 0);
+      let wait = Math.max(0, until - now());
+      const l = recent(k);
+      const calls = q.rpm ? Math.max(1, q.rpm - (q.rpm > 4 ? 1 : 0)) : Infinity;
+      if (l.length >= calls) wait = Math.max(wait, l[l.length - calls].at + MINUTE - now());
+      const cap = tokensIn(q.tpm) * 0.9;
+      if (tokens > cap) return Infinity;
+      let sum = l.reduce((n, x) => n + x.tokens, 0);
+      for (const x of l) { if (sum + tokens <= cap) break; sum -= x.tokens; wait = Math.max(wait, x.at + MINUTE - now()); }
+      return wait;
+    }
+    // list: xếp sẵn model tốt trước. call(c) trả { ok, status, error, retryAfter }
+    async function run(list, call, { cost = () => 0, onWait = () => {}, onBusy = async () => {}, halted = () => false } = {}) {
+      const begun = now();
+      const out = new Set();
+      const fails = new Map();
+      let last = null;
+      for (let i = 0; i < 24; i++) {
+        const rows = list.filter((c) => !out.has(idOf(c))).map((c) => ({ c, wait: delay(c, cost(c)) })).filter((x) => x.wait < Infinity);
+        if (!rows.length) break;
+        const pick = rows.find((x) => x.wait <= 1500) || rows.reduce((a, b) => (b.wait < a.wait ? b : a));
+        if (pick.wait > 0) {
+          if (now() - begun + pick.wait > most) { last = last || Object.assign(new Error('Các model AI miễn phí đang hết lượt trong phút này, thử lại sau ít phút'), { status: 429 }); break; }
+          const to = now() + pick.wait;
+          while (now() < to) { if (halted()) throw new Error('Đã dừng'); onWait(Math.ceil((to - now()) / 1000)); await sleep(Math.min(1000, Math.max(20, to - now()))); }
+          onWait(0);
+          if (delay(pick.c, cost(pick.c)) > 0) continue; // lượt khác vừa lấy mất chỗ
+        }
+        if (halted()) throw new Error('Đã dừng');
+        const k = idOf(pick.c);
+        recent(k).push({ at: now(), tokens: cost(pick.c) });
+        const res = await call(pick.c);
+        if (res && res.ok) { fails.delete(k); return { res, used: pick.c, tried: i + 1 }; }
+        const status = Number(res && res.status) || 0;
+        last = Object.assign(new Error((res && res.error) || 'Không gọi được AI'), { status, retryAfter: res && res.retryAfter });
+        const n = (fails.get(k) || 0) + 1;
+        fails.set(k, n);
+        if (isRotatableStatus(status)) {
+          const rec = markModelBlocked({}, pick.c.provider, pick.c.model || pick.c.id, last, now());
+          if (rec.exhausted || n >= 4) out.add(k); else rest.set(k, now() + (Number(last.retryAfter) > 0 ? Number(last.retryAfter) * 1000 + 500 : status === 503 ? 4000 * n : 20000 * n));
+          await onBusy(pick.c, last);
+        } else if (status === 404 || status === 413 || (res && res.bad && n >= 2)) out.add(k);
+        else if (!(res && res.bad)) throw last;
+      }
+      throw last || new Error('Yêu cầu quá dài so với model miễn phí đang có. Gắn thêm Gemini API Key để dùng');
+    }
+    return { delay, run };
+  }
+
   // Groq Free Tier làm mới lúc 00:00 UTC (07:00 giờ Việt Nam)
   function getGroqDayKey(dateObj = new Date()) {
     return dateObj.toISOString().slice(0, 10);
@@ -311,6 +375,8 @@
           rpd: limit,
           usedToday: used,
           exhausted,
+          blockedUntil: Number(rec.blockedUntil) || 0,
+          spent: Boolean(rec.exhausted && blocked) || (limit !== null && limit !== undefined && used >= limit),
           score: baseScore > 0 ? effectiveScore : 0
         };
       })
@@ -385,6 +451,8 @@
     usageKey,
     isRotatableStatus,
     markModelBlocked,
+    createPacer,
+    guess,
     formatQuotaLabel,
     getCandidatesForFeature,
     autoAssignModels

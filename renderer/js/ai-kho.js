@@ -207,7 +207,26 @@
     all(bar, '[data-ver]', 'click', (b) => openVer(b.dataset.ver));
   }
 
-  Tools.add([castTool, chanTool, recipeTool, skillTool, bookTool, labTool, verTool]);
+  // ===== RÚT KINH NGHIỆM =====
+  const learnTool = {
+    id: 'kinh-nghiem', g: 9, name: 'Rút kinh nghiệm', hand: true, go: '', actions: [],
+    opts: own('bh', () => {
+      const { FORMS, GROUPS } = root.FrameLabForms;
+      const form = Lab.formOf();
+      const n = {};
+      Lab.know['bai-hoc'].forEach((x) => { n[x.form] = (n[x.form] || 0) + 1; });
+      const opt = (id, name) => `<option value="${id}" ${id === form ? 'selected' : ''}>${esc(name)}${n[id] ? ` (${n[id]})` : ''}</option>`;
+      const list = Lab.know['bai-hoc'].filter((x) => x.form === form).sort((a, b) => b.at - a.at);
+      return `<div class="tool-field"><label>Dạng video này</label><select class="select-input" data-form>${opt('chung', 'Chung')}${GROUPS.map((g, i) => `<optgroup label="${esc(g)}">${FORMS.filter((f) => f.g === i).map((f) => opt(f.id, f.name)).join('')}</optgroup>`).join('')}</select></div>
+        <div class="ai-rows">${list.map((x) => `<div><span class="ai-name" title="${esc(x.text)}">${esc(x.text)}</span>${copyBtn(x.id)}${xBtn(x.id)}</div>`).join('') || '<div class="lib-empty">Chưa có</div>'}</div>`;
+    }, (el, _v, redo) => {
+      all(el, '[data-form]', 'change', (x) => { const p = C().state.project; if (x.value === 'chung') delete p.form; else p.form = x.value; Lab.context().saveCurrentProjectSilently(); redo(); });
+      all(el, '[data-copy]', 'click', safely((b) => copy(Lab.know['bai-hoc'].find((x) => x.id === b.dataset.copy).text)));
+      all(el, '[data-del]', 'click', safely(async (b) => { await Lab.keep('bai-hoc', Lab.know['bai-hoc'].filter((x) => x.id !== b.dataset.del)); redo(); }));
+    })
+  };
+
+  Tools.add([learnTool, castTool, chanTool, recipeTool, skillTool, bookTool, labTool, verTool]);
 
   // ===== VIỆC CHẠY NỀN Ở THANH TIÊU ĐỀ =====
   let raf = 0;

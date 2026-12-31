@@ -3,12 +3,12 @@
 const fs = require('fs');
 const path = require('path');
 
-const KV = ['kenh', 'cong-thuc', 'nhan-vat', 'ky-nang'];
+const KV = ['kenh', 'cong-thuc', 'nhan-vat', 'ky-nang', 'bai-hoc'];
 const fileOf = (dir, name) => { if (!KV.includes(name)) throw new Error('Không có mục này'); return path.join(dir, `${name}.json`); };
 const load = (dir, name) => { try { const v = JSON.parse(fs.readFileSync(fileOf(dir, name), 'utf8')); return Array.isArray(v) ? v : []; } catch (_) { return []; } };
 function save(dir, name, list) {
   if (!Array.isArray(list)) throw new Error('Dữ liệu không hợp lệ');
-  const text = JSON.stringify(list.slice(0, 200), null, 1);
+  const text = JSON.stringify(list.slice(0, name === 'bai-hoc' ? 1200 : 200), null, 1);
   if (text.length > 2e7) throw new Error('Kho quá lớn');
   fs.mkdirSync(dir, { recursive: true });
   const file = fileOf(dir, name);
