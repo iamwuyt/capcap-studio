@@ -153,6 +153,23 @@ async function run(bin, dir, p, onProgress = () => {}) {
   return { ok: true, filePath: out };
 }
 
+// ===== Bộ nhớ đệm: người đã tách, khuôn mặt đã tìm =====
+function keep(dir, outDir, p) {
+  if (Array.isArray(p.has)) return { ok: true, lost: p.has.filter((f) => !fs.existsSync(String(f))) };
+  const ext = /^(webm|png|json)$/.test(p.ext || '') ? p.ext : 'webm';
+  const st = fs.statSync(String(p.src));
+  const file = path.join(dir, `nguoi_${crypto.createHash('sha1').update(JSON.stringify([path.resolve(String(p.src)), st.size, Math.round(st.mtimeMs), p.key])).digest('hex').slice(0, 20)}.${ext}`);
+  if (p.from || p.bytes || p.data) {
+    fs.mkdirSync(dir, { recursive: true });
+    if (p.from) {
+      if (path.dirname(path.resolve(String(p.from))) !== path.resolve(outDir)) throw new Error('Tệp không hợp lệ');
+      try { fs.renameSync(p.from, file); } catch (_) { fs.copyFileSync(p.from, file); fs.rm(p.from, { force: true }, () => {}); }
+    } else fs.writeFileSync(file, p.data ? JSON.stringify(p.data) : Buffer.from(p.bytes));
+  }
+  if (!fs.existsSync(file)) return { ok: true, filePath: '' };
+  try { return { ok: true, filePath: file, data: ext === 'json' ? JSON.parse(fs.readFileSync(file, 'utf8')) : null }; } catch (_) { return { ok: true, filePath: '' }; }
+}
+
 // Âm thanh thô để tách giọng, tìm nhịp
 async function pcm(bin, p) {
   const rate = n(p.rate, 8000, 48000, 44100);
@@ -211,4 +228,4 @@ async function listImages(dir) {
   return { ok: true, files };
 }
 
-module.exports = { listImages, framesOpen, framesNext, sinkOpen, sinkFrame, sinkEnd, close, run, buildArgs, pcm, model, cancel: (token) => close(`t${token}`) };
+module.exports = { listImages, keep, framesOpen, framesNext, sinkOpen, sinkFrame, sinkEnd, close, run, buildArgs, pcm, model, cancel: (token) => close(`t${token}`) };

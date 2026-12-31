@@ -975,7 +975,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       const cur = list.find((x) => x.id === view.extra.tpl);
       if (cur) {
         const slots = cur.clips.filter((c) => ctx.isSlot(c));
-        const texts = cur.clips.filter((c) => c.type === 'text' && !c.wave);
+        const texts = cur.clips.filter((c) => c.type === 'text' && !c.wave && !(c.art && c.art.kind === 'orbit'));
         const media = view.extra.tplMedia || [];
         return `<div class="tool-hint">${esc(cur.name)}</div>
           <button type="button" class="btn-secondary" data-do="tplmedia">Chọn ${slots.length} ảnh, video${media.length ? ` (${media.length})` : ''}</button>
@@ -1013,6 +1013,13 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       ctx.toast(/Đã dừng|Đã hủy xuất/.test(err.message) ? 'Đã dừng' : err.message);
     } finally { job = null; paintJob(); rerender(); }
   }
+  // Việc nền của app (tách người trước khi xuất) mượn thanh tiến độ của tab Công cụ; đang có việc thì chạy chung
+  async function asJob(id, fn) {
+    if (job) return fn();
+    job = { id, note: 'Đang chuẩn bị', value: null, stopped: false };
+    rerender();
+    try { return await fn(); } finally { job = null; rerender(); }
+  }
   // Agent chạy công cụ: trả lời nhắn hoặc ném lỗi, không mở hộp chọn tệp, vùng chọn lấy từ region
   async function call(id, values = {}, act = 'run', region = null) {
     const tool = byId.get(id);
@@ -1025,6 +1032,8 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     rerender();
     try {
       const v = valuesOf(tool);
+      // Lựa chọn dở dang của người dùng trong bảng không được lẫn vào lệnh của Agent
+      if (tool.fresh) (tool.opts || []).forEach((o) => { if (o.def !== undefined) v[o.key] = Array.isArray(o.def) ? o.def.slice() : o.def; });
       (tool.opts || []).forEach((o) => { if (values[o.key] !== undefined) v[o.key] = o.t === 'rng' ? Math.max(o.min, Math.min(o.max, Number(values[o.key]) || o.min)) : values[o.key]; });
       const wrong = (tool.opts || []).find((o) => ['seg', 'sel'].includes(o.t) && values[o.key] !== undefined && !o.list.some(([k]) => String(k) === String(values[o.key])));
       if (wrong) throw new Error(`${wrong.key} chỉ nhận ${wrong.list.map(([k]) => k).slice(0, 20).join(', ')}`);
@@ -1046,7 +1055,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
         else if (['txt', 'col'].includes(o.t)) options[o.key] = label || 'chữ';
         else if (o.agent) options[o.key] = o.agent;
       });
-      return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || undefined };
+      return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || t.region || undefined };
     }).filter((x) => w.every((q) => flat(JSON.stringify(x)).includes(q)));
   };
   function halt() {
@@ -1169,7 +1178,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return res;
   }
   root.FrameLabTools = {
-    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, saveCanvas, commit, place, newId, cutTime, askAi, hearWords, ensureInside, esc, field, icon },
+    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, saveCanvas, pickFile, captions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
     add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
     renderForm,
     onExt: (d) => { if (job && job.onExt) job.onExt(d); },

@@ -68,6 +68,7 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     model: (name) => ipcRenderer.invoke('mt:model', name),
     save: (p) => ipcRenderer.invoke('mt:save', p),
     pick: (kind) => ipcRenderer.invoke('mt:pick', kind),
+    keep: (p) => ipcRenderer.invoke('mt:keep', p),
     resolve: (p) => ipcRenderer.invoke('mt:resolve', p),
     onProgress: (cb) => ipcRenderer.on('mt:progress', (_e, d) => cb(d))
   },

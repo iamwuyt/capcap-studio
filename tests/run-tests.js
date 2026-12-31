@@ -1264,6 +1264,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./nhac-unit')();
   await require('./du-an-unit')();
   await require('./anh-unit')();
+  await require('./lop-unit')();
   await require('./gen-unit')();
   await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });

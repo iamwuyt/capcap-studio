@@ -7,7 +7,7 @@
   // Kéo giãn riêng bề rộng, bề cao khi tắt Thu phóng đồng nhất
   const stretchOf = (c) => (c.uniformScale === false ? [c.stretchX, c.stretchY].map((v) => Math.max(0.1, Math.min(3, (Number(v) || 100) / 100))) : [1, 1]);
   const isStretched = (c) => stretchOf(c).some((v) => Math.abs(v - 1) > 0.001);
-  const isPainted = (c) => Boolean(c && c.type === 'text' && (isStretched(c) || c.behind || isWave(c) || (c.follow && c.follow.path && c.follow.path.length)));
+  const isPainted = (c) => Boolean(c && c.type === 'text' && (isStretched(c) || c.behind || c.art || isWave(c) || (c.follow && c.follow.path && c.follow.path.length)));
 
   // Vị trí tại thời điểm t: cộng độ dời của vật so với lúc bắt đầu bám. Tọa độ đường đi tính theo phần của khung hình
   function at(c, localT, W, H) {

@@ -470,6 +470,9 @@ ipcMain.handle('mt:save', safely(async ({ name, ext, bytes, from }) => {
   if (from) { if (!isInside(toolTmpDir(), from)) throw new Error('Tệp không hợp lệ'); fs.copyFileSync(from, filePath); fs.rmSync(from, { force: true }); } else fs.writeFileSync(filePath, Buffer.from(bytes));
   return { ok: true, filePath, probe: ext === 'cube' ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) };
 }));
+// Bộ nhớ đệm cho việc nặng (người đã tách, khuôn mặt đã tìm): khóa gồm tệp nguồn, đổi tệp là tính lại.
+// { has: [tệp] } hỏi tệp nào đã mất · { src, key, ext } tìm · thêm from, bytes hoặc data để cất
+ipcMain.handle('mt:keep', safely(async (p) => mediaTools.keep(mediaCacheDir(), toolOutDir(), p || {})));
 ipcMain.handle('mt:pick', safely(async (kind) => {
   const KINDS = { images: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp', 'gif']], glb: ['Mô hình 3D', ['glb']], srt: ['Phụ đề', ['srt', 'vtt', 'txt']], table: ['Bảng', ['xlsx', 'csv', 'tsv', 'txt']], image: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp']], media: ['Ảnh và video', ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v']] };
   const [name, extensions] = KINDS[kind] || KINDS.image;
