@@ -1,0 +1,77 @@
+name: Thử bộ cài
+
+on:
+  push:
+    branches: [thu-bo-cai]
+    paths-ignore: ['**.md', LICENSE, .gitignore]
+  workflow_dispatch:
+
+concurrency: thu-bo-cai
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Chọn số phiên bản
+        # Số trong package.json đã phát hành rồi thì tăng số cuối của bản mới nhất
+        run: |
+          LATEST=$(gh release list --limit 1 --exclude-drafts --json tagName --jq '.[0].tagName // ""')
+          VERSION=$(LATEST="$LATEST" node -e "
+            const { compareSemver, parseSemver } = require('./electron/updater-service');
+            const pkg = require('./package.json').version;
+            const last = process.env.LATEST.replace(/^v/, '');
+            const [a, b, c] = parseSemver(last);
+            console.log(!last || compareSemver(pkg, last) > 0 ? pkg : [a, b, c + 1].join('.'));
+          ")
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          echo "Phiên bản $VERSION"
+      - run: npx electron-builder --win --x64 --publish never -c.extraMetadata.version=$VERSION -c.extraMetadata.shellId=$(node scripts/shell-id.js)
+      - name: Đóng gói cập nhật nhẹ và mở thử
+        run: |
+          node scripts/build-light.js "$VERSION"
+          node tests/light-boot.js dist/win-unpacked/FrameLab.exe "$(node scripts/build-light.js 99.0.0 thu)" 99.0.0
+      - name: Cài đè lên bản CapCap cũ
+        # Phải sang thư mục FrameLab, gỡ sạch thư mục và lối tắt CapCap
+        run: |
+          gh release download v1.33.0 -p CapCap-Setup-1.33.0.exe -D "$RUNNER_TEMP"
+          P="$(cygpath "$LOCALAPPDATA")/Programs"; D="$(cygpath "$USERPROFILE")/Desktop"
+          MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/CapCap-Setup-1.33.0.exe" /S /currentuser
+          ls "$P/CapCap/CapCap.exe" "$D"
+          MSYS_NO_PATHCONV=1 "dist/FrameLab-Setup-$VERSION.exe" /S /currentuser
+          ls "$P" "$D" "$P/FrameLab/FrameLab.exe" "$D/FrameLab.lnk"
+          test ! -e "$P/CapCap" && test ! -e "$D/CapCap.lnk"
+      - name: Bấm tay từng trang
+        shell: pwsh
+        run: |
+          $p = "$env:LOCALAPPDATA\Programs"
+          Start-Process "$p\FrameLab\Uninstall FrameLab.exe" -ArgumentList '/S','/currentuser' -Wait; Start-Sleep 15
+          Start-Process "$env:RUNNER_TEMP\CapCap-Setup-1.33.0.exe" -ArgumentList '/S','/currentuser' -Wait
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          New-Item -ItemType Directory anh | Out-Null
+          function Chup($n) { $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds; $m = New-Object Drawing.Bitmap $b.Width, $b.Height; [Drawing.Graphics]::FromImage($m).CopyFromScreen(0, 0, 0, 0, $m.Size); $m.Save("$pwd\anh\$n.png") }
+          $s = New-Object -ComObject WScript.Shell
+          Start-Process (Get-ChildItem dist\FrameLab-Setup-*.exe | Where-Object Name -notmatch blockmap).FullName
+          Start-Sleep 12; Chup 1
+          $s.AppActivate('FrameLab Setup'); $s.SendKeys('{ENTER}'); Start-Sleep 3; Chup 2
+          $s.AppActivate('FrameLab Setup'); $s.SendKeys('{ENTER}'); Start-Sleep 90; Chup 3
+          Get-ChildItem $p, "$env:USERPROFILE\Desktop" | Select-Object FullName
+          if (!(Test-Path "$p\FrameLab\FrameLab.exe") -or (Test-Path "$p\CapCap")) { exit 1 }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: anh, path: anh }
