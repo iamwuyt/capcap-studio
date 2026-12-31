@@ -1026,6 +1026,8 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     rerender();
     try {
       const v = valuesOf(tool);
+      // Lựa chọn dở dang của người dùng trong bảng không được lẫn vào lệnh của Agent
+      if (tool.fresh) (tool.opts || []).forEach((o) => { if (o.def !== undefined) v[o.key] = Array.isArray(o.def) ? o.def.slice() : o.def; });
       (tool.opts || []).forEach((o) => { if (values[o.key] !== undefined) v[o.key] = o.t === 'rng' ? Math.max(o.min, Math.min(o.max, Number(values[o.key]) || o.min)) : values[o.key]; });
       const wrong = (tool.opts || []).find((o) => ['seg', 'sel'].includes(o.t) && values[o.key] !== undefined && !o.list.some(([k]) => String(k) === String(values[o.key])));
       if (wrong) throw new Error(`${wrong.key} chỉ nhận ${wrong.list.map(([k]) => k).slice(0, 20).join(', ')}`);

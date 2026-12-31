@@ -76,8 +76,10 @@
   }
   // Tách nốt phần người còn thiếu của những lớp đã bật Sau người
   async function ready(side) {
-    if (!C() || !S().clips.some(Core.wantsPerson)) return 0;
+    if (!C()) return 0;
+    if (!S().clips.some(Core.wantsPerson)) { sync(); return 0; }
     await look();
+    sync();
     let n = 0;
     for (let i = 0; i < 400; i++) {
       const left = Core.missing(S().clips, mapTime, Lop.live);
@@ -280,7 +282,9 @@
     s.clips = s.clips.filter((c) => !(c.art && c.art.kind === 'frame'));
     if (d.logo) C().addMediaItems([{ name: `Logo ${d.name}`, filePath: d.logo, type: 'image', probe: d.probe }]);
     const dur = Math.max(1, C().total());
-    return C().addText({ text: d.name, name: `Khung ${d.name}`.slice(0, 26), start: 0, duration: dur, fontFamily: d.font || 'Be Vietnam Pro', art: { kind: 'frame', style: d.style || 'thanh', sub: d.sub || '', logoPath: d.logo || '', color: d.color || '#ff3b5c', bar: d.bar !== false, full: true } });
+    // Chừa T1 cho phụ đề, khung nằm trên cùng
+    const track = `T${Math.max(1, ...s.clips.filter((c) => c.type === 'text').map((c) => Number(c.track.slice(1)) || 1)) + 1}`;
+    return C().addText({ track, text: d.name, name: `Khung ${d.name}`.slice(0, 26), start: 0, duration: dur, fontFamily: d.font || 'Be Vietnam Pro', art: { kind: 'frame', style: d.style || 'thanh', sub: d.sub || '', logoPath: d.logo || '', color: d.color || '#ff3b5c', bar: d.bar !== false, full: true } });
   }
 
   // ===== 52. CHỮ TRÁNH MẶT =====
@@ -883,7 +887,7 @@
     }
   };
   const moods = () => [...new Set(Library.MUSIC.map((x) => x.cat))];
-  Tools.add([
+  const LIST = [
     { id: 'sau-nguoi', g: 0, name: 'Lớp sau người', icon: IC.back, opts: [K.QUALITY], actions: [['run', 'Đặt sau người'], ['off', 'Đưa ra trước']], run: (v, act) => setBack(C().selected(), act !== 'off', v.q) },
     { id: 'anh-quay', g: 0, name: 'Ảnh quay quanh người', icon: IC.orbit, opts: [pics('images', ['image'], 'Ảnh'), rng('count', 'Số ảnh', 1, 12, 5), rng('size', 'Cỡ', 5, 60, 22, '%'), rng('secs', 'Mỗi vòng', 1, 20, 6, 's'), rng('radius', 'Bán kính', 10, 90, 38, '%'), rng('tilt', 'Độ nghiêng', 0, 80, 22, '%'), rng('len', 'Độ dài', 2, 30, 6, 's'), seg('dir', 'Chiều', [['phai', 'Sang phải'], ['trai', 'Sang trái']]), chk('round', 'Bo góc, đổ bóng', true), chk('follow', 'Đi theo người', false), K.QUALITY], run: orbitAround },
     { id: 'nguoi-nho', g: 0, name: 'Người thu nhỏ', icon: IC.pip, opts: [seg('shape', 'Khung', [['tron', 'Tròn'], ['bo', 'Bo góc'], ['nguoi', 'Cắt nền']]), seg('at', 'Vị trí', Core.CORNERS, 'duoi-phai'), rng('size', 'Cỡ', 18, 70, 34, '%'), { ...col('color', 'Màu viền', '#ffffff'), when: (v) => v.shape !== 'nguoi' }, { ...seg('when', 'Lúc nào', [['broll', 'Khi có b-roll'], ['cau', 'Theo câu']]), now: false }, { ...lines('lines'), when: (v) => v.when === 'cau' }, { ...pics('media', ['image', 'video'], 'B-roll'), when: (v) => v.when === 'cau' }, { ...K.QUALITY, when: (v) => v.shape === 'nguoi' }], run: shrink },
@@ -940,7 +944,8 @@
       commit('Khung kênh', () => putFrame(d));
       return 'Đã đặt khung kênh';
     } }
-  ]);
+  ];
+  Tools.add(LIST.map((t) => ({ ...t, fresh: true })));
 
   // Thuộc tính cho Agent sửa thẳng trên clip
   if (root.FrameLabBridgeEdit) {

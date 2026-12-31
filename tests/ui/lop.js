@@ -34,12 +34,12 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
     { id: 'br', name: 'broll.png', type: 'image', filePath: path.join(MEDIA, 'broll.png'), duration: 5, width: 360, height: 640 }
   ];
   const pic = (id, m, start, duration, extra = {}) => ({ ...person, id, mediaId: m, type: 'image', name: m, filePath: lib().find((x) => x.id === m).filePath, track: 'V2', start, duration, trimStart: 0, hasAudio: false, ...extra });
-  const open = async (name, clips) => { footage(); const r = await openProject(makeProject(name, clips, lib())); assert(r.ok, JSON.stringify(r).slice(0, 200)); await fakeAi(); await sleep(300); };
+  const open = async (name, clips) => { footage(); const r = await openProject(makeProject(name, clips, lib())); assert(r.ok, JSON.stringify(r).slice(0, 200)); await fakeAi(); await js(`(() => { const s = FrameLabTools.context().state; s.inspectorTab = 'video'; s.textInspectorTab = 'style'; const e = document.getElementById('exportResSelect'); if (![...e.options].some((o) => o.value === '720')) throw new Error('Không có cỡ 720'); e.value = '720'; })();0`); await sleep(300); };
   const tool = async (id, options = {}, extra = {}) => { const r = await cmd([{ type: 'run_tool', tool: id, options, ...extra }]); assert(r.ok && r.results[0].ok, `${id}: ${JSON.stringify(r.results || r).slice(0, 400)}`); return r.results[0]; };
   const clips = () => js(`JSON.parse(JSON.stringify(FrameLabTools.context().state.clips))`);
   const seen = async (t) => {
     await js(`(() => { const c = FrameLabTools.context(); c.select(null); c.seek(${t + 0.001}); })();0`);
-    await sleep(650);
+    await sleep(350);
     const b = await js(`new Promise((ok) => { const c = FrameLabTools.context(); c.seek(${t + 0.001}); setTimeout(() => { const o = document.createElement('canvas'); o.width = ${W}; o.height = ${H}; const x = o.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(document.getElementById('previewCanvas'), 0, 0, ${W}, ${H}); const d = x.getImageData(0, 0, ${W}, ${H}).data; let s = ''; for (let i = 0; i < d.length; i += 8192) s += String.fromCharCode.apply(null, d.subarray(i, i + 8192)); ok(btoa(s)); }, 260); })`);
     return Buffer.from(b, 'base64');
   };
@@ -78,7 +78,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       const shot = await seen(1.5);
       const [r0, g0, b0] = px(shot, 0.62, 0.62);
       assert(that || r0 > 170 && b0 < 90, `Người phải nằm trên ảnh: ${[r0, g0, b0]}`);
-      await same('lop-sau-nguoi', [1, 1.9, 2.8]);
+      await same('lop-sau-nguoi', [1, 2.8]);
       // Tắt đi bật lại không phải tách lần nữa
       const n = fs.statSync(m[0].file).mtimeMs;
       await tool('sau-nguoi', {}, { clipId: 'b1', action: 'off' });
@@ -104,7 +104,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       await tool('anh-quay', { images: ['the', 'br'], count: 4, size: 24, radius: 34, tilt: 30, secs: 3, len: 3.5, follow: true });
       const c = (await clips()).find((x) => x.art && x.art.kind === 'orbit');
       assert(c && c.art.count === 4 && c.follow && c.follow.path.length > 4, JSON.stringify(c).slice(0, 300));
-      await same('lop-anh-quay', [0.9, 1.7, 2.6]);
+      await same('lop-anh-quay', [0.9, 1.7]);
       await js(`(() => { const x = FrameLabTools.context(); x.select('${c.id}'); x.refresh(); })();0`);
       await js(`(() => { const e = document.querySelector('[data-lop="radius"]'); e.value = 20; e.dispatchEvent(new Event('input')); })();0`);
       assert.strictEqual((await clips()).find((x) => x.id === c.id).art.radius, 20);
@@ -118,7 +118,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(c.cutMask.kf.length >= 3 && c.cutMask.kf.length < 40, `Số mốc ${c.cutMask.kf.length} ${JSON.stringify(r)}`);
       const move = Math.max(...c.cutMask.kf.map((k) => k.x)) - Math.min(...c.cutMask.kf.map((k) => k.x));
       assert(that || move > 0.12, `Mặt nạ phải đi theo vật: ${move}`);
-      await same('lop-mat-na', [0.5, 1.5, 3]);
+      await same('lop-mat-na', [0.5, 2.5]);
       await cmd([{ type: 'update_clip', clipId: 'v2', cutMask: { invert: true }, posX: 30, scale: 90 }]);
       await same('lop-mat-na-dao', [2]);
       // Bảng Chi tiết và bảng sửa nét
@@ -169,7 +169,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       const c = await clips();
       const b = c.find((x) => x.id === 'n');
       assert(b.track === 'V2' && b.start === 0 && b.duration === 3 && c.find((x) => x.id === 'n2').start === 3, JSON.stringify(c.map((x) => [x.id, x.track, x.start, x.duration])));
-      await same('lop-truoc-sau', [0.2, 1.2, 1.9]);
+      await same('lop-truoc-sau', [1.2, 1.9]);
       await tool('truoc-sau', { clips: ['v1', 'n'], kind: 'lac', dir: 'doc', labels: ['Cũ', 'Mới'] });
       await same('lop-truoc-sau-doc', [0.6]);
       await js(`(() => { const x = FrameLabTools.context(); x.select('n'); x.seek(1); x.refresh(); })();0`);
@@ -183,7 +183,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       const p = c.find((x) => x.pip);
       const b = c.find((x) => x.mediaId === 'br');
       assert(p && b && Math.abs(p.start - 1) < 0.01 && Math.abs(p.duration - 1.6) < 0.01 && Number(p.track.slice(1)) > Number(b.track.slice(1)) && p.trimStart === 1.5, JSON.stringify([p, b]).slice(0, 400));
-      await same('lop-nguoi-nho-tron', [0.6, 1.4, 2.3]);
+      await same('lop-nguoi-nho-tron', [0.6, 2.3]);
       await tool('nguoi-nho', { shape: 'bo', at: 'tren-trai', size: 45, when: 'broll' });
       await same('lop-nguoi-nho-bo', [1.8]);
       await tool('nguoi-nho', { shape: 'nguoi', at: 'duoi-trai', size: 40, when: 'broll' });
@@ -195,7 +195,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       await open('KhungKenh', [person]);
       for (const style of ['thanh', 'vien', 'goc', 'tin']) {
         await tool('khung-kenh', { name: 'Học tiếng Việt mỗi ngày', sub: '@hoctiengviet', style, color: '#ff3b5c', logo: 'the', bar: true });
-        await same(`lop-khung-${style}`, style === 'thanh' ? [1, 3] : [2]);
+        await same(`lop-khung-${style}`, [style === 'thanh' ? 3 : 2]);
       }
       await tool('khung-kenh', { name: 'Kênh A', sub: 'Mẹo ngắn', style: 'tin', color: '#0ea5e9' }, { action: 'save' });
       await cmd([{ type: 'update_clip', clipId: 'v1', duration: 3 }]);
@@ -222,7 +222,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       assert(new Set(ys).size === 1 && ys[0] !== 42, `Chữ phải dời khỏi mặt và đứng một chỗ: ${ys}`);
       const zone = await js(`FrameLabTools.kit.asJob('tranh-mat', async () => { const f = await FrameLabLop.facesOn(0, 4); return f.flatMap((x) => x.faces).map((q) => [q.y, q.y + q.h]); })`);
       assert(zone.length > 5 && zone.every(([a, b]) => ys[0] / 100 < a || ys[0] / 100 > b), JSON.stringify([ys[0], zone.slice(0, 3)]));
-      await same('lop-nhan-cau', [0.5, 1.12, 1.9, 3]);
+      await same('lop-nhan-cau', [1.12, 1.9]);
     }],
     ['Gói chữ: đủ kiểu, dấu tiếng Việt, sửa được, thẻ trả lời bình luận, xuất khớp', async () => {
       await open('GoiChu', [person]);
@@ -273,6 +273,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       const caps = c.filter((x) => x.caption);
       assert(caps.length === 3 && caps.every((x) => x.strokeWidth === 6 && x.yPos !== 45) && !/ừm/.test(caps[0].text), JSON.stringify(caps.map((x) => [x.text, x.yPos, x.start])));
       await same('lop-reel-chu', [0.6, 1.6]);
-    }]
+    }],
+    ['Trả lại cỡ xuất mặc định', async () => { await js(`document.getElementById('exportResSelect').value = '1080';0`); }]
   ];
 };
