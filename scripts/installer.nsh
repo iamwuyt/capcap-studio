@@ -1,8 +1,7 @@
-; Máy đã cài bản cũ ở thư mục CapCap hoặc FrameLab mặc định: bản mới nằm ở thư mục FrameLab Studio. Bộ cài vẫn tự gỡ bản cũ và lối tắt cũ
+; Máy đã cài bản cũ ở thư mục CapCap mặc định: bản mới nằm ở thư mục FrameLab. Bộ cài vẫn tự gỡ bản cũ và lối tắt cũ
 !macro framelabDir
   ${if} $installMode == "CurrentUser"
     ${if} $INSTDIR == "$LOCALAPPDATA\Programs\CapCap"
-    ${orIf} $INSTDIR == "$LOCALAPPDATA\Programs\FrameLab"
       StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${APP_FILENAME}"
       StrCpy $hasPerUserInstallation "0"
     ${endif}
@@ -44,6 +43,5 @@
 !macro customInstall
   ${if} $installMode == "CurrentUser"
     RMDir "$LOCALAPPDATA\Programs\CapCap"
-    RMDir "$LOCALAPPDATA\Programs\FrameLab"
   ${endif}
 !macroend
