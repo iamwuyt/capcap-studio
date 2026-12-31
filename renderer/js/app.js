@@ -1327,6 +1327,7 @@
   // ===== NHẠC TRONG KHO RIÊNG =====
   async function loadMyMusic(fresh) {
     const res = await (fresh ? api.music.list().then((r) => (r.ok ? r.songs : null)) : api.music.cached()).catch(() => null);
+    if (!LibraryPanel.mine.sync) LibraryPanel.mine.left = await api.music.left().catch(() => null);
     if (!res || (fresh && LibraryPanel.mine.sync)) return;
     LibraryPanel.setMine(res);
     if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
@@ -1341,16 +1342,18 @@
     return res.filePath;
   }
   async function myMusic(what) {
-    if (what === 'stop') { api.music.stop(); return showToast('Đang dừng sau gói hiện tại'); }
+    if (what === 'stop') { api.music.stop(); return; }
     if (LibraryPanel.mine.sync) return;
-    LibraryPanel.mine.sync = { percent: 0 };
-    const res = await api.music.upload(what === 'folder').catch((err) => ({ ok: false, error: err.message }));
+    LibraryPanel.mine.sync = { percent: what === 'tiep' && LibraryPanel.mine.left ? LibraryPanel.mine.left.percent : 0 };
+    renderMediaPanel();
+    const res = await api.music.upload(what).catch((err) => ({ ok: false, error: err.message }));
     LibraryPanel.mine.sync = null;
+    LibraryPanel.mine.left = await api.music.left().catch(() => null);
     if (res.ok) LibraryPanel.setMine(res.songs); else await loadMyMusic(false);
     renderMediaPanel();
     if (res.canceled) return;
     if (res.needSetup) { openModal('aiModal'); $('khoRepoInput').scrollIntoView({ block: 'center' }); }
-    showToast(!res.ok ? res.error : [`${res.stopped ? 'Đã dừng, đưa' : 'Đã đưa'} lên ${res.added} bài`, res.skipped ? `bỏ ${res.skipped} bài trùng` : '', res.big ? `bỏ ${res.big} bài quá nặng` : ''].filter(Boolean).join(', '));
+    showToast(!res.ok ? res.error : [`${res.stopped ? `Đã dừng ở ${res.percent}%, đưa` : 'Đã đưa'} lên ${res.added} bài`, res.skipped ? `bỏ ${res.skipped} bài trùng` : '', res.big ? `bỏ ${res.big} bài quá nặng` : ''].filter(Boolean).join(', '));
     if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
   }
 

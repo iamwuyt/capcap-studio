@@ -11,7 +11,7 @@
   const LISTS = { music: [...Library.MUSIC, ...Kho.MUSIC], sfx: [...Library.SFX, ...Kho.SFX], sticker: [...Library.STICKERS, ...Kho.STICKERS], animated: Kho.ANIMATED };
   // Nhạc trong kho riêng của người dùng: { items, sync }
   const MINE = 'Kho chung';
-  const mine = { items: [], sync: null };
+  const mine = { items: [], sync: null, left: null };
   function setMine(songs) {
     mine.items = songs.map((s) => { const parts = s.rel.split('/'); const last = parts.pop(); return { id: `nhac:${s.rel}`, rel: s.rel, name: s.name || last.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim() || last, cat: MINE, by: s.cat || parts.join(' · ') || 'Kho riêng', duration: s.duration, size: s.size }; });
   }
@@ -61,7 +61,7 @@
       <input type="text" class="text-input" data-lib-q="${key}" placeholder="Tìm..." value="${esc(view.q[key])}" />
       <select class="select-input" data-lib-cat>${[ALL, ...cats].map((c) => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </div>`;
-  const mineBar = () => `<div class="mine-dir"><span>Kho chung${mine.items.length ? ` · ${mine.items.length} bài` : ''}</span>${mine.sync ? `<button type="button" class="btn-secondary" data-nhac="stop" title="Bấm để dừng">Đang đưa lên ${mine.sync.percent}%</button>` : '<button type="button" class="btn-secondary" data-nhac="files" title="Đưa tệp nhạc lên kho riêng">+ Tệp</button><button type="button" class="btn-secondary" data-nhac="folder" title="Đưa cả thư mục nhạc lên kho riêng">+ Thư mục</button>'}</div>`;
+  const mineBar = () => `<div class="mine-dir"><span>Kho chung${mine.items.length ? ` · ${mine.items.length} bài` : ''}</span>${mine.sync ? `<button type="button" class="btn-secondary" data-nhac="stop" title="Bấm để dừng">Đang đưa lên ${mine.sync.percent}%</button>` : `${mine.left ? `<button type="button" class="btn-primary" data-nhac="tiep" title="Đưa nốt phần còn lại">Tiếp tục ${mine.left.percent}%</button>` : ''}<button type="button" class="btn-secondary" data-nhac="files" title="Đưa tệp nhạc lên kho riêng">+ Tệp</button><button type="button" class="btn-secondary" data-nhac="folder" title="Đưa cả thư mục nhạc lên kho riêng">+ Thư mục</button>`}</div>`;
   let typing = 0;
   function bindBar(box, ctx, setCat) {
     box.querySelector('[data-lib-cat]').addEventListener('change', (e) => { setCat(e.target.value); ctx.rerender(); });
@@ -266,7 +266,7 @@
         <select class="select-input" id="pixabayKind">${[['photo', 'Ảnh'], ['video', 'Video'], ['illustration', 'Minh họa']].map(([id, n]) => `<option value="${id}" ${o.kind === id ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <button type="button" class="btn-primary" id="btnPixabay" ${o.busy ? 'disabled' : ''}>Tìm</button>
       </div>
-      ${o.note ? `<div class="lib-empty">${esc(o.note)}</div>` : ''}
+      ${o.note ? `<div class="lib-empty" data-px-note>${esc(o.note)}</div>` : ''}
       <div class="media-grid">${o.items.map((m) => `
         <div class="media-card" data-px="${esc(m.id)}" title="${esc(m.title)}">
           <div class="media-thumb"><img loading="lazy" draggable="false" src="${esc(m.thumb)}" alt="" />${m.type === 'video' ? `<span class="media-dur">${mmss(m.duration)}</span>` : ''}<button class="media-add-btn" title="Thêm vào dòng thời gian"><em class="ic ic-plus"></em></button></div>
@@ -276,17 +276,33 @@
     const go = async (next) => {
       o.kind = box.querySelector('#pixabayKind').value;
       o.q = box.querySelector('#pixabayQuery').value.trim();
-      if (o.busy || !o.q) return;
+      if (!o.q || (o.busy && (next || o.asked === `${o.kind} ${o.q}`))) return;
       Object.assign(o, { busy: true, note: '' }, next ? {} : { items: [], page: 0 });
       ctx.rerender();
-      const res = await ctx.searchPixabay({ q: o.q, kind: o.kind, page: o.page + 1 });
+      const asked = `${o.kind} ${o.q}`;
+      o.asked = asked;
+      let res;
+      // Hết lượt thì đếm ngược rồi tự tìm lại; đổi từ khóa thì bỏ lần chờ cũ
+      for (let n = 0; ; n++) {
+        res = await ctx.searchPixabay({ q: o.q, kind: o.kind, page: o.page + 1 });
+        if (!res || res.status !== 429 || !res.wait || n > 2) break;
+        for (let s = res.wait; s > 0 && o.asked === asked; s--) {
+          o.note = `Pixabay hết lượt, tự tìm lại sau ${s} giây`;
+          const line = document.querySelector('[data-px-note]');
+          if (line) line.textContent = o.note; else if (s === res.wait) ctx.rerender();
+          await new Promise((r) => setTimeout(r, 1000));
+        }
+        if (o.asked !== asked) return;
+        o.note = '';
+      }
+      if (o.asked !== asked) return;
       o.busy = false;
       if (res && res.ok) {
         const have = new Set(o.items.map((x) => x.id));
         Object.assign(o, { page: o.page + 1, items: o.items.concat(res.items.filter((x) => !have.has(x.id))), more: res.more });
         if (!o.items.length) o.note = 'Không có kết quả';
       } else if (res && res.needKey) ctx.onNeedKey();
-      else o.note = res && res.status === 429 ? 'Tìm quá nhiều lần, đợi một phút rồi thử lại' : (res && res.status === 400 ? 'Key Pixabay không đúng' : 'Không kết nối được Pixabay');
+      else o.note = res && res.status === 429 ? 'Pixabay vẫn hết lượt, thử lại sau ít phút' : (res && res.status === 400 ? 'Key Pixabay không đúng' : 'Không kết nối được Pixabay');
       ctx.rerender();
     };
     box.querySelector('#btnPixabay').addEventListener('click', () => go(false));

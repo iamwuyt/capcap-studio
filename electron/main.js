@@ -415,21 +415,36 @@ let musicSync = null;
 ipcMain.handle('nhac:cached', () => { const a = khoAuth(); return a.repo && a.token ? musicCloud.cached(khoDir(), a.repo) : []; });
 ipcMain.handle('nhac:list', khoTry(async () => { const a = khoAuth(); return { ok: true, songs: await musicCloud.list(a, khoDir(), privateKho.cached(khoDir(), a.repo).music) }; }));
 ipcMain.handle('nhac:stop', () => { if (musicSync) musicSync.stop = true; });
-ipcMain.handle('nhac:upload', async (e, folder) => {
+// Lần đưa lên chưa xong: nhớ các tệp, thư mục đã chọn để bấm Tiếp tục là chạy nốt, kể cả sau khi mở lại app
+const musicLeft = () => path.join(khoDir(), 'nhac-dang-do.json');
+const readLeft = () => { try { const x = JSON.parse(fs.readFileSync(musicLeft(), 'utf8')); return Array.isArray(x.paths) && x.repo === khoAuth().repo ? x : null; } catch (_) { return null; } };
+const keepLeft = (x) => { try { if (x) { fs.mkdirSync(khoDir(), { recursive: true }); fs.writeFileSync(musicLeft(), JSON.stringify(x)); } else fs.rmSync(musicLeft(), { force: true }); } catch (_) { /* không nhớ được cũng không sao */ } };
+ipcMain.handle('nhac:left', () => { const x = readLeft(); return x ? { percent: Number(x.percent) || 0 } : null; });
+ipcMain.handle('nhac:upload', async (e, what) => {
   if (musicSync) return { ok: false, error: 'Đang đưa nhạc lên' };
   const job = { stop: false };
   musicSync = job;
   try {
     const a = khoAuth();
     if (!a.repo || !a.token) return { ok: false, needSetup: true, error: 'Chưa gắn kho riêng' };
-    const pick = await dialog.showOpenDialog(mainWindow, { title: 'Đưa nhạc lên kho riêng', properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'], ...(folder ? {} : { filters: [{ name: 'Nhạc', extensions: ['mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac'] }] }) });
-    if (pick.canceled || !pick.filePaths.length) return { ok: false, canceled: true };
-    const items = musicCloud.gather(pick.filePaths);
-    if (!items.length) throw new Error('Không có tệp nhạc nào');
-    const tell = (p) => { if (!e.sender.isDestroyed()) e.sender.send('nhac:progress', p); };
-    tell({ percent: 0 });
-    for (const it of items) { if (job.stop) break; it.duration = Number((await ffmpegEngine.probeMedia(it.filePath).catch(() => ({}))).duration) || 0; }
-    return { ok: true, ...(await musicCloud.sync(a, items, khoDir(), tell, () => job.stop)) };
+    let paths = what === 'tiep' && readLeft() ? readLeft().paths : null;
+    if (!paths) {
+      const folder = what === 'folder';
+      const pick = await dialog.showOpenDialog(mainWindow, { title: 'Đưa nhạc lên kho riêng', properties: folder ? ['openDirectory'] : ['openFile', 'multiSelections'], ...(folder ? {} : { filters: [{ name: 'Nhạc', extensions: ['mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac'] }] }) });
+      if (pick.canceled || !pick.filePaths.length) return { ok: false, canceled: true };
+      paths = pick.filePaths;
+    }
+    const items = musicCloud.gather(paths);
+    if (!items.length) { keepLeft(null); throw new Error('Không có tệp nhạc nào'); }
+    let percent = (readLeft() || {}).percent || 0;
+    const tell = (p) => { percent = p.percent; if (!e.sender.isDestroyed()) e.sender.send('nhac:progress', p); };
+    keepLeft({ repo: a.repo, paths, percent });
+    let res = null;
+    try {
+      res = await musicCloud.sync(a, items, khoDir(), tell, () => job.stop, async (f) => Number((await ffmpegEngine.probeMedia(f).catch(() => ({}))).duration) || 0);
+      percent = res.percent;
+    } finally { keepLeft(res && !res.stopped ? null : { repo: a.repo, paths, percent }); }
+    return { ok: true, ...res };
   } catch (err) { return { ok: false, error: err.message, needSetup: Boolean(err.needSetup) }; } finally { musicSync = null; }
 });
 ipcMain.handle('nhac:get', khoTry(async (_e, rel) => {

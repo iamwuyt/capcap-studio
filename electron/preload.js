@@ -38,7 +38,8 @@ contextBridge.exposeInMainWorld('framelabAPI', {
   music: {
     cached: () => ipcRenderer.invoke('nhac:cached'),
     list: () => ipcRenderer.invoke('nhac:list'),
-    upload: (folder) => ipcRenderer.invoke('nhac:upload', Boolean(folder)),
+    upload: (what) => ipcRenderer.invoke('nhac:upload', String(what || '')),
+    left: () => ipcRenderer.invoke('nhac:left'),
     stop: () => ipcRenderer.invoke('nhac:stop'),
     get: (rel) => ipcRenderer.invoke('nhac:get', rel),
     onProgress: (cb) => ipcRenderer.on('nhac:progress', (_e, d) => cb(d))

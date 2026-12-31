@@ -9,13 +9,13 @@ const { cleanRepo, REPO, safeRel } = require('./private-kho');
 
 const TAG = 'nhac-cua-toi';
 const FOLDER = 'nhac';
-const PACK = 64 * 1024 * 1024;
+const PACK = 32 * 1024 * 1024;
 const MAX_SONG = 500 * 1024 * 1024;
 const AUDIO = /\.(mp3|m4a|aac|wav|flac|ogg|opus|wma)$/i;
 const PICK = /\.(mp3|m4a|aac|wav|flac|ogg)$/i;
 const relKey = (r) => String(r).replace(/\\/g, '/').normalize('NFC');
 
-function send(token, { method = 'GET', url, body = null, headers = {}, accept = 'application/vnd.github+json', onSent = null }, hops = 0) {
+function send(token, { method = 'GET', url, body = null, headers = {}, accept = 'application/vnd.github+json', onSent = null, stopped = null }, hops = 0) {
   return new Promise((resolve, reject) => {
     const u = new URL(url);
     const own = /^(api|uploads)\.github\.com$/.test(u.hostname);
@@ -32,10 +32,14 @@ function send(token, { method = 'GET', url, body = null, headers = {}, accept = 
       res.on('aborted', () => reject(new Error('Mất kết nối GitHub')));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(parts) }));
     });
+    // Người dùng bấm dừng khi đang gửi dở thì ngắt ngay; đã gửi hết rồi thì chờ GitHub nhận cho trọn
+    let at = 0;
+    const halted = () => Object.assign(new Error('Đã dừng'), { halted: true });
+    const eye = stopped && body ? setInterval(() => { if (at < body.length && stopped()) { reject(halted()); req.destroy(); } }, 200) : null;
+    req.on('close', () => clearInterval(eye));
     req.on('error', () => reject(new Error('Không kết nối được GitHub')));
     req.on('timeout', () => req.destroy());
     if (!body) return req.end();
-    let at = 0;
     const pump = () => {
       while (at < body.length) {
         const c = body.subarray(at, at + 262144);
@@ -52,17 +56,21 @@ function send(token, { method = 'GET', url, body = null, headers = {}, accept = 
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function client({ repo, token }, net = module.exports.send) {
+function client({ repo, token }, net = module.exports.send, stopped = () => false) {
   repo = cleanRepo(repo);
   if (!REPO.test(repo) || !token) throw Object.assign(new Error('Chưa gắn kho riêng'), { needSetup: true });
   const base = `https://api.github.com/repos/${repo}`;
-  const call = async (opt, ok = [200, 201, 204]) => {
+  // Chờ mà vẫn nghe nút dừng
+  const rest = async (ms) => { for (const end = Date.now() + ms; Date.now() < end;) { if (stopped()) throw Object.assign(new Error('Đã dừng'), { halted: true }); await wait(Math.min(300, end - Date.now())); } };
+  const call = async (what, ok = [200, 201, 204]) => {
     for (let n = 0; ; n++) {
       let r;
-      try { r = await net(token, opt); } catch (err) { if (n >= 3) throw err; await wait(module.exports.pause * (n + 1)); continue; }
+      // Đưa tệp lên thì mỗi lần thử một tên mới: GitHub giữ chỗ tên của lần đứt giữa chừng
+      const opt = typeof what === 'function' ? what() : what;
+      try { r = await net(token, opt); } catch (err) { if (err.halted || n >= 5) throw err; await rest(module.exports.pause * 2 ** n); continue; }
       if (ok.includes(r.status)) return r;
       const slow = r.status === 429 || (r.status === 403 && (r.headers['retry-after'] || r.headers['x-ratelimit-remaining'] === '0' || /rate limit/i.test(r.body.toString('utf8'))));
-      if ((slow || r.status >= 500) && n < 5) { await wait(Math.min(900, Number(r.headers['retry-after']) || (slow ? 60 : 3) * (n + 1)) * module.exports.pause); continue; }
+      if ((slow || r.status >= 500) && n < 5) { await rest(Math.min(900, Number(r.headers['retry-after']) || (slow ? 60 : 3) * (n + 1)) * module.exports.pause); continue; }
       const why = { 401: 'Mã truy cập sai hoặc đã hết hạn', 403: opt.method ? 'Mã truy cập chỉ được đọc, cần quyền Contents: Read and write' : 'Mã truy cập không có quyền đọc repo này', 404: opt.method ? 'Mã truy cập chỉ được đọc, cần quyền Contents: Read and write' : 'Không thấy repo, hoặc mã chưa được cấp quyền cho repo này' };
       throw Object.assign(new Error(slow ? 'GitHub đang giới hạn, thử lại sau một giờ' : why[r.status] || `GitHub báo lỗi ${r.status}`), { status: r.status });
     }
@@ -140,8 +148,8 @@ async function list(auth, dir, known = []) {
 }
 
 // items: [{ filePath, rel, duration }]. Trùng nội dung thì bỏ qua, trùng tên mà khác nội dung thì thêm số. Xong gói nào ghi danh mục gói đó nên dừng giữa chừng không mất phần đã đưa lên
-async function sync(auth, items, dir, onProgress = () => {}, stopped = () => false) {
-  const c = client(auth);
+async function sync(auth, items, dir, onProgress = () => {}, stopped = () => false, probe = null) {
+  const c = client(auth, undefined, stopped);
   await checkPrivate(c);
   let rel = await findRelease(c);
   if (!rel) rel = await c.json({ method: 'POST', url: `${c.base}/releases`, body: Buffer.from(JSON.stringify({ tag_name: TAG, name: 'Nhạc của tôi', body: 'Bản sao lưu nhạc trong FrameLab Studio', prerelease: true, make_latest: 'false' })) });
@@ -170,11 +178,14 @@ async function sync(auth, items, dir, onProgress = () => {}, stopped = () => fal
   }
   const total = todo.reduce((s, x) => s + x.size, 0);
   let done = 0;
+  // Bài đã lên kho từ lần trước (cùng chỗ, cùng cỡ) bỏ qua ngay, không đọc lại, nên chạy tiếp là đứng đúng phần trăm cũ
+  const have = new Map(songs.map((s) => [relKey(s.rel), s.size]));
+  const fresh = todo.filter((it) => { if (have.get(relKey(it.rel)) !== it.size) return true; skipped += 1; done += it.size; return false; });
   const tell = (extra) => onProgress({ percent: total ? Math.min(99, Math.floor(((done + extra) / total) * 100)) : 100 });
-  const upload = (name, body, type, onSent) => c.json({ method: 'POST', url: `https://uploads.github.com/repos/${c.repo}/releases/${rel.id}/assets?name=${name}`, body, headers: { 'Content-Type': type }, onSent });
+  const upload = (name, body, type, onSent) => c.json(() => ({ method: 'POST', url: `https://uploads.github.com/repos/${c.repo}/releases/${rel.id}/assets?name=${name()}`, body, headers: { 'Content-Type': type }, onSent, stopped: onSent ? stopped : null }));
   const save = async (add) => {
     songs = songs.concat(add);
-    const a = await upload(`danh-muc-${Date.now()}.json`, Buffer.from(JSON.stringify({ version: 1, songs })), 'application/json');
+    const a = await upload(() => `danh-muc-${Date.now()}.json`, Buffer.from(JSON.stringify({ version: 1, songs })), 'application/json');
     for (const o of old) await c.call({ method: 'DELETE', url: `${c.base}/releases/assets/${o.id}` }, [204, 404]);
     old = [a];
     remember(dir, c.repo, songs);
@@ -185,7 +196,7 @@ async function sync(auth, items, dir, onProgress = () => {}, stopped = () => fal
   const flush = async () => {
     if (!batch.length) return;
     if (size) {
-      const a = await upload(`goi-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.bin`, Buffer.concat(parts, size), 'application/octet-stream', tell);
+      const a = await upload(() => `goi-${Date.now()}-${crypto.randomBytes(3).toString('hex')}.bin`, Buffer.concat(parts, size), 'application/octet-stream', tell);
       batch.forEach((s) => { if (s.asset === null) s.asset = a.id; });
     }
     await save(batch);
@@ -193,26 +204,31 @@ async function sync(auth, items, dir, onProgress = () => {}, stopped = () => fal
     done += size;
     batch = []; parts = []; size = 0;
   };
-  const result = (halt) => ({ songs: cached(dir, c.repo), added, skipped, big, stopped: halt });
+  const result = (halt) => ({ songs: cached(dir, c.repo), added, skipped, big, stopped: halt, percent: total ? Math.min(99, Math.floor((done / total) * 100)) : 100 });
   remember(dir, c.repo, songs);
   tell(0);
-  for (const it of todo) {
-    if (stopped()) { await flush(); return result(true); }
-    const buf = await fs.promises.readFile(it.filePath).catch(() => null);
-    if (!buf || !buf.length) continue;
-    const sha = crypto.createHash('sha1').update(buf).digest('hex');
-    if (bySha.has(sha) || byBlob.has(blobSha(buf))) { skipped += 1; done += buf.length; tell(0); continue; }
-    const ext = path.extname(it.rel);
-    let rel = safeRel(relKey(it.rel));
-    for (let i = 2; names.has(rel.toLowerCase()); i++) rel = `${safeRel(relKey(it.rel)).slice(0, -ext.length)} (${i})${ext}`;
-    names.add(rel.toLowerCase());
-    const row = { rel, duration: it.duration, size: buf.length, sha };
-    if (size && size + buf.length > module.exports.packSize) { await flush(); if (stopped()) return result(true); }
-    Object.assign(row, { asset: null, off: size });
-    batch.push(row); parts.push(buf); size += buf.length;
-    bySha.set(sha, row);
+  try {
+    for (const it of fresh) {
+      if (stopped()) return result(true);
+      const buf = await fs.promises.readFile(it.filePath).catch(() => null);
+      if (!buf || !buf.length) continue;
+      const sha = crypto.createHash('sha1').update(buf).digest('hex');
+      if (bySha.has(sha) || byBlob.has(blobSha(buf))) { skipped += 1; done += buf.length; tell(0); continue; }
+      const ext = path.extname(it.rel);
+      let rel = safeRel(relKey(it.rel));
+      for (let i = 2; names.has(rel.toLowerCase()); i++) rel = `${safeRel(relKey(it.rel)).slice(0, -ext.length)} (${i})${ext}`;
+      names.add(rel.toLowerCase());
+      const row = { rel, duration: Number(it.duration) || (probe ? await probe(it.filePath) : 0), size: buf.length, sha };
+      if (size && size + buf.length > module.exports.packSize) await flush();
+      Object.assign(row, { asset: null, off: size });
+      batch.push(row); parts.push(buf); size += buf.length;
+      bySha.set(sha, row);
+    }
+    await flush();
+  } catch (err) {
+    if (!err.halted) throw err;
+    return result(true);
   }
-  await flush();
   return result(false);
 }
 

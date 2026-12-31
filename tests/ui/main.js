@@ -859,6 +859,17 @@ const tests = [
     await openTab('media');
     await js(`document.querySelector('[data-msub="pixabay"]').click();document.getElementById('pixabayQuery').value='biển';document.getElementById('btnPixabay').click();0`);
     await until(() => js(`document.getElementById('aiModal').classList.contains('open')`), 'mở chỗ gắn key Pixabay', 5000);
+    // Hết lượt Pixabay: đếm ngược rồi tự tìm lại
+    const Online = require(path.join(APP, 'electron', 'online-assets.js'));
+    const realPx = Online.searchPixabay;
+    let asks = 0;
+    Online.searchPixabay = async () => (++asks === 1 ? { ok: false, status: 429, wait: 2 } : { ok: true, more: false, items: [{ id: 'px_i1', type: 'image', title: 'bien', creator: 'a', page: 'https://pixabay.com/', thumb: 'https://cdn.pixabay.com/x_640.jpg', url: 'https://cdn.pixabay.com/x.jpg', ext: 'jpg' }] });
+    try {
+      await js(`FrameLabTools.context();document.querySelectorAll('.modal-overlay.open,.modal.open').forEach((m) => m.classList.remove('open'));document.getElementById('aiModal').classList.remove('open');document.getElementById('pixabayQuery').value='núi';document.getElementById('btnPixabay').click();0`);
+      await until(() => js(`/tự tìm lại sau \\d+ giây/.test((document.querySelector('[data-px-note]') || {}).textContent || '')`), 'đếm ngược', 5000);
+      await until(() => js(`document.querySelectorAll('[data-px]').length === 1`), 'tự tìm lại', 6000);
+      assert.strictEqual(asks, 2);
+    } finally { Online.searchPixabay = realPx; }
     await js(`document.querySelector('[data-close-modal="aiModal"]').click();document.querySelector('[data-msub="project"]').click();0`);
   }],
   ['Chưa chọn clip vẫn gắn được chuyển tiếp, hiệu ứng, bộ lọc', async () => {
@@ -1735,7 +1746,13 @@ const tests = [
     Cloud.list = async () => songs;
     Cloud.cached = () => songs;
     Cloud.get = async (_a, s, dir) => { gets++; const f = path.join(dir, ...s.rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.copyFileSync(file('tone.wav'), f); return f; };
-    Cloud.sync = async (_a, items, _d, tell) => { sent = items; tell({ percent: 40 }); await sleep(900); songs = [...songs, ...items.map((x) => row(x.rel))]; return { songs, added: items.length, skipped: 1, big: 0, stopped: false }; };
+    let runs = 0;
+    Cloud.sync = async (_a, items, _d, tell, stopped, probe) => {
+      sent = items; tell({ percent: 40 });
+      for (const it of items) it.duration = await probe(it.filePath);
+      if (++runs === 1) { while (!stopped()) await sleep(50); return { songs, added: 0, skipped: 0, big: 0, stopped: true, percent: 40 }; }
+      await sleep(900); songs = [...songs, ...items.map((x) => row(x.rel))]; return { songs, added: items.length, skipped: 1, big: 0, stopped: false, percent: 99 };
+    };
     try {
       await openProject(makeProject('NHAC', [], media));
       await js(`document.getElementById('khoRepoInput').value = 'a/b'; document.getElementById('khoTokenInput').value = 't'; document.getElementById('btnTestKhoRieng').click();0`);
@@ -1773,8 +1790,15 @@ const tests = [
       await js(`document.querySelector('[data-nhac="folder"]').click();0`);
       await until(() => js(`(document.querySelector('[data-nhac="stop"]') || {}).textContent === 'Đang đưa lên 40%'`), 'tiến độ');
       await anh('nhac-dang-dua-len');
+      // Dừng thì hiện Tiếp tục đúng phần trăm; bấm là chạy nốt, không phải chọn lại thư mục
+      await js(`document.querySelector('[data-nhac="stop"]').click();0`);
+      await until(() => js(`(document.querySelector('[data-nhac="tiep"]') || {}).textContent === 'Tiếp tục 40%'`), 'nút Tiếp tục');
+      await anh('nhac-tiep-tuc');
+      nextOpen = null;
+      await js(`document.querySelector('[data-nhac="tiep"]').click();0`);
       await until(() => js(`document.querySelector('.mine-dir span').textContent === 'Kho chung · 4 bài'`), 'đưa xong');
-      assert(sent.length === 1 && sent[0].rel === 'Nhac moi/tone.wav' && sent[0].duration > 0.9, JSON.stringify(sent));
+      assert(sent.length === 1 && sent[0].rel === 'Nhac moi/tone.wav' && sent[0].duration > 0.9 && runs === 2, JSON.stringify(sent));
+      assert(await js(`!document.querySelector('[data-nhac="tiep"]')`), 'Xong thì không còn nút Tiếp tục');
     } finally { Object.assign(Cloud, keep); nextOpen = null; await js(`framelabAPI.saveConfig({ khoRepo: '', githubToken: '' }); FrameLabLibraryPanel.setMine([]);0`); }
   }],
   ['Tệp thiếu: tự tìm trong thư mục của app, chọn một thư mục nối lại hết, hoàn tác vẫn đúng tệp', async () => {

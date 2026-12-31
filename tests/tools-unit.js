@@ -79,6 +79,16 @@ module.exports = async () => {
   assert(/lang=vi/.test(body.last) && /safesearch=true/.test(body.last));
   let hits = 0;
   await online.searchPixabay({ key: 'K', q: 'biển', kind: 'video' }, tmp, async () => { hits++; throw new Error('không được gọi mạng'); });
+  // Hết lượt: báo số giây phải chờ, không gọi thêm; ảnh bìa chạy ngầm nhường người đang tìm
+  online.px.gap = 0;
+  const full = async () => { hits++; throw Object.assign(new Error('HTTP 429'), { status: 429, reset: 37 }); };
+  hits = 0;
+  assert.deepStrictEqual((({ ok, status, wait }) => ({ ok, status, wait }))(await online.searchPixabay({ key: 'K', q: 'núi' }, tmp, full)), { ok: false, status: 429, wait: 37 });
+  assert((await online.searchPixabay({ key: 'K', q: 'rừng' }, tmp, full)).wait > 30 && hits === 1, 'Đang hết lượt thì không gọi thêm');
+  assert.deepStrictEqual(await online.covers({ key: 'K', q: 'sea' }, tmp, full), []);
+  assert.strictEqual(hits, 1, 'Ảnh bìa không được giành lượt');
+  Object.assign(online.px, { until: 0, asked: 0 });
+  hits = 0;
   assert.strictEqual(hits, 0, 'Kết quả Pixabay phải được nhớ 24 giờ');
   assert(!fs.readdirSync(tmp).some((f) => fs.readFileSync(path.join(tmp, f), 'utf8').includes('"K"')), 'Không lưu khóa vào bộ nhớ tạm');
   const fsr = await online.searchFreesound({ key: 'K', q: 'bell' }, tmp, body({ next: null, results: [

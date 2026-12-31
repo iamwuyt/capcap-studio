@@ -62,7 +62,7 @@ module.exports = async function run() {
     const steps = [];
     let r = await Cloud.sync(auth, items, dir, (x) => steps.push(x.percent));
     assert(r.songs.length === 11 && r.skipped === had + 1 && r.added === 11 - had, JSON.stringify([r.songs.length, r.skipped, r.added]));
-    assert(steps.every((x, i) => !i || x >= steps[i - 1]) && steps[0] === 0, JSON.stringify(steps));
+    assert(steps.every((x, i) => !i || x >= steps[i - 1]) && steps[0] > 0, `Chạy tiếp phải đứng ở phần đã xong chứ không về 0: ${JSON.stringify(steps)}`);
     assert.strictEqual([...g.assets.values()].filter((a) => a.name.startsWith('danh-muc')).length, 1, 'Chỉ giữ danh mục mới nhất');
     let before = g.posts;
     r = await Cloud.sync(auth, items, dir);
@@ -74,6 +74,26 @@ module.exports = async function run() {
     before = g.posts;
     r = await Cloud.sync(auth, [{ filePath: put('moi.mp3', 'moi'), rel: 'moi.mp3' }], dir, () => {}, () => true);
     assert(r.stopped && r.added === 0 && g.posts === before);
+    // Bấm dừng khi đang gửi dở: ngắt ngay, chạy tiếp từ đúng chỗ, không đọc lại bài đã lên
+    const many = [...Array(8)].map((_, i) => ({ filePath: put(`dai/${i}.mp3`, Buffer.alloc(6000, 97 + i)), rel: `dai/${i}.mp3` }));
+    const real = Cloud.send;
+    let halt = false;
+    let sent = 0;
+    Cloud.send = async (t, o) => { if (new URL(o.url).hostname === 'uploads.github.com' && o.stopped && ++sent === 3) { halt = true; throw Object.assign(new Error('Đã dừng'), { halted: true }); } return real(t, o); };
+    r = await Cloud.sync(auth, many, dir, () => {}, () => halt, async () => 9);
+    assert(r.stopped && r.added === 2 && r.percent === 25, JSON.stringify([r.stopped, r.added, r.percent]));
+    Cloud.send = real;
+    const [openAt, probed] = [[], []];
+    fs.rmSync(many[0].filePath); fs.writeFileSync(many[0].filePath, Buffer.alloc(6000)); // đã lên kho nên không bị đọc lại
+    r = await Cloud.sync(auth, many, dir, (x) => openAt.push(x.percent), () => false, async (f) => { probed.push(f); return 9; });
+    assert(openAt[0] === 25 && r.added === 6 && r.skipped === 2 && probed.length === 6, JSON.stringify([openAt, r.added, r.skipped, probed.length]));
+    // Mạng đứt khi đưa gói: lần thử lại dùng tên khác
+    const tried = [];
+    Cloud.send = async (t, o) => { const u = new URL(o.url); if (u.hostname === 'uploads.github.com' && o.stopped) { tried.push(u.searchParams.get('name')); if (tried.length < 3) throw new Error('Không kết nối được GitHub'); } return real(t, o); };
+    r = await Cloud.sync(auth, [{ filePath: put('chap chon.mp3', 'chap chon'), rel: 'chap chon.mp3' }], dir);
+    assert(r.added === 1 && new Set(tried).size === 3, JSON.stringify(tried));
+    Cloud.send = real;
+    for (const x of [...many.map((m) => m.rel), 'chap chon.mp3']) { const n = JSON.parse([...g.assets.values()].find((y) => y.name.startsWith('danh-muc')).body); n.songs = n.songs.filter((y) => y.rel !== x); [...g.assets.values()].find((y) => y.name.startsWith('danh-muc')).body = Buffer.from(JSON.stringify(n)); }
     // Bài người dùng tự bỏ vào thư mục nhac/ của repo, tên và nhóm lấy từ danh-muc.json
     g.folder = true;
     const known = Kho.normalize({ music: [{ file: 'Tết/Xuân.mp3', name: 'Xuân <b>về</b>', cat: 'Tết', duration: 61 }, { file: '../x.mp3' }, { file: 'a.exe' }] }).music;
