@@ -34,6 +34,8 @@
   const LibraryPanel = window.FrameLabLibraryPanel;
   const Playback = window.FrameLabPlayback;
   const ProjectTools = window.FrameLabProjectTools;
+  const Dung = window.FrameLabDungCore;
+  const DungUi = window.FrameLabDungUi;
   const { escapeHtml, sanitizeProjectData } = window.FrameLabHtml;
   const macroRecorder = AiAuto ? AiAuto.createMacroRecorder() : null;
   const historyMgr = HistoryMod ? HistoryMod.createHistoryManager(50) : null;
@@ -211,7 +213,7 @@
   function collectExportClips() {
     const ts = (c) => state.trackState[c.track] || {};
     const live = getFlatClips().filter((c) => !c.disabled)
-      .map((c) => (ts(c).muted ? { ...c, volumeDb: -60, volume: 0 } : c));
+      .map((c) => { const m = Dung.mixOf(state.project, c.track); return { ...c, ...(m.db ? { mixDb: m.db } : {}), ...(m.off ? { mixOff: true } : {}), ...(m.pan ? { pan: m.pan } : {}), ...(ts(c).muted ? { volumeDb: -60, volume: 0 } : {}) }; });
     const visible = sceneOf(live.filter((c) => !ts(c).hidden));
     const over = (c) => Lop.Core.level(c, getTrackIndex(c.track));
     const byStart = (a, b) => a.start - b.start;
@@ -373,13 +375,21 @@
     hold: (on) => { if (agentBatch) agentBatch.hold = on; },
     end: () => { if (agentBatch && agentBatch.depth > 1) { agentBatch.depth -= 1; agentBatch.hold = false; } else agentBatch = null; }
   };
+  // Bàn trộn và nhóm máy quay nằm ở dự án nên đi kèm mỗi mốc hoàn tác
+  const snapshot = () => { const { mix, cam } = state.project; return JSON.stringify(mix || cam ? { clips: state.clips, mix, cam } : state.clips); };
+  function bringBack(text) {
+    const s = JSON.parse(text);
+    state.clips = Array.isArray(s) ? s : s.clips;
+    for (const k of ['mix', 'cam']) if (!Array.isArray(s) && s[k]) state.project[k] = s[k]; else delete state.project[k];
+    DungUi.paintMix();
+  }
   function pushHistory(label = 'Chỉnh sửa', source = 'user') {
     if (agentBatch) {
       if (agentBatch.saved) return;
       agentBatch.saved = true;
       label = agentBatch.label;
     }
-    state.history.push(JSON.stringify(state.clips));
+    state.history.push(snapshot());
     if (state.history.length > 50) state.history.shift();
     state.future = [];
     if (historyMgr) {
@@ -545,6 +555,7 @@
     const set = (x) => { clip.strength = Math.max(0, Math.min(100, Math.round(Number(x)) || 0)); $('lookStrength').value = clip.strength; $('lookStrengthNum').value = clip.strength; renderPreview(); };
     $('lookStrength').addEventListener('input', (e) => set(e.target.value));
     $('lookStrengthNum').addEventListener('change', (e) => set(e.target.value));
+    DungUi.strength(clip, set);
   }
 
   function clipForLook() {
@@ -1743,6 +1754,15 @@
     return state.trackState[trackName];
   }
 
+  // Nghe, xem riêng một lớp: chỉ đổi bản xem trước, không đổi bản xuất
+  function trackLive(tr) {
+    const ts = state.trackState[tr] || {};
+    const on = Object.entries(state.trackState).filter(([, v]) => v.solo).map(([k]) => k).filter((k) => state.clips.some((c) => c.track === k));
+    if (!on.length) return ts;
+    const fam = getTrackFamily(tr);
+    return { ...ts, hidden: ts.hidden || (fam !== 'A' && on.some((k) => getTrackFamily(k) !== 'A') && !ts.solo), muted: ts.muted || (on.some((k) => ['A', 'V'].includes(getTrackFamily(k))) && !ts.solo) };
+  }
+
   function getActiveTracks() {
     let maxT = 1, maxV = 1, maxA = 1, maxF = 0;
     state.clips.forEach((c) => {
@@ -1795,6 +1815,8 @@
       kept[n ? `${fam}${n}` : k] = v;
     }
     state.trackState = kept;
+    const mix = state.project.mix;
+    if (mix && mix.tracks) mix.tracks = Object.fromEntries(Object.entries(mix.tracks).map(([k, v]) => { const n = getTrackFamily(k) === fam ? to(getTrackIndex(k)) : 0; return [n ? `${fam}${n}` : k, v]; }));
   }
   function seatClips(group, plan) {
     const { fam, at, lo, span, insert } = plan;
@@ -3075,11 +3097,12 @@
 
     // TAB 1: VIDEO (image_f04d79 & image_f04d04)
     if (state.inspectorTab === 'video') {
-      const scale = Number(clip.scale ?? 100);
-      const posX = Number(clip.posX) || 0;
-      const posY = Number(clip.posY) || 0;
+      const kfNow = MotionFx.evaluateKeyframes(clip, Math.max(0, Math.min(clip.duration, state.currentTime - clip.start)));
+      const scale = Math.round(kfNow.scale);
+      const posX = Math.round(kfNow.posX);
+      const posY = Math.round(kfNow.posY);
       const rot = Number(clip.rotation) || 0;
-      const opacity = Number(clip.opacity ?? 100);
+      const opacity = Math.round(kfNow.opacity);
 
       bodyEl.innerHTML = `
         <div class="cc-section">
@@ -3125,6 +3148,7 @@
           </div>
         </div>
 
+        <div id="dungVideo"></div>
         <div class="cc-section">
           <div class="cc-sec-head">
             <label class="cc-sec-title" style="cursor:pointer;">
@@ -3153,11 +3177,13 @@
         <div class="cc-section">
           <div class="cc-sec-head"><span class="cc-sec-title">Kỹ xảo</span></div>
           <div class="cc-row">
-            <span class="cc-label">Speed Ramp</span>
+            <span class="cc-label">Đổi tốc độ</span>
             <select id="inspSpeedRamp" class="select-input">
               ${(MotionFx ? MotionFx.SPEED_RAMP_PRESETS : [{ id: 'none', label: 'Đều' }]).map((p) => `<option value="${p.id}" ${(clip.speedRamp || 'none') === p.id ? 'selected' : ''}>${p.label}</option>`).join('')}
+              <option value="ve" ${Dung.isDrawn(clip.speedRamp) ? 'selected' : ''}>Tự vẽ</option>
             </select>
           </div>
+          <div id="dungRamp"></div>
           <div class="cc-row">
             <span class="cc-label">Mặt nạ</span>
             <select id="inspMaskShape" class="select-input">
@@ -3206,7 +3232,7 @@
         </div>
       `;
 
-      const syncScale = (v) => { clip.scale = Math.max(10, Math.min(300, Number(v) || 100)); $('inspScale').value = clip.scale; $('inspScaleNum').value = clip.scale; renderPreview(); };
+      const syncScale = (v) => { clip.scale = Math.max(10, Math.min(300, Number(v) || 100)); $('inspScale').value = clip.scale; $('inspScaleNum').value = clip.scale; DungUi.touch(clip, { scale: clip.scale }); renderPreview(); };
       $('inspScale').addEventListener('input', (e) => syncScale(e.target.value));
       $('inspScaleNum').addEventListener('change', (e) => syncScale(e.target.value));
       $('inspUniformScale').addEventListener('change', (e) => { pushHistory('Thu phóng đồng nhất'); clip.uniformScale = e.target.checked; renderInspector(); renderPreview(); });
@@ -3214,22 +3240,23 @@
         inp.addEventListener('pointerdown', () => pushHistory('Thu phóng'));
         inp.addEventListener(inp.type === 'range' ? 'input' : 'change', () => { const k = inp.dataset.stretch; clip[k] = Math.max(10, Math.min(300, Number(inp.value) || 100)); bodyEl.querySelectorAll(`input[data-stretch="${k}"]`).forEach((x) => { x.value = clip[k]; }); scheduleAutosave(); renderPreview(); });
       });
-      $('inspPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; renderPreview(); });
-      $('inspPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; renderPreview(); });
+      $('inspPosX').addEventListener('input', (e) => { clip.posX = Number(e.target.value) || 0; DungUi.touch(clip, { posX: clip.posX }); renderPreview(); });
+      $('inspPosY').addEventListener('input', (e) => { clip.posY = Number(e.target.value) || 0; DungUi.touch(clip, { posY: clip.posY }); renderPreview(); });
       $('inspRot').addEventListener('input', (e) => { clip.rotation = Number(e.target.value) || 0; renderInspector(); renderPreview(); });
       $('btnToggleKeyframe')?.addEventListener('click', () => {
         if (!MotionFx) return;
         const localT = Math.max(0, Math.min(clip.duration, state.currentTime - clip.start));
         pushHistory('Keyframe', 'user');
         if (!MotionFx.removeKeyframeAt(clip, localT, 0.08)) {
-          MotionFx.addOrUpdateKeyframe(clip, localT, { posX: clip.posX, posY: clip.posY, scale: clip.scale, opacity: clip.opacity });
+          MotionFx.addOrUpdateKeyframe(clip, localT, (clip.keyframes || []).length ? MotionFx.evaluateKeyframes(clip, localT) : { posX: clip.posX, posY: clip.posY, scale: clip.scale, opacity: clip.opacity });
           showToast(`Keyframe ${formatMmSs(clip.start + localT)}`);
         } else {
           showToast('Đã xóa Keyframe');
         }
         renderTimeline(); renderInspector(); renderPreview();
       });
-      $('inspSpeedRamp')?.addEventListener('change', (e) => { pushHistory('Speed Ramp', 'user'); clip.speedRamp = e.target.value; renderPreview(); });
+      $('inspSpeedRamp')?.addEventListener('change', (e) => { pushHistory('Speed Ramp', 'user'); clip.speedRamp = e.target.value === 've' ? Dung.rampId((MotionFx.SPEED_RAMP_PRESETS.find((p) => p.id === clip.speedRamp) || { points: [[0, 1], [0.5, 1], [1, 1]] }).points.concat(clip.speedRamp && clip.speedRamp !== 'none' ? [] : [[0.5, 1]])) : e.target.value; DungUi.ramp(clip); renderTimeline(); renderPreview(); });
+      DungUi.video(clip);
       const updateMask = () => {
         clip.mask = { shape: $('inspMaskShape')?.value || 'none', scale: Number($('inspMaskScale')?.value) || 80 };
         renderPreview();
@@ -3248,7 +3275,7 @@
       $('chkChromaKey')?.addEventListener('change', updateChroma);
       $('inspChromaColor')?.addEventListener('input', updateChroma);
       $('inspChromaSim')?.addEventListener('input', updateChroma);
-      $('btnResetVidTrans').addEventListener('click', () => { clip.scale = 100; clip.stretchX = 100; clip.stretchY = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; clip.flipH = false; clip.flipV = false; clip.keyframes = []; renderTimeline(); renderInspector(); renderPreview(); });
+      $('btnResetVidTrans').addEventListener('click', () => { clip.scale = 100; clip.stretchX = 100; clip.stretchY = 100; clip.posX = 0; clip.posY = 0; clip.rotation = 0; clip.flipH = false; clip.flipV = false; clip.keyframes = []; delete clip.cut; if (clip.keys) { clip.keys = { ...clip.keys }; delete clip.keys.cut; } renderTimeline(); renderInspector(); renderPreview(); });
       bodyEl.querySelectorAll('[data-valign]').forEach((b) => {
         b.addEventListener('click', () => {
           const a = b.dataset.valign;
@@ -3266,7 +3293,7 @@
       $('btnVidFlipV').addEventListener('click', () => { clip.flipV = !clip.flipV; renderInspector(); renderPreview(); });
       $('inspBlendEnabled').addEventListener('change', (e) => { clip.blendEnabled = e.target.checked; renderPreview(); });
       $('inspBlendMode').addEventListener('change', (e) => { clip.blendMode = e.target.value; renderPreview(); });
-      const syncOp = (v) => { clip.opacity = Math.max(0, Math.min(100, Number(v) || 100)); $('inspOpacity').value = clip.opacity; $('inspOpacityNum').value = clip.opacity; renderPreview(); };
+      const syncOp = (v) => { clip.opacity = Math.max(0, Math.min(100, Number(v) || 100)); $('inspOpacity').value = clip.opacity; $('inspOpacityNum').value = clip.opacity; DungUi.touch(clip, { opacity: clip.opacity }); renderPreview(); };
       $('inspOpacity').addEventListener('input', (e) => syncOp(e.target.value));
       $('inspOpacityNum').addEventListener('change', (e) => syncOp(e.target.value));
       $('btnResetVidBlend').addEventListener('click', () => { clip.blendEnabled = true; clip.blendMode = 'normal'; clip.opacity = 100; renderInspector(); renderPreview(); });
@@ -3411,6 +3438,7 @@
         </div>
       `;
 
+      DungUi.audio(clip);
       $('chkAudioBasic').addEventListener('change', (e) => { clip.audioBasicEnabled = e.target.checked; repaintWave(clip); renderPreview(); });
       const syncDb = (v) => {
         const val = Math.max(-60, Math.min(20, Number(v) || 0));
@@ -3586,6 +3614,7 @@
         renderPreview();
       });
     });
+    DungUi.color(clip, bodyEl);
     if (isLook(clip)) showStrength(clip, bodyEl);
     $('btnResetAllAdj').addEventListener('click', () => {
       pushHistory('Đặt lại Điều chỉnh');
@@ -3681,7 +3710,7 @@
     const wet = job && job.url ? AudioTools.getWave(`fx:${job.path}`, job.path, job.url, () => repaintWave(clip)) : null;
     const lift = wet && wave && wave.peak ? wet.peak / wave.peak : 1;
     const gain = lift * (muted ? 0 : Number(clip.volumeDb) <= -59.5 ? 0 : (clip.volume ?? 100) / 100);
-    AudioTools.drawClipWave(canvas, wet || wave, wet ? { ...clip, trimStart: 0 } : clip, clip.duration * state.pxPerSec, (t) => gain * Playback.fadeGain(clip, t) * (clip.duck ? Core.duckGain(clip.duck, clip.start + t) : 1),
+    AudioTools.drawClipWave(canvas, wet || wave, wet ? { ...clip, trimStart: 0 } : clip, clip.duration * state.pxPerSec, (t) => gain * Playback.fadeGain(clip, t) * Dung.volGain(clip, t) * (clip.duck ? Core.duckGain(clip.duck, clip.start + t) : 1),
       clip.type === 'audio' ? '#6fb4ee' : 'rgba(130, 245, 250, 0.72)');
   }
   // Bấm vào đâu trên hàng tính năng cũng bật tắt được, không cần trúng đúng công tắc nhỏ
@@ -3753,8 +3782,9 @@
         const tag = isBase ? '' : `<span class="track-layer-tag">${fam === 'F' ? `✦${getTrackIndex(tr)}` : tr}</span>`;
         const eyeBtn = fam !== 'A' ? `<button class="th-icon-btn ${ts.hidden ? 'muted' : ''}" ${eyeId} data-track-eye="${tr}" title="Ẩn hoặc hiện lớp ${tr}">${eyeSvg}</button>` : '';
         const muteBtn = fam !== 'T' && fam !== 'F' ? `<button class="th-icon-btn ${ts.muted ? 'muted' : ''}" ${muteId} data-track-mute="${tr}" title="Tắt hoặc bật tiếng lớp ${tr}">${muteSvg}</button>` : '';
+        const soloBtn = `<button class="th-icon-btn th-solo ${ts.solo ? 'on' : ''}" data-track-solo="${tr}" title="${fam === 'A' ? 'Nghe' : 'Xem'} riêng lớp ${tr}">S</button>`;
         const coverBtn = tr === 'V1' ? `<button class="tl-cover-btn" id="btnTrackCover" title="Thiết kế ảnh bìa"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/></svg><span>Ảnh bìa</span></button>` : '';
-        return `<div class="track-header-row track-row-${tr.toLowerCase()}" data-track-family="${fam}" title="Lớp ${tr}"><div class="th-icons">${tag}${eyeBtn}${muteBtn}</div>${coverBtn}</div>`;
+        return `<div class="track-header-row track-row-${tr.toLowerCase()}" data-track-family="${fam}" title="Lớp ${tr}"><div class="th-icons">${tag}${eyeBtn}${muteBtn}${soloBtn}</div>${coverBtn}</div>`;
       };
       headersEl.innerHTML =
         `<div class="track-header-spacer"></div>` +
@@ -3785,6 +3815,12 @@
           showToast(ts.muted ? `Đã tắt tiếng lớp ${tr}` : `Đã bật tiếng lớp ${tr}`);
         });
       });
+      headersEl.querySelectorAll('[data-track-solo]').forEach((btn) => btn.addEventListener('click', () => {
+        const ts = ensureTrackState(btn.dataset.trackSolo);
+        ts.solo = !ts.solo;
+        renderTimeline(); renderPreview(); DungUi.paintMix();
+        if (state.isPlaying) syncPlaybackMedia(true);
+      }));
       $('btnTrackCover')?.addEventListener('click', openCoverDesigner);
     }
 
@@ -3844,7 +3880,7 @@
       const trackName = lane.dataset.track;
       bindDropZone(lane, trackName);
       const trMeta = ensureTrackState(trackName);
-      lane.classList.toggle('track-hidden', Boolean(trMeta.hidden));
+      lane.classList.toggle('track-hidden', Boolean(trMeta.hidden || trackLive(trackName).hidden));
 
       state.clips.filter((c) => c.track === trackName).forEach((clip) => {
         const el = document.createElement('div');
@@ -3957,6 +3993,7 @@
             el.appendChild(dot);
           });
         }
+        DungUi.line(el, clip, clipW, selectedSet.has(clip.id));
         el.addEventListener('pointerdown', (e) => { if (e.button === 0) startClipDrag(e, clip, el); });
         el.addEventListener('contextmenu', (e) => openClipContextMenu(e, clip));
         lane.appendChild(el);
@@ -3999,6 +4036,7 @@
     const origStart = clip.start;
     const origDur = clip.duration;
     const origTrim = clip.trimStart || 0;
+    const origKeys = JSON.parse(JSON.stringify({ duration: clip.duration, ...(clip.keys ? { keys: clip.keys } : {}), ...(clip.keyframes ? { keyframes: clip.keyframes } : {}) }));
     let moved = false;
     let historyPushed = false;
     let dragRaf = null;
@@ -4080,6 +4118,8 @@
         clip.start = Math.max(0, origStart + delta);
         clip.duration = Math.max(0.3, origDur - delta);
         clip.trimStart = Math.max(0, origTrim + delta);
+        if (delta > 0) Object.assign(clip, Dung.sliceKeys(origKeys, delta, origDur));
+        else Object.assign(clip, JSON.parse(JSON.stringify({ ...(origKeys.keys ? { keys: origKeys.keys } : {}), ...(origKeys.keyframes ? { keyframes: origKeys.keyframes } : {}) })));
       } else if (inGroup) {
         const wanted = snapT(Math.max(0, origStart + dxSec), group.map((g) => g.c.id));
         const delta = Math.max(-groupMin, wanted - origStart);
@@ -5197,7 +5237,8 @@
       playback = Playback.createEngine({
         getClips: playbackClips,
         getUrl: (clip) => clip.fxUrl || getMediaSrc(state.mediaLibrary.find((m) => m.id === clip.mediaId)),
-        getTrackState: (tr) => state.trackState[tr],
+        getTrackState: trackLive,
+        getMix: (tr) => Dung.mixOf(state.project, tr),
         MotionFx,
         getTail: clipBeforeJoin,
         applyAudioFx: Pro.applyClipAudioFX,
@@ -5284,7 +5325,7 @@
 
     const t = state.currentTime;
     state.renderedLayers = [];
-    const flatClips = sceneOf(getFlatClips().filter((c) => !(state.trackState[c.track] || {}).hidden));
+    const flatClips = sceneOf(getFlatClips().filter((c) => !trackLive(c.track).hidden));
     const over = (c) => Lop.Core.level(c, getTrackIndex(c.track));
     const activeVideos = flatClips
       .filter((c) => getTrackFamily(c.track) === 'V' && c.type !== 'adjustment' && !c.disabled && !(state.trackState[c.track] && state.trackState[c.track].hidden) && t >= c.start && t <= c.start + c.duration)
@@ -5376,6 +5417,8 @@
             ctx.globalAlpha *= (0.35 + 0.65 * p);
           }
         }
+        const cut = Dung.cutAt(activeVideo, localT);
+        if (cut) { ctx.beginPath(); ctx.rect((cut.x - 0.5) * drawW, (cut.y - 0.5) * drawH, cut.w * drawW, cut.h * drawH); ctx.clip(); }
         if (activeVideo.crop) {
           ctx.beginPath();
           ctx.rect((-drawW * activeVideo.crop.w) / 2, (-drawH * activeVideo.crop.h) / 2, drawW * activeVideo.crop.w, drawH * activeVideo.crop.h);
@@ -5389,7 +5432,8 @@
         const keyed = Boolean(MotionFx && activeVideo.chromaKey && activeVideo.chromaKey.enabled);
         const clipLut = ColorVoiceTts && activeVideo.lutPath ? state.lutCache.get(activeVideo.lutPath) : null;
         const detail = Adjust.detailOf(activeVideo).length > 0;
-        if (keyed || clipLut || fx.px || detail) {
+        const hue = Dung.hueLut(activeVideo.adjust);
+        if (keyed || clipLut || hue || fx.px || detail) {
           // Cùng thứ tự với bản xuất: tách nền trên ảnh gốc, chỉnh màu, rồi LUT của riêng clip này
           const offW = Math.max(2, Math.round(Math.min(canvas.width * 2, Math.round(drawW)) * q));
           const offH = Math.max(2, Math.round(Math.min(canvas.height * 2, Math.round(drawH)) * q));
@@ -5402,7 +5446,7 @@
             octx.putImageData(idata, 0, 0);
           }
           let src = off;
-          if (detail && !clipLut) {
+          if (detail && !clipLut && !hue) {
             const crisp = getScratchCanvas(1, offW, offH);
             const cctx = crisp.getContext('2d');
             cctx.filter = baseCss || 'none';
@@ -5412,16 +5456,19 @@
             ctx.filter = 'none';
             src = crisp;
           }
-          if (clipLut) {
+          if (clipLut || hue) {
             const graded = getScratchCanvas(1, offW, offH);
             const gctx = graded.getContext('2d', { willReadFrequently: true });
             gctx.filter = baseCss || 'none';
             gctx.drawImage(off, 0, 0);
             gctx.filter = 'none';
             if (detail) Adjust.applyDetail(activeVideo, graded, drawW, drawH, state.isPlaying);
-            const gdata = gctx.getImageData(0, 0, offW, offH);
-            ColorVoiceTts.applyLutToImageData(gdata, clipLut, (activeVideo.lutIntensity ?? 100) / 100);
-            gctx.putImageData(gdata, 0, 0);
+            if (hue) DungUi.paintLut(graded, hue);
+            if (clipLut) {
+              const gdata = gctx.getImageData(0, 0, offW, offH);
+              ColorVoiceTts.applyLutToImageData(gdata, clipLut, (activeVideo.lutIntensity ?? 100) / 100);
+              gctx.putImageData(gdata, 0, 0);
+            }
             ctx.filter = 'none';
             src = graded;
           }
@@ -5429,7 +5476,7 @@
             const warped = getScratchCanvas(2, offW, offH);
             const wctx = warped.getContext('2d');
             let from = src;
-            if (!clipLut && !detail && baseCss) {
+            if (!clipLut && !hue && !detail && baseCss) {
               const tinted = getScratchCanvas(3, offW, offH);
               const tctx = tinted.getContext('2d');
               tctx.filter = baseCss || 'none';
@@ -5452,8 +5499,8 @@
         if (activeVideo.person) return;
         if (!quiet) state.renderedLayers.push(Lop.hitBox(activeVideo, localT, canvas.width, canvas.height) || {
           clipId: activeVideo.id,
-          cx: canvas.width / 2 + (Number(activeVideo.posX) || 0),
-          cy: canvas.height / 2 + (Number(activeVideo.posY) || 0),
+          cx: canvas.width / 2 + (Number(kfVal.posX) || 0),
+          cy: canvas.height / 2 + (Number(kfVal.posY) || 0),
           w: drawW * (activeVideo.crop ? activeVideo.crop.w : 1),
           h: drawH * (activeVideo.crop ? activeVideo.crop.h : 1),
           rotDeg: Number(activeVideo.rotation) || 0
@@ -5492,7 +5539,7 @@
 
     // Từng lớp hiệu ứng lấy khung đã ghép bên dưới làm nguồn, đúng thứ tự như lúc xuất
     activeLooks.forEach((look) => {
-      const k = Math.max(0, Math.min(1, Number(look.strength ?? 100) / 100));
+      const k = Math.max(0, Math.min(1, Number(Dung.at(Dung.listOf(look, 'strength'), t - look.start) ?? look.strength ?? 100) / 100));
       if (k < 0.005) return;
       const frame = getScratchCanvas(31, qW, qH);
       frame.getContext('2d').drawImage(stage.canvas, 0, 0);
@@ -5567,6 +5614,8 @@
       const box = renderAnimatedCaption(ctx, canvas, tc, t);
       if (box) state.renderedLayers.push(box);
     });
+
+    DungUi.frame(canvas);
 
     // Draw CapCut-style selection bounding box & snap guides on selected layer
     if (!state.isPlaying && state.selectedClipId && !document.fullscreenElement && !state.hideGuides) {
@@ -5792,6 +5841,7 @@
         duration: clip.duration - leftDur,
         trimStart: (clip.trimStart || 0) + leftDur * (clip.speed || 1)
       };
+      Dung.splitKeys(clip, right, leftDur, clip.duration);
       clip.duration = leftDur;
       return right;
     });
@@ -5813,9 +5863,11 @@
     if (side === 'left') {
       const cut = t - clip.start;
       clip.trimStart = (clip.trimStart || 0) + cut * (clip.speed || 1);
+      Object.assign(clip, Dung.sliceKeys(clip, cut, clip.duration));
       clip.start = t;
       clip.duration -= cut;
     } else {
+      Object.assign(clip, Dung.sliceKeys(clip, 0, t - clip.start));
       clip.duration = t - clip.start;
     }
     renderTimeline();
@@ -5886,7 +5938,7 @@
       lutPath: c.lutPath || '', lutName: c.lutName || '', lutIntensity: c.lutIntensity, mask: c.mask, chromaKey: c.chromaKey, blendEnabled: c.blendEnabled,
       uniformScale: c.uniformScale, stretchX: c.stretchX, stretchY: c.stretchY,
       enhance: c.enhance, denoiseVideo: c.denoiseVideo, opticalFlow: c.opticalFlow, stabilize: c.stabilize, stab: c.stab && { mode: c.stab.mode, crop: c.stab.crop },
-      volumeDb: c.volumeDb, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed,
+      volumeDb: c.volumeDb, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut, speed: c.speed, cut: c.cut,
       normalizeLoudness: c.normalizeLoudness, voiceEnhance: c.voiceEnhance, voiceMode: c.voiceMode, voiceAmt: c.voiceAmt, voiceFx: c.voiceFx, denoise: c.denoise, denoiseMode: c.denoiseMode, dnLevel: c.dnLevel, hpFreq: c.hpFreq
     }));
     showToast('Đã sao chép thuộc tính màu, biến đổi và âm thanh');
@@ -6053,6 +6105,7 @@
       duration: rightDur,
       trimStart: Number(((clip.trimStart || 0) + leftDur * (clip.speed || 1)).toFixed(3))
     };
+    Dung.splitKeys(clip, rightClip, leftDur, clip.duration);
     clip.duration = leftDur;
     state.clips.push(rightClip);
   }
@@ -7877,6 +7930,19 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   });
   function initTools() {
     if (!api || !api.tools) return;
+    const plainClip = (m) => ({ mediaId: m.id, name: m.name, filePath: m.filePath || '', type: m.type, speed: 1, sourceDuration: m.duration, hasAudio: m.hasAudio !== false, posX: 0, posY: 0, rotation: 0, opacity: 100, blendMode: 'normal', blendEnabled: true, effect: 'none', filterPreset: 'none', transition: 'none', audioBasicEnabled: true, fadeIn: 0, fadeOut: 0, disabled: false });
+    DungUi.init({
+      state, api, pro: Pro, motionFx: MotionFx, toast: showToast, history: (label) => pushHistory(label, 'user'), save: scheduleAutosave, refresh: refreshAll, clock: formatMmSs,
+      renderPreview: () => { if (!state.isPlaying) renderPreview(); }, renderTimeline, renderInspector, wave: repaintWave, sync: () => syncPlaybackMedia(true),
+      ensureTrack: ensureTrackState, freeTrack: findFreeTrack, selected: getSelectedClip, media: userMedia, src: getMediaSrc, blank: plainClip,
+      thumb: (m) => ((Pro.getThumbnailStrip(m.id, { ...m, url: getMediaSrc(m) }, state.mediaElements.get(m.id), renderMediaPanel) || [])[0] || ''),
+      cover: (m) => coverScaleFor(m, $('previewCanvas').width, $('previewCanvas').height),
+      seek: (t) => { state.currentTime = Math.max(0, t); updatePlayheadUI(); if (!state.isPlaying) renderPreview(); },
+      // Kim phát ở ngoài clip thì đưa vào trong để thấy ngay thay đổi
+      look: (c) => { if (state.currentTime >= c.start && state.currentTime < c.start + c.duration) return; state.currentTime = c.start + Math.min(0.7, c.duration / 2); updatePlayheadUI(); },
+      cpuLut: (img, lut) => ColorVoiceTts.applyLutToImageData(img, lut, 1),
+      levels: () => { const out = {}; const t = state.currentTime; if (state.isPlaying) playbackClips().forEach((c) => { if (t < c.start || t >= c.start + c.duration) return; const v = Pro.levelOf(getPlayback().get(c.id)); if (v > (out[c.track] || 0)) out[c.track] = v; }); return out; }
+    });
     Tools.init({
       state, api, batch: batchCtl, repaint: () => { if (!state.isPlaying) renderPreview(); }, renderInspector, batchSave: scheduleAutosave, evalKeys: MotionFx.evaluateKeyframes, textBox: (c) => { const cv = $('previewCanvas'); return renderAnimatedCaption(getScratchCanvas(34, cv.width, cv.height).getContext('2d'), cv, c, c.start + Math.min(0.6, c.duration / 2)); }, onToolProgress: () => { showAiRem(); Lop.showJob(); window.FrameLabAiPanel.paintJobs(); }, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
       paintDemo: (kind, ...a) => DEMO_PAINT[kind](...a), fontsOfMotion: Motion.fontsOf, loadFonts: Fonts.loadAll,
@@ -8803,8 +8869,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         }
       }
       if (historyMgr || state.history.length === 0) return;
-      state.future.push(JSON.stringify(state.clips));
-      state.clips = JSON.parse(state.history.pop());
+      state.future.push(snapshot());
+      bringBack(state.history.pop());
       renderTimeline();
       renderMediaPanel();
       renderInspector();
@@ -8821,8 +8887,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         }
       }
       if (historyMgr || state.future.length === 0) return;
-      state.history.push(JSON.stringify(state.clips));
-      state.clips = JSON.parse(state.future.pop());
+      state.history.push(snapshot());
+      bringBack(state.future.pop());
       renderTimeline();
       renderMediaPanel();
       renderInspector();
@@ -9097,9 +9163,10 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         }
         ev.preventDefault();
         const startPt = pt;
-        const origPosX = Number(clip.posX) || 0;
-        const origPosY = Number(clip.posY) || 0;
-        const origScale = Number(clip.scale ?? 100);
+        const keyed = clip.type !== 'text' && (clip.keyframes || []).length ? MotionFx.evaluateKeyframes(clip, Math.max(0, state.currentTime - clip.start)) : clip;
+        const origPosX = Number(keyed.posX) || 0;
+        const origPosY = Number(keyed.posY) || 0;
+        const origScale = Number(keyed.scale ?? 100);
         const startDist = Math.max(12, Math.hypot(startPt.x - targetLayer.cx, startPt.y - targetLayer.cy));
         const startAngle = Math.atan2(startPt.y - targetLayer.cy, startPt.x - targetLayer.cx);
         const origRot = Number(clip.rotation) || 0;
@@ -9136,6 +9203,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
             clip.rotation = deg;
           }
           if (mode !== 'wrap') syncPlace(clip);
+          if (mode === 'move' || mode === 'scale') DungUi.touch(clip, { posX: clip.posX, posY: clip.posY, ...(mode === 'scale' ? { scale: clip.scale } : {}) });
           if (!rafId) {
             rafId = requestAnimationFrame(() => {
               rafId = null;

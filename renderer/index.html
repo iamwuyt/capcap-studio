@@ -223,6 +223,7 @@
 
       <!-- BOTTOM TIMELINE PANEL -->
       <section class="timeline-panel">
+        <div class="mix-panel" id="mixPanel"></div>
         <div id="variantBar" class="variant-bar" hidden></div>
         <div class="timeline-toolbar">
           <div class="tl-tools-left">
@@ -302,6 +303,9 @@
             <button class="tl-btn" id="btnRecordVoice" title="Ghi âm thuyết minh trực tiếp">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/></svg>
             </button>
+            <button class="tl-btn" id="btnMixer" title="Bàn trộn âm thanh">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 3v18M12 3v18M19 3v18"/><path d="M2.500 15h5M9.500 8h5M16.500 13h5" stroke-width="3"/></svg>
+            </button>
             <button class="tl-btn active" id="btnMagnet" title="Bật hoặc tắt hút nam châm timeline">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15V4h4v11a2 2 0 0 0 4 0V4h4v11a6 6 0 0 1-12 0z"/></svg>
             </button>
@@ -380,6 +384,9 @@
           <button class="tl-btn player-icon-btn" id="btnSocialPreview" title="Xem trước hiển thị mạng xã hội">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="4"/><polygon points="10 8 16.5 12 10 16 10 8" fill="currentColor" stroke="none"/></svg>
           </button>
+          <button class="tl-btn player-icon-btn" id="btnScope" title="Biểu đồ đo màu">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M6 15l3-6 3 5 3-7 3 8"/></svg>
+          </button>
           <button class="tl-btn player-icon-btn" id="btnPlayerGrid" title="Bật hoặc tắt lưới căn khung">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
           </button>
@@ -421,6 +428,7 @@
       </div>
 
       <div class="player-stage" id="playerStage">
+        <div class="scope-panel" id="scopePanel"></div>
         <canvas id="previewCanvas" width="540" height="960"></canvas>
         <div class="fs-bar">
           <button type="button" id="fsPlay" title="Phát hoặc Tạm dừng"><svg id="fsIcon" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></button>
@@ -1330,6 +1338,7 @@
   <script src="js/gl-list.js"></script>
   <script src="vendor/gl-shaders.js"></script>
   <script src="js/gl-transitions.js"></script>
+  <script src="js/dung-core.js"></script>
   <script src="js/adjust.js"></script>
   <script src="js/stabilize.js"></script>
   <script src="js/audio-fx.js"></script>
@@ -1381,6 +1390,7 @@
   <script src="js/ml.js"></script>
   <script src="js/tools-panel.js"></script>
   <script src="js/lop-tools.js"></script>
+  <script src="js/dung-ui.js"></script>
   <script src="js/filter-guard.js"></script>
   <script src="js/px-list.js"></script>
   <script src="js/scene3d.js"></script>

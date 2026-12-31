@@ -1,8 +1,8 @@
 /* FrameLab Studio - Phần tính toán của tab Công cụ: phụ đề, cắt dồn, hạ nhạc, bám vật, chia ô, màu, bảng tính */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory();
-  else root.FrameLabToolsCore = factory();
-})(typeof self !== 'undefined' ? self : this, function () {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./dung-core'));
+  else root.FrameLabToolsCore = factory(root.FrameLabDungCore);
+})(typeof self !== 'undefined' ? self : this, function (Dung) {
   const r3 = (v) => Math.round(v * 1000) / 1000;
   const plain = (t) => String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
   const endOf = (c) => c.start + c.duration;
@@ -63,7 +63,7 @@
         if (c.type !== 'image') p.trimStart = r3((Number(c.trimStart) || 0) + (x - c.start) * (Number(c.speed) || 1));
         if (i > 0) { p.fadeIn = 0; if (c.transition) p.transition = 'none'; }
         if (i < parts.length - 1) p.fadeOut = 0;
-        if (Array.isArray(c.keyframes) && x > c.start) p.keyframes = c.keyframes.map((k) => ({ ...k, t: r3(k.t - (x - c.start)) })).filter((k, n, l) => k.t >= 0 || n === l.length - 1);
+        if (parts.length > 1 || x > c.start || y < endOf(c)) Object.assign(p, Dung.sliceKeys(c, x - c.start, y - c.start));
         out.push(p);
       });
     }

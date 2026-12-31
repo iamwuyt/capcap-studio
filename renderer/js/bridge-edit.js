@@ -1,6 +1,6 @@
 /* FrameLab Studio - Phép dựng cho Agent: chọn clip, đổi mọi thuộc tính, tách, xếp, thay nguồn, soát lỗi sau khi sửa */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(globalThis);
+  if (typeof module === 'object' && module.exports) module.exports = factory(Object.assign(Object.create(globalThis), { FrameLabDungCore: require('./dung-core') }));
   else root.FrameLabBridgeEdit = factory(root);
 })(typeof self !== 'undefined' ? self : this, function (g) {
   const r3 = (v) => Math.round(Number(v) * 1000) / 1000;
@@ -38,6 +38,7 @@
   const num = (key, lo, hi) => (c, v) => { const n = Number(v); if (Number.isFinite(n)) c[key] = Math.max(lo, Math.min(hi, n)); };
   const str = (key) => (c, v) => { c[key] = String(v); };
   const bool = (key) => (c, v) => { c[key] = yes(v); };
+  const sides = (v) => (Array.isArray(v) ? v : v && typeof v === 'object' ? [v.left, v.top, v.right, v.bottom] : []);
   const PROPS = {
     text: (c, v) => { if (g.FrameLabMotion) g.FrameLabMotion.setText(c, String(v)); else c.text = String(v); },
     fontFamily: str('fontFamily'), fontSize: num('fontSize', 6, 400), color: str('color'), strokeWidth: num('strokeWidth', 0, 60), strokeColor: str('strokeColor'), bgColor: (c, v) => { c.bgColor = yes(v) ? String(v) : ''; },
@@ -48,13 +49,27 @@
     blendMode: (c, v) => { c.blendMode = pickOf(BLEND, v, 'normal'); c.blendEnabled = true; }, strength: num('strength', 0, 100), reverse: bool('reverse'),
     mask: (c, v) => { const o = v && typeof v === 'object' ? v : { shape: v }; c.mask = { shape: pickOf(MASK, o.shape === false ? 'none' : o.shape, 'none'), scale: lim(o.scale, 20, 100, 80) }; },
     crop: (c, v) => { if (!v || typeof v !== 'object') delete c.crop; else c.crop = { w: lim(v.w, 0.05, 1, 1), h: lim(v.h, 0.05, 1, 1) }; },
-    speedRamp: (c, v) => { c.speedRamp = RAMP.includes(String(v)) ? String(v) : 'none'; },
+    speedRamp: (c, v) => { const D = g.FrameLabDungCore; c.speedRamp = Array.isArray(v) ? D.rampId(v) : D.isDrawn(v) ? D.rampId(D.rampPoints(v)) : RAMP.includes(String(v)) ? String(v) : 'none'; },
+    cut: (c, v) => { const l = g.FrameLabDungCore.cleanV('cut', sides(v)); if (l.some((x) => x > 0)) c.cut = l; else delete c.cut; },
+    keys: (c, v) => {
+      const D = g.FrameLabDungCore;
+      if (!yes(v)) { delete c.keys; return; }
+      for (const [k, list] of Object.entries(v)) {
+        if (!D.KEYS[k]) continue;
+        if (c.keys) { c.keys = { ...c.keys }; delete c.keys[k]; if (!Object.keys(c.keys).length) delete c.keys; }
+        (Array.isArray(list) ? list : []).slice(0, 200).forEach((p) => { const [t, x, e] = Array.isArray(p) ? p : [p.t, p.v, p.e]; if (Number.isFinite(Number(t))) D.setKey(c, k, Number(t), k === 'cut' ? sides(x) : x, e); });
+      }
+    },
     keyframes: (c, v) => {
       if (!Array.isArray(v) || !v.length) { c.keyframes = []; return; }
       let last = { posX: Number(c.posX) || 0, posY: Number(c.posY) || 0, scale: Number(c.scale) || 100, opacity: c.opacity === undefined ? 100 : Number(c.opacity) };
-      c.keyframes = [...v].filter((k) => k && Number.isFinite(Number(k.t))).sort((a, b) => a.t - b.t).map((k) => { last = Object.fromEntries(Object.keys(last).map((p) => [p, k[p] === undefined ? last[p] : Number(k[p])])); return { t: Math.max(0, r3(k.t)), ...last }; });
+      c.keyframes = [...v].filter((k) => k && Number.isFinite(Number(k.t))).sort((a, b) => a.t - b.t).map((k) => { last = Object.fromEntries(Object.keys(last).map((p) => [p, k[p] === undefined ? last[p] : Number(k[p])])); const e = g.FrameLabDungCore.cleanEase(k.e !== undefined ? k.e : k.ease); return { t: Math.max(0, r3(k.t)), ...last, ...(e ? { e } : {}) }; });
     },
-    adjust: (c, v) => { c.adjust = { ...(c.adjust || {}) }; Object.entries(v || {}).forEach(([k, x]) => { if (ADJ.includes(k)) { const top = k === 'saturation' || ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 100 : 50; c.adjust[k] = lim(x, ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 0 : -top, top, 0); } }); },
+    adjust: (c, v) => { c.adjust = { ...(c.adjust || {}) }; Object.entries(v || {}).forEach(([k, x]) => { if (ADJ.includes(k)) { const top = k === 'saturation' || ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 100 : 50; c.adjust[k] = lim(x, ['sharpen', 'clarity', 'grain', 'fade'].includes(k) ? 0 : -top, top, 0); } });
+      const D = g.FrameLabDungCore;
+      if (v && v.curves !== undefined) { const o = Object.fromEntries(D.CH.map((k) => [k, D.cleanCurve((v.curves || {})[k])]).filter(([, p]) => !D.flat(p))); if (Object.keys(o).length) c.adjust.curves = o; else delete c.adjust.curves; }
+      if (v && v.hsl !== undefined) { const o = Object.fromEntries(D.BANDS.map(([k]) => [k, [0, 1, 2].map((i) => lim(((v.hsl || {})[k] || [])[i], -100, 100, 0))]).filter(([, l]) => l.some((x) => x))); if (Object.keys(o).length) c.adjust.hsl = o; else delete c.adjust.hsl; }
+    },
     lutPath: str('lutPath'), lutName: str('lutName'), lutIntensity: num('lutIntensity', 0, 100),
     volumeDb: setVolume, fadeIn: num('fadeIn', 0, 60), fadeOut: num('fadeOut', 0, 60), normalizeLoudness: bool('normalizeLoudness'), voiceEnhance: bool('voiceEnhance'), voiceFx: str('voiceFx'), voiceMode: str('voiceMode'),
     denoise: (c, v) => { c.denoise = yes(v); c.denoiseMode = plain(v) === 'deep' || plain(v) === 'ky' ? 'deep' : 'fast'; }, dnLevel: num('dnLevel', 0, 100),
@@ -106,10 +121,7 @@
     if (t <= c.start + 0.05 || t >= end(c) - 0.05) return null;
     const left = r3(t - c.start);
     const right = { ...JSON.parse(JSON.stringify(c)), id: newId(c), start: r3(t), duration: r3(c.duration - left), trimStart: r3((c.trimStart || 0) + left * (Number(c.speed) || 1)) };
-    if (Array.isArray(c.keyframes) && c.keyframes.length) {
-      right.keyframes = c.keyframes.filter((k) => k.t >= left).map((k) => ({ ...k, t: r3(k.t - left) }));
-      c.keyframes = c.keyframes.filter((k) => k.t <= left);
-    }
+    g.FrameLabDungCore.splitKeys(c, right, left, c.duration);
     // Chuyển tiếp thuộc đầu clip, rõ dần ở đầu và mờ dần ở cuối nên không nhân đôi ở chỗ tách
     if (right.transition) right.transition = 'none';
     right.fadeIn = 0;

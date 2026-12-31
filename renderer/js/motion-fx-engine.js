@@ -1,5 +1,6 @@
 /* FrameLab Studio - Stage 3 Motion & FX Engine (Keyframes, Compound Clip, Speed Ramp, Mask, Chroma Key) */
 (function initFrameLabMotionFx(root) {
+  const Dung = typeof module !== 'undefined' && module.exports ? require('./dung-core') : root.FrameLabDungCore;
   // Thu phóng riêng bề rộng và bề cao khi tắt Thu phóng đồng nhất
   const stretchOf = (c) => (c.uniformScale === false ? [c.stretchX, c.stretchY].map((v) => Math.max(0.1, Math.min(3, (Number(v) || 100) / 100))) : [1, 1]);
   const SPEED_RAMP_PRESETS = [
@@ -39,6 +40,8 @@
       opacity: values.opacity !== undefined ? Number(values.opacity) : (clip.opacity !== undefined ? Number(clip.opacity) : 100)
     };
     const existingIdx = clip.keyframes.findIndex((k) => Math.abs(k.t - t) <= 0.08);
+    const how = Dung.cleanEase(values.e !== undefined ? values.e : existingIdx >= 0 ? clip.keyframes[existingIdx].e : undefined);
+    if (how) kf.e = how;
     if (existingIdx >= 0) clip.keyframes[existingIdx] = kf;
     else clip.keyframes.push(kf);
     clip.keyframes.sort((a, b) => a.t - b.t);
@@ -72,7 +75,7 @@
       const b = kfs[i + 1];
       if (t >= a.t && t <= b.t) {
         const span = Math.max(0.0001, b.t - a.t);
-        const u = easeInOutCubic((t - a.t) / span);
+        const u = Dung.ease(a.e, (t - a.t) / span);
         return {
           posX: a.posX + (b.posX - a.posX) * u,
           posY: a.posY + (b.posY - a.posY) * u,
@@ -135,7 +138,8 @@
   let rampSeq = 0;
 
   function getSpeedAtProgress(presetId, progress01) {
-    const preset = SPEED_RAMP_PRESETS.find((p) => p.id === presetId);
+    const own = Dung.rampPoints(presetId);
+    const preset = own ? { points: own } : SPEED_RAMP_PRESETS.find((p) => p.id === presetId);
     if (!preset || preset.id === 'none') return 1;
     const p = Math.max(0, Math.min(1, Number(progress01) || 0));
     const pts = preset.points;

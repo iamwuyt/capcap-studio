@@ -62,7 +62,18 @@ let win;
 let seq = 0;
 const js = (code) => win.webContents.executeJavaScript(code, true);
 const readJson = (p) => JSON.parse(fs.readFileSync(p, 'utf8'));
-const state = async () => { await sleep(500); return readJson(path.join(BRIDGE, 'state.json')); };
+// Máy bận thì tệp trạng thái ra trễ: chờ tới khi danh sách clip khớp với app, quá 5 giây thì trả cái đang có
+const state = async () => {
+  await sleep(500);
+  let s = null;
+  for (let i = 0; i < 18; i++) {
+    try { s = readJson(path.join(BRIDGE, 'state.json')); } catch (_) { /* đang ghi dở */ }
+    const live = await js(`(() => { const c = window.FrameLabTools && FrameLabTools.context(); return c ? c.state.clips.map((x) => x.id + x.start + x.duration).join() : null; })()`).catch(() => null);
+    if (s && (live === null || (s.clips || []).map((x) => x.id + x.start + x.duration).join() === live)) return s;
+    await sleep(250);
+  }
+  return s || readJson(path.join(BRIDGE, 'state.json'));
+};
 
 // Chụp màn hình cả nền tối và nền sáng để xem lại, chỉ khi đặt FRAMELAB_ANH
 async function anh(name) {
@@ -2006,6 +2017,7 @@ const tests = [
   // Phòng AI, nhiều AI cùng dựng, việc nền, AI Editor nhiều bước... nằm ở tệp riêng
   ...require('./ai-tests')({ js, cmd, until, sleep, state, openProject, makeProject, video, media, file, text, readJson, anh, click, openTab, fs, path, assert, APP, TMP, BRIDGE, DRAFT, MEDIA, userData, setReply: (f) => { aiReply = f; }, setOpen: (f) => { nextOpen = f; }, win: () => win, shell, BrowserWindow }),
   ...require('./lop')({ js, cmd, until, sleep, anh, openTab, openProject, makeProject, TMP, MEDIA, click }),
+  ...require('./dung')({ js, cmd, until, sleep, anh, openTab, openProject, makeProject, state, readJson, TMP, MEDIA, DRAFT, click, win: () => win }),
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
   }]

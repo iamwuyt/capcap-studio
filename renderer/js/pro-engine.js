@@ -98,9 +98,14 @@
     try {
       const src = ctx.createMediaElementSource(el);
       const makeup = ctx.createGain();
-      src.connect(makeup);
-      makeup.connect(ctx.destination);
-      el._framelabFx = { src, makeup };
+      // Luôn coi là hai kênh, không thì tiếng một kênh bị nhỏ đi ở giữa
+      makeup.channelCount = 2; makeup.channelCountMode = 'explicit';
+      const pan = ctx.createStereoPanner();
+      const meter = ctx.createAnalyser();
+      meter.fftSize = 1024;
+      src.connect(makeup); makeup.connect(pan); pan.connect(meter);
+      meter.connect(ctx.destination);
+      el._framelabFx = { src, makeup, pan, meter };
       return el._framelabFx;
     } catch (_) {
       return null;
@@ -108,12 +113,24 @@
   }
 
   // el.volume tối đa là 1, phần trên 0 dB phải khuếch đại riêng. Lọc ồn, EQ, đổi giọng nằm ở tệp tiếng dựng sẵn
-  function applyClipAudioFX(el, clip) {
+  let metering = false;
+  function applyClipAudioFX(el, clip, boost = 1, pan = 0) {
     if (!el || !clip) return;
-    const boost = clip.audioBasicEnabled === false ? 1 : Math.max(1, (clip.volume ?? 100) / 100);
-    if (boost <= 1.001 && !el._framelabFx) return;
+    if (boost <= 1.001 && !pan && !metering && !el._framelabFx) return;
     const fx = wireMediaElement(el);
-    if (fx && audioCtx) fx.makeup.gain.setTargetAtTime(boost, audioCtx.currentTime, 0.02);
+    if (!fx || !audioCtx) return;
+    fx.makeup.gain.setTargetAtTime(boost, audioCtx.currentTime, 0.02);
+    fx.pan.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan / 100)), audioCtx.currentTime, 0.02);
+  }
+  const setMetering = (on) => { metering = on; };
+  const wave = new Float32Array(1024);
+  // Đỉnh sóng đang phát (0..1+) của một trình phát
+  function levelOf(el) {
+    const fx = el && el._framelabFx;
+    if (!fx || el.paused) return 0;
+    fx.meter.getFloatTimeDomainData(wave);
+    let p = 0; for (let i = 0; i < wave.length; i++) { const v = Math.abs(wave[i]); if (v > p) p = v; }
+    return p * 1;
   }
 
   // ===== FFT RADIX-2 & SPECTRAL AI DENOISE =====
@@ -401,6 +418,8 @@
     ensureAudioCtx,
     wireMediaElement,
     applyClipAudioFX,
+    setMetering,
+    levelOf,
     fftRadix2,
     spectralDenoisePCM,
     acousticStats,

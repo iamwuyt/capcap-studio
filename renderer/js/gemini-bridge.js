@@ -18,6 +18,10 @@
     put('scale', c.scale, 100); put('posX', c.posX, 0); put('posY', c.posY, 0); put('rotation', c.rotation, 0); put('opacity', c.opacity, 100);
     put('blendMode', c.blendMode, 'normal'); put('strength', c.strength, 100); put('lut', c.lutName); put('motion', c.mg && c.mg.tpl); put('fadeIn', c.fadeIn, 0); put('fadeOut', c.fadeOut, 0);
     if (c.keyframes && c.keyframes.length) o.keyframes = c.keyframes.length;
+    if (c.keys) o.keys = Object.fromEntries(Object.entries(c.keys).map(([k, l]) => [k, l.length]));
+    if (c.cut) o.cut = c.cut;
+    if (c.speedRamp && c.speedRamp !== 'none') o.speedRamp = c.speedRamp;
+    if (c.cam !== undefined) o.cam = c.cam + 1;
     if (c.behindPerson) o.behindPerson = true;
     if (c.cutMask) o.cutMask = { kind: c.cutMask.kind, feather: c.cutMask.feather, invert: c.cutMask.invert, moc: (c.cutMask.kf || c.cutMask.p || []).length };
     if (c.art) o.art = { kind: c.art.kind, style: c.art.style };

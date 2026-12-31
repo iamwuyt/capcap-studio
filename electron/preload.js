@@ -205,6 +205,7 @@ contextBridge.exposeInMainWorld('framelabAPI', {
   },
   detectScenes: (payload) => ipcRenderer.invoke('ffmpeg:detect-scenes', payload),
   probeMedia: (filePath) => ipcRenderer.invoke('ffmpeg:probe', filePath),
+  camSync: (files) => ipcRenderer.invoke('cam:sync', files),
   extractAudio: (payload) => ipcRenderer.invoke('ffmpeg:extract-audio', payload),
   joinScene: (job, i, n) => ipcRenderer.invoke('ffmpeg:join-scene', job, i, n),
   exportTimeline: (job) => ipcRenderer.invoke('ffmpeg:export', job),

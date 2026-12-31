@@ -67,6 +67,7 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
   }
   const px = (buf, u, v) => { const i = (Math.floor(v * H) * W + Math.floor(u * W)) * 4; return [buf[i], buf[i + 1], buf[i + 2]]; };
 
+  module.exports.kit = { open, tool, clips, seen, frame, same, px, person, lib, pic, ff };
   return [
     ['Lớp sau người: ảnh và chữ nằm dưới người, xuất đúng như xem trước, dùng lại người đã tách', async () => {
       await open('SauNguoi', [{ ...person, keyframes: [{ t: 0, posX: 0, posY: 0, scale: 100, opacity: 100 }, { t: 3, posX: 40, posY: -30, scale: 130, opacity: 100 }] }, pic('b1', 'br', 0.8, 2.4, { scale: 60 })]);

@@ -1,8 +1,8 @@
 /* FrameLab Studio - Bảng Điều chỉnh: đường cong màu, độ nét, hạt, viền tối. Xem trước và bản xuất tính từ cùng một công thức */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'));
-  else root.FrameLabAdjust = factory(root.FrameLabFxPack);
-})(typeof self !== 'undefined' ? self : this, function (FxPack) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./fx-pack'), require('./dung-core'));
+  else root.FrameLabAdjust = factory(root.FrameLabFxPack, root.FrameLabDungCore);
+})(typeof self !== 'undefined' ? self : this, function (FxPack, Dung) {
   const { clamp01, num, colorSvg, colorFf } = FxPack.kit;
   const N = 25;
   const HALF = ['temp', 'tint', 'brightness', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance', 'vignette'];
@@ -39,7 +39,8 @@
   function gradeOf(clip) {
     const v = read(clip.adjust);
     v.enhance = Boolean(clip.enhance);
-    const active = ['temp', 'tint', 'saturation', 'brightness', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance', 'clarity', 'fade'].some((k) => Math.abs(v[k]) > 0.004) || v.enhance;
+    const own = Dung.curvesOf(clip.adjust);
+    const active = ['temp', 'tint', 'saturation', 'brightness', 'exposure', 'contrast', 'highlights', 'shadows', 'whites', 'blacks', 'brilliance', 'clarity', 'fade'].some((k) => Math.abs(v[k]) > 0.004) || v.enhance || own;
     if (!active) return null;
     const sat = Math.max(0, 1 + v.saturation + v.brilliance * 0.2 - v.fade * 0.12 + (v.enhance ? 0.05 : 0));
     const L = [0.2126, 0.7152, 0.0722];
@@ -48,6 +49,7 @@
     const raw = [1 + 0.24 * v.temp + 0.09 * v.tint, 1 + 0.02 * v.temp - 0.17 * v.tint, 1 - 0.3 * v.temp + 0.09 * v.tint];
     const keep = L.reduce((s, w, i) => s + w * raw[i], 0);
     const gain = raw.map((g) => g / keep);
+    if (own) return { m, curves: gain.map((g, k) => Array.from({ length: 33 }, (_, i) => Number(clamp01(own[k](clamp01(tone(v, clamp01((i / 32) * g))))).toFixed(4)))) };
     const curves = gain.map((g) => {
       let last = 0;
       return Array.from({ length: N }, (_, i) => { last = Math.max(last, clamp01(tone(v, clamp01((i / (N - 1)) * g)))); return Number(last.toFixed(4)); });

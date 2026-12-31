@@ -1,8 +1,8 @@
 /* FrameLab Studio - Bộ phát Timeline: mỗi clip một trình phát, nạp sẵn clip kế tiếp, âm thanh giữ nhịp */
 (function (root, factory) {
-  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tools-core'));
-  else root.FrameLabPlayback = factory(root.FrameLabToolsCore);
-})(typeof self !== 'undefined' ? self : this, function (Core) {
+  if (typeof module === 'object' && module.exports) module.exports = factory(require('./tools-core'), require('./dung-core'));
+  else root.FrameLabPlayback = factory(root.FrameLabToolsCore, root.FrameLabDungCore);
+})(typeof self !== 'undefined' ? self : this, function (Core, Dung) {
   const PRELOAD_SEC = 2.5;
   const KEEP_SEC = 4;
   const MAX_PLAYERS = 14;
@@ -32,7 +32,7 @@
     return Math.max(0, Math.min(1, g));
   }
 
-  function createEngine({ getClips, getUrl, getTrackState, MotionFx, applyAudioFx, onFrame, createPlayer, getTail = () => null }) {
+  function createEngine({ getClips, getUrl, getTrackState, MotionFx, applyAudioFx, onFrame, createPlayer, getTail = () => null, getMix = () => ({ db: 0, pan: 0 }) }) {
     const players = new Map();
     let masterId = null;
     let holdUntil = 0;
@@ -96,7 +96,8 @@
     function volumeOf(clip, t) {
       const ts = getTrackState(clip.track) || {};
       if (ts.muted || clip.audioBasicEnabled === false) return 0;
-      return Math.min(1, Math.max(0, (clip.volume ?? 100) / 100)) * fadeGain(clip, t - clip.start) * (clip.duck ? Core.duckGain(clip.duck, t) : 1);
+      const mix = getMix(clip.track);
+      return mix.off ? 0 : Math.max(0, (clip.volume ?? 100) / 100) * fadeGain(clip, t - clip.start) * (clip.duck ? Core.duckGain(clip.duck, t) : 1) * Dung.volGain(clip, t - clip.start) * Dung.gainOf(mix.db);
     }
 
     // Trình phát giữ nhịp: ưu tiên lớp âm thanh, sau đó tới video có tiếng
@@ -125,8 +126,9 @@
           if (!el) continue;
           const expected = sourceTime(clip, t);
           const ramp = rampOf(clip);
-          el.volume = volumeOf(clip, t);
-          applyAudioFx(el, clip);
+          const loud = volumeOf(clip, t);
+          el.volume = Math.min(1, loud);
+          applyAudioFx(el, clip, Math.max(1, loud), getMix(clip.track).pan);
           if (Number.isFinite(el.duration) && expected >= el.duration - 0.04) { if (!el.paused) el.pause(); continue; }
           const diff = expected - el.currentTime;
           const base = ramp ? MotionFx.getSpeedAtProgress(ramp, (t - clip.start) / Math.max(0.1, clip.duration)) : (clip.speed || 1);

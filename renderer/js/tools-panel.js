@@ -944,7 +944,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     own: (o, v) => `<div class="tool-own" data-own="${o.key}">${o.html(v)}</div>`,
     seg: (o, v) => field(o.label, segHtml(o, v)),
     sel: (o, v) => field(o.label, `<select class="select-input" data-set="${o.key}">${o.list.map(([id, n]) => `<option value="${esc(id)}" ${v[o.key] === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select>`),
-    rng: (o, v) => field(o.label, `<input type="range" data-set="${o.key}" data-unit="${o.unit}" min="${o.min}" max="${o.max}" value="${v[o.key]}" /><b>${v[o.key]}${o.unit}</b>`),
+    rng: (o, v) => field(o.label, `<input type="range" data-set="${o.key}" data-unit="${o.unit}" min="${o.min}" max="${o.max}" step="${o.step || 1}" value="${v[o.key]}" /><b>${v[o.key]}${o.unit}</b>`),
     col: (o, v) => field(o.label, `<input type="color" data-set="${o.key}" value="${esc(v[o.key])}" />`),
     chk: (o, v) => field('', `<label class="tool-check"><input type="checkbox" data-set="${o.key}" ${v[o.key] ? 'checked' : ''} />${esc(o.label)}</label>`),
     txt: (o, v) => field(o.label, `<textarea class="text-input" rows="${o.rows}" data-set="${o.key}" placeholder="${esc(o.hint)}">${esc(v[o.key])}</textarea>`, 'col'),

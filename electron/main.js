@@ -851,6 +851,8 @@ ipcMain.handle('ffmpeg:extract-audio', async (_e, { inputPath, startSec, duratio
 });
 
 const stabilizer = require('./stabilizer');
+const camSync = require('./cam-sync');
+ipcMain.handle('cam:sync', async (_e, files) => { try { return await camSync.sync(ffmpegEngine.resolveBinary('ffmpeg'), files); } catch (err) { return { ok: false, error: err.message }; } });
 const stabDir = () => path.join(app.getPath('userData'), 'chong-rung');
 const audioFx = require('./audio-fx');
 const audioFxDir = () => path.join(app.getPath('userData'), 'tieng-xu-ly');
