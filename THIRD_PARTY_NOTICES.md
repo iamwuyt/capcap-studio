@@ -27,7 +27,7 @@ Mã nguồn FrameLab Studio dùng giấy phép MIT (xem `LICENSE`). Các thành 
 
 Bộ chạy cảnh `renderer/canh/motion.js` do FrameLab Studio viết, hiểu cách viết của HyperFrames (Apache-2.0, https://github.com/heygen-com/hyperframes) và các lệnh hay dùng của GSAP; không chứa mã của hai thư viện này. Quy tắc chuyển động và cách tìm chỗ nói vấp tham khảo từ Claude Motion Design (howseen-ai), Ghost Editor (kurbaitaev), Herk Edit Kit (nateherkai) và MotionClone (blixvip), đều giấy phép MIT.
 
-Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/capcap-studio/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.
+Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/framelab/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.
 
 Ảnh và video Pixabay, âm thanh Freesound tìm bằng khóa riêng của người dùng, theo điều khoản của hai trang này. API Freesound miễn phí cho mục đích phi thương mại.
 

@@ -44,14 +44,14 @@ function verifyLocalInstaller(updatesDir, exePath) {
   }
 }
 
-function fetchGithubLatestRelease(repoSlug, portable = false, shell = '') {
+function fetchGithubLatestRelease(repoSlug, portable = false, shell = '', api = '') {
   return new Promise((resolve) => {
     if (!repoSlug || !/^[^/\s]+\/[^/\s]+$/.test(repoSlug)) {
       return resolve({ ok: false, reason: 'no-repo' });
     }
     const req = https.get({
       hostname: 'api.github.com',
-      path: `/repos/${repoSlug}/releases/latest`,
+      path: api || `/repos/${repoSlug}/releases/latest`,
       timeout: 8000,
       headers: {
         'User-Agent': 'FrameLab-Studio-Updater',
@@ -62,6 +62,9 @@ function fetchGithubLatestRelease(repoSlug, portable = false, shell = '') {
       res.setEncoding('utf8');
       res.on('data', (c) => { body += c; });
       res.on('end', () => {
+        // Kho đổi tên thì GitHub chuyển hướng sang địa chỉ mới, theo đúng một lần
+        const moved = [301, 302, 307, 308].includes(res.statusCode) && !api && /^https:\/\/api\.github\.com(\/[\w./-]+)$/.exec(res.headers.location || '');
+        if (moved) return resolve(fetchGithubLatestRelease(repoSlug, portable, shell, moved[1]));
         if (res.statusCode !== 200) return resolve({ ok: false, status: res.statusCode });
         try {
           const json = JSON.parse(body);

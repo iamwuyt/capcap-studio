@@ -3,7 +3,7 @@
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.FrameLabKho = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  const BASE = 'https://raw.githubusercontent.com/iamwuyt/capcap-studio/8af39cc8733c56bb1bbf90ec38fd4d980fa837b0/';
+  const BASE = 'https://raw.githubusercontent.com/iamwuyt/framelab/8af39cc8733c56bb1bbf90ec38fd4d980fa837b0/';
   const M = { c: ["Hài hước","Hùng tráng","Kinh dị","Lãng mạn","Nhạc phim","Thế giới","Vui tươi","Đa dạng","Điện tử","Nhạc nền video"], r: [
 ["alls-fair-in-love","Alls Fair In Love",0,150,"Bryan Teoh"],
 ["attic-secrets","Attic Secrets",0,66.35,"Rafael Krux, CinematicWaves.com"],

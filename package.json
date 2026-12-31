@@ -1,9 +1,9 @@
 {
   "name": "capcap-studio",
   "version": "1.35.0",
-  "description": "FrameLab - Trình dựng video cục bộ kết hợp FFmpeg và AI Gemini + Groq",
+  "description": "FrameLab Studio",
   "main": "electron/boot.js",
-  "updateRepo": "iamwuyt/capcap-studio",
+  "updateRepo": "iamwuyt/framelab",
   "author": "FrameLab Studio",
   "license": "MIT",
   "scripts": {
@@ -68,8 +68,10 @@
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "FrameLab",
+      "uninstallDisplayName": "FrameLab Studio ${version}",
       "installerIcon": "assets/icon.ico",
-      "uninstallerIcon": "assets/icon.ico"
+      "uninstallerIcon": "assets/icon.ico",
+      "include": "scripts/installer.nsh"
     },
     "portable": {
       "artifactName": "FrameLab.exe"
@@ -78,7 +80,7 @@
       {
         "provider": "github",
         "owner": "iamwuyt",
-        "repo": "capcap-studio",
+        "repo": "framelab",
         "releaseType": "release"
       }
     ]

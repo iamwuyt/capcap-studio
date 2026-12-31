@@ -47,6 +47,27 @@ jobs:
         run: |
           node scripts/build-light.js "$VERSION"
           node tests/light-boot.js dist/win-unpacked/FrameLab.exe "$(node scripts/build-light.js 99.0.0 thu)" 99.0.0
+      - name: Cài đè lên bản CapCap cũ
+        # Phải sang thư mục FrameLab, gỡ sạch thư mục và lối tắt CapCap
+        run: |
+          gh release download v1.33.0 -p CapCap-Setup-1.33.0.exe -D "$RUNNER_TEMP"
+          P="$(cygpath "$LOCALAPPDATA")/Programs"; D="$(cygpath "$USERPROFILE")/Desktop"
+          # Bộ cài cũ có lỗi thỉnh thoảng tự tắt trên máy mới tinh, nên thử lại
+          for i in 1 2 3 4 5; do MSYS_NO_PATHCONV=1 "$RUNNER_TEMP/CapCap-Setup-1.33.0.exe" /S /currentuser && break; done
+          ls "$P/CapCap/CapCap.exe" "$D"
+          MSYS_NO_PATHCONV=1 "dist/FrameLab-Setup-$VERSION.exe" /S /currentuser
+          ls "$P" "$D" "$P/FrameLab/FrameLab.exe" "$D/FrameLab.lnk"
+          test ! -e "$P/CapCap" && test ! -e "$D/CapCap.lnk"
+      - name: Cài mới tinh nhiều lần
+        run: |
+          P="$(cygpath "$LOCALAPPDATA")/Programs"; export MSYS_NO_PATHCONV=1
+          for i in 1 2 3; do
+            "$P/FrameLab/Uninstall FrameLab.exe" /S /currentuser
+            for k in $(seq 30); do test -e "$P/FrameLab/FrameLab.exe" || break; sleep 1; done
+            sleep 3; test ! -e "$P/FrameLab/FrameLab.exe"
+            "dist/FrameLab-Setup-$VERSION.exe" /S /currentuser
+            test -e "$P/FrameLab/FrameLab.exe"
+          done
       - name: Tạo bản phát hành
         run: |
           ls -la dist

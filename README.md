@@ -1,4 +1,4 @@
-# FrameLab Studio — Trình dựng video cục bộ FFmpeg và AI Gemini + Groq
+# FrameLab Studio
 
 ## Tính năng nổi bật
 - Giao diện tiếng Việt chuẩn bố cục dọc 9:16 với cột Trình phát cao toàn màn hình bên phải, 10 tab công cụ bên trái, bảng Chi tiết và Inspector ở giữa, Dòng thời gian đa track bên dưới.
@@ -59,7 +59,7 @@ npm install; if ($LASTEXITCODE -eq 0) { npm test }; if ($LASTEXITCODE -eq 0) { $
 File cài đặt `FrameLab-Setup-<phiên bản>.exe` và bản chạy ngay `FrameLab.exe` sẽ nằm trong thư mục `dist`.
 
 ## Tải bản cài và cập nhật
-- Tải bản mới nhất tại [Releases](https://github.com/iamwuyt/capcap-studio/releases/latest).
+- Tải bản mới nhất tại [Releases](https://github.com/iamwuyt/framelab/releases/latest).
 - Bộ cài chưa có chứng chỉ số nên Windows SmartScreen có thể cảnh báo: bấm **More info**, rồi chọn **Run anyway**.
 - Mỗi lần nhánh `main` có thay đổi, GitHub tự kiểm thử, đóng gói `.exe` và phát hành bản mới. Ứng dụng tự báo, bấm **Cập nhật** rồi thoát ra vào lại.
 - Từ v1.8.1, ứng dụng chỉ tải gói cập nhật nhẹ (khoảng 50 MB, không có tệp `.exe`). Chỉ khi đổi Electron, FFmpeg hoặc phông chữ mới cần tải lại bộ cài đầy đủ.

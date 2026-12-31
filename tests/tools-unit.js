@@ -42,7 +42,7 @@ module.exports = async () => {
     const gom = FT.exportDir(goc, [{ path: r.fonts[0].path }], dir);
     assert(fs.existsSync(path.join(gom, 'capsub-01.ttf')) && fs.existsSync(path.join(gom, path.basename(r.fonts[0].path))) && FT.exportDir(goc, [], dir) === goc);
     assert.strictEqual(FT.remove(r.fonts[0].face, path.join(dir, 'kho')).length, 0);
-    await assert.rejects(online.downloadKho('../x.ttf', 'https://raw.githubusercontent.com/iamwuyt/capcap-studio/x/', dir), /hợp lệ/);
+    await assert.rejects(online.downloadKho('../x.ttf', 'https://raw.githubusercontent.com/iamwuyt/framelab/x/', dir), /hợp lệ/);
     assert(Kho.SFX.length > 6000 && new Set(Kho.SFX.map((x) => x.id)).size === Kho.SFX.length, 'Kho am thanh phai du va khong trung ma');
     console.log(`  OK ${FONTS.length} phong mo, ${Kho.SFX.length} am thanh`);
   }
@@ -64,7 +64,7 @@ module.exports = async () => {
   const all = [...Kho.MUSIC, ...Kho.SFX, ...Kho.STICKERS, ...Kho.ANIMATED];
   assert(all.length > 2500 && new Set(all.map((x) => x.id)).size === all.length, `Kho có ${all.length} mục, không được trùng mã`);
   assert(all.every((x) => /^[\w-]+\/[\w.-]+\.(ogg|webp|webm)$/.test(x.file) && x.name && x.cat), 'Mục trong kho phải đủ tên, nhóm, tệp');
-  assert(/raw\.githubusercontent\.com\/iamwuyt\/capcap-studio\/[0-9a-f]{40}\/$/.test(Kho.BASE), 'Kho phải ghim theo commit');
+  assert(/raw\.githubusercontent\.com\/iamwuyt\/framelab\/[0-9a-f]{40}\/$/.test(Kho.BASE), 'Kho phải ghim theo commit');
   Covers.ALL.forEach((n) => assert(fs.existsSync(path.join(__dirname, '..', 'assets', 'covers', `${n}.webp`)), `Thiếu ảnh bìa ${n}`));
   Object.values(Covers.MAP).forEach(([l]) => l.split(',').forEach((n) => assert(Covers.ALL.includes(n), `Ảnh bìa ${n} không có trong danh sách`)));
 
@@ -170,6 +170,14 @@ module.exports = async () => {
     await PK.getter('bi-mat')('https://api.github.com/x');
     assert.deepStrictEqual(sent, [['api.github.com', 'Bearer bi-mat'], ['raw.githubusercontent.com', undefined]]);
     await assert.rejects(PK.getter('bi-mat')('https://example.com/x'), /không hợp lệ/);
+  } finally { https.get = realGet; }
+  // Kho mã đổi tên: GitHub trả 301, app phải đi theo và vẫn thấy bản mới
+  try {
+    const asked = [];
+    https.get = (opt, cb) => { asked.push(opt.path); const old = asked.length === 1; cb(Object.assign(Readable.from([old ? '{}' : JSON.stringify({ tag_name: 'v9.9.9', html_url: 'x', assets: [] })]), { statusCode: old ? 301 : 200, headers: old ? { location: 'https://api.github.com/repositories/15/releases/latest' } : {}, setEncoding() {} })); return { on() {} }; };
+    const up = await require('../electron/updater-service').checkForUpdates({ currentVersion: '1.0.0', localUpdatesDir: path.join(os.tmpdir(), 'khong-co'), githubRepo: 'a/ten-cu' });
+    assert.deepStrictEqual(asked, ['/repos/a/ten-cu/releases/latest', '/repositories/15/releases/latest']);
+    assert.strictEqual(up.hasUpdate, true, 'Kho đổi tên vẫn phải thấy bản mới');
   } finally { https.get = realGet; }
   fs.rmSync(krDir, { recursive: true, force: true });
 

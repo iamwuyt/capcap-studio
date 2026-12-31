@@ -8,7 +8,7 @@ const isInside = (root, target) => {
   return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel);
 };
 
-const UA = 'FrameLab-Studio (https://github.com/iamwuyt/capcap-studio)';
+const UA = 'FrameLab-Studio (https://github.com/iamwuyt/framelab)';
 const HOSTS = /^(pixabay\.com|cdn\.pixabay\.com|freesound\.org|cdn\.freesound\.org|raw\.githubusercontent\.com)$/i;
 const DAY = 24 * 3600 * 1000;
 const MAX_MEDIA = 600 * 1024 * 1024;
