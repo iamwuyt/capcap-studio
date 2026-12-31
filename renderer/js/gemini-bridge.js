@@ -143,7 +143,7 @@
       learn_sample: 'Học video mẫu',
       apply_sample: 'Dựng theo video mẫu',
       swarm: 'Chia việc cho subagent',
-      lessons: act.note ? 'Ghi kinh nghiệm' : 'Đọc kinh nghiệm',
+      lessons: act.propose ? 'Đề xuất cải thiện' : act.note ? 'Ghi kinh nghiệm' : 'Đọc kinh nghiệm',
       run_tool: `Chạy công cụ ${act.tool || ''}`
     };
     return map[t] || `Thực thi ${t}`;
@@ -690,7 +690,7 @@
             ctx.exporting = null;
             if (expRes && expRes.ok) {
               artifacts.exports.push(expRes.outputPath);
-              logs.push(`Đã xuất video thành công: ${expRes.outputPath}`);
+              logs.push(`Đã xuất video thành công: ${expRes.outputPath}. Giờ đề xuất 2-4 điều nên nhớ cho lần sau bằng lessons {form, propose: ["…"]}`);
             } else {
               fail(`Xuất video không thành công${expRes && expRes.error ? `: ${expRes.error}` : ''}`);
             }

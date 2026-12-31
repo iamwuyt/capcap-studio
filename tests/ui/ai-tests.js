@@ -227,7 +227,7 @@ module.exports = (T) => {
       setReply(null);
       await js(`document.getElementById('btnAiEdMin').click(); 0`);
     }],
-    ['Rút kinh nghiệm: tự ghi chỗ người dùng sửa theo dạng video, AI đọc lại đúng dạng', async () => {
+    ['Cải thiện khả năng: tự ghi chỗ người dùng sửa theo dạng video, AI đọc lại đúng dạng', async () => {
       await openProject(makeProject('KN', [video], media));
       { const x = await one({ type: 'lessons', form: 'mon-an' }); assert(x.ok, JSON.stringify(x)); }
       { const x = await one({ type: 'add_text', text: 'Phở bò gia truyền', start: 0, duration: 2, fontSize: 30, yPos: 80 }); assert(x.ok, JSON.stringify(x)); }
@@ -250,10 +250,129 @@ module.exports = (T) => {
       assert.strictEqual((await one({ type: 'lessons', form: 'game' })).lessons.length, 1);
       await card('kinh-nghiem');
       assert.strictEqual(await js(`document.querySelectorAll('.ai-rows [data-del]').length`), 1);
+      // Tự nhập, và đề xuất sau khi xuất: giữ thì dùng, bỏ thì thôi
+      await js(`(() => { document.querySelector('[data-new]').value = 'Chữ mở đầu thật to'; document.querySelector('[data-add]').click(); return 0; })()`);
+      await until(async () => (await one({ type: 'lessons', form: 'game' })).lessons.length === 2, 'tự nhập');
+      setReply(() => '["Đẩy cảnh hay nhất lên đầu","Nhạc nhỏ hơn giọng nói"]');
+      await js(`(() => { document.getElementById('exportProgressBox').dataset.state = 'done'; document.getElementById('exportModal').classList.add('open'); window.__ide = 'chạy'; FrameLabAiPanel.afterExport().then(() => { window.__ide = 'xong'; }, (e) => { window.__ide = e.stack; }); return 0; })()`);
+      await until(() => js(`document.querySelectorAll('#exportIdeas .cho').length === 2`), 'đề xuất sau khi xuất', 20000).catch(async (e) => { throw new Error(`${e.message} ${await js(`window.__ide + ' ' + document.getElementById('exportIdeas').innerHTML + JSON.stringify(FrameLabLab.know['bai-hoc'])`)}`); });
+      await anh('de-xuat-sau-xuat');
+      await press('#exportIdeas [data-yes]');
+      await until(async () => (await one({ type: 'lessons', form: 'game' })).lessons.length === 3, 'giữ đề xuất');
+      await press('#exportIdeas [data-no]');
+      await until(() => js(`document.getElementById('exportIdeas').innerHTML === ''`), 'bỏ đề xuất');
+      setReply(null);
+      await js(`document.getElementById('exportModal').classList.remove('open'); 0`);
+      assert((await one({ type: 'lessons', form: 'game', propose: ['Cảnh cuối nên kéo dài'] })).ok);
+      await until(() => js(`document.querySelectorAll('.ai-rows .cho').length === 1`), 'đề xuất của Agent hiện trong bảng');
       await anh('kinh-nghiem');
-      await press('.ai-rows [data-del]');
-      await until(async () => (await one({ type: 'lessons', form: 'game' })).lessons.length === 0, 'xóa bài học');
-      assert(readJson(path.join(DRAFT, 'Kho-chung', 'AI', 'bai-hoc.json')).every((x) => x.form !== 'game'), fs.readFileSync(path.join(DRAFT, 'Kho-chung', 'AI', 'bai-hoc.json'), 'utf8'));
+      for (let i = 3; i > 0; i--) { await press('.ai-rows [data-del]'); await until(async () => (await one({ type: 'lessons', form: 'game' })).lessons.length === i - 1, 'xóa'); }
+      await press('.ai-rows [data-no]');
+      assert(readJson(path.join(DRAFT, 'Kho-chung', 'AI', 'bai-hoc.json')).every((x) => x.form !== 'game' || x.is), fs.readFileSync(path.join(DRAFT, 'Kho-chung', 'AI', 'bai-hoc.json'), 'utf8'));
+    }],
+    ['Kho mẫu: tìm, bấm tải, sửa chữ, chèn, mở lại sửa tiếp, Agent dùng được', async () => {
+      const net = require(path.join(APP, 'electron', 'online-assets.js'));
+      const real = net.saveTo;
+      const asked = [];
+      const kit = path.join(APP, 'tests', 'mock', 'kho');
+      // Thay phần mạng: tệp mẫu đọc từ thư mục thử
+      net.saveTo = async (url, target) => { asked.push(url); if (/khong-co/.test(url)) throw Object.assign(new Error('HTTP 404'), { status: 404 }); fs.mkdirSync(path.dirname(target), { recursive: true }); fs.copyFileSync(/videos\.json$/.test(url) ? path.join(kit, 'videos.json') : /STYLE\.md$/.test(url) ? path.join(kit, 'STYLE.md') : /\.webp$/.test(url) ? path.join(MEDIA, 'blue.png') : path.join(kit, path.basename(new URL(url).pathname)), target); return target; };
+      try {
+        await openProject(makeProject('KM', [video], media));
+        await js(`FrameLabScenePanel.set({ mode: 'kho', edit: '', open: '' }); 0`);
+        await card('xuong');
+        assert(await js(`document.querySelectorAll('.kho-grid [data-kho]').length`) >= 60);
+        await fill('[data-kho-q]', 'nguoi que noi chuyen');
+        await until(() => js(`document.querySelectorAll('.kho-grid [data-kho]').length === 1`), 'tìm không dấu');
+        await press('.kho-grid [data-kho]');
+        await until(() => js(`document.querySelectorAll('[data-kv]').length >= 6`), 'tải mẫu');
+        assert(asked.length === 1 && /raw\.githubusercontent\.com\/iamwuyt\/framelab\/.+\/canh\/hai-nguoi-que-noi-chuyen\.json$/.test(asked[0]), asked.join());
+        await fill('[data-kv="t1"]', 'Bún chả "ngon" </script> không?');
+        await sleep(900);
+        assert.strictEqual(await js(`document.querySelector('.sc-stage em').textContent`), '');
+        await anh('kho-mau');
+        await press('.tool-go [data-act="chen"], .ext-form [data-act="chen"]');
+        await until(async () => (await state()).clips.length === 2, 'chèn mẫu', 90000);
+        const id = (await state()).clips.find((c) => c.id !== 'v1').id;
+        const keep = await js(`(() => { const s = FrameLabTools.context().state; const c = s.clips.find((x) => x.id === '${id}'); return s.mediaLibrary.find((m) => m.id === c.mediaId).canh; })()`);
+        assert(keep.kho === 'hai-nguoi-que-noi-chuyen' && !keep.html && /Bún chả/.test(keep.v.t1), JSON.stringify(keep).slice(0, 300));
+        await js(`FrameLabScenePanel.set({ mode: 'ai' }); FrameLabScenePanel.editClip(FrameLabTools.context().state.clips.find((x) => x.id === '${id}')); 0`);
+        await until(() => js(`(document.querySelector('[data-kv="t1"]') || {}).value === 'Bún chả "ngon" </script> không?'`), 'mở lại sửa tiếp');
+        // Agent
+        const l = await one({ type: 'list_extras', kind: 'kho', query: 'người que' });
+        assert(l.total >= 6 && l.items[0].group, JSON.stringify(l).slice(0, 300));
+        const f = await one({ type: 'list_extras', kind: 'kho', id: 'hai-nguoi-que-noi-chuyen' });
+        assert(f.items.some((x) => x.k === 't2'), JSON.stringify(f).slice(0, 300));
+        const c = await one({ type: 'create_scene', template: 'kho:hai-nguoi-que-noi-chuyen', values: { t1: 'A', t2: 'B' }, secs: 1, start: 3 });
+        assert(c.ok && c.created.length === 1, JSON.stringify(c));
+        assert(/không có ô la/.test((await one({ type: 'create_scene', template: 'kho:hai-nguoi-que-noi-chuyen', values: { la: 'A' } })).msg));
+        const u = await one({ type: 'update_scene', clipId: c.created[0], values: { t1: 'Đổi' } });
+        assert(u.ok, JSON.stringify(u));
+        // Màu theo ngành, kho prompt
+        const t = await one({ type: 'list_extras', kind: 'trade', query: 'nhà hàng' });
+        assert(t.items[0].main[0] === '#' && t.fonts.length >= 30, JSON.stringify(t).slice(0, 200));
+        await card('mau-nganh'); await anh('mau-nganh');
+        await js(`FrameLabTools.context().state.clips.push({ id: 'tx', type: 'text', track: 'T1', text: 'Chữ', name: 'Chữ', start: 0, duration: 2, fontFamily: 'Anton', fontSize: 40 }); 0`);
+        await press('.ext-form [data-act="chu"]');
+        await until(() => js(`FrameLabTools.context().state.clips.find((x) => x.id === 'tx').fontFamily !== 'Anton'`), 'áp phông theo ngành');
+        await press('.ext-form [data-act="phong-cach"]');
+        await until(() => js(`FrameLabForms.STYLES.some((s) => s.from === 'my')`), 'lưu phong cách');
+        await until(() => js(`!FrameLabMau.P.busy`), 'danh sách cũ tải xong', 60000);
+        await js(`FrameLabMau.P.items = null; FrameLabMau.P.err = ''; FrameLabMau.P.pics.clear(); 0`);
+        await card('kho-prompt');
+        await until(() => js(`(() => { const r = document.querySelector('.ext-form [data-retry]'); if (r) r.click(); return Boolean(document.querySelector('.kp-grid')); })()`), 'danh sách prompt', 30000);
+        await until(() => js(`document.querySelectorAll('.kp-grid [data-open]').length === 2 && document.querySelector('.kp-grid img').naturalWidth > 0`), 'kho prompt có ảnh').catch(async (e) => { throw new Error(`${e.message} ${await js(`document.querySelector('.ext-form').innerHTML.slice(0, 700)`)}`); });
+        assert(!(await js(`document.querySelector('.kp-grid').textContent.includes('SECRETWORD')`)), 'Chưa bấm thì chưa hiện prompt');
+        await anh('kho-prompt');
+        await press('.kp-grid [data-open]');
+        assert(await js(`document.querySelector('.kp-one pre').textContent.includes('SECRETWORD') && document.querySelector('.kp-by').textContent === 'TacGia'`));
+        await anh('kho-prompt-mo');
+        await press('[data-use]');
+        await until(() => js(`document.querySelector('[data-brief]') && document.querySelector('[data-brief]').value.includes('SECRETWORD')`), 'đưa sang AI vẽ');
+      } finally { net.saveTo = real; }
+    }],
+    ['Lottie: mở, sửa màu chữ, chèn, xuất rồi mở lại; Remotion: dán mã TSX chạy trong khung cách ly', async () => {
+      await openProject(makeProject('LT', [video], media));
+      const f = path.join(TMP, 'thu.json');
+      fs.writeFileSync(f, JSON.stringify({ v: '5.7.0', fr: 30, ip: 0, op: 30, w: 200, h: 200, assets: [], layers: [{ ty: 4, nm: 'a', ind: 1, ip: 0, op: 30, st: 0, sr: 1, ks: { o: { a: 0, k: 100 }, r: { a: 0, k: 0 }, p: { a: 1, k: [{ t: 0, s: [40, 100, 0], i: { x: [1], y: [1] }, o: { x: [0], y: [0] } }, { t: 29, s: [160, 100, 0] }] }, a: { a: 0, k: [0, 0, 0] }, s: { a: 0, k: [100, 100, 100] } }, shapes: [{ ty: 'gr', it: [{ ty: 'el', p: { a: 0, k: [0, 0] }, s: { a: 0, k: [60, 60] } }, { ty: 'fl', c: { a: 0, k: [1, 0, 0, 1] }, o: { a: 0, k: 100 } }, { ty: 'tr', p: { a: 0, k: [0, 0] }, a: { a: 0, k: [0, 0] }, s: { a: 0, k: [100, 100] }, r: { a: 0, k: 0 }, o: { a: 0, k: 100 } }] }] }] }));
+      T.setOpen(f);
+      await card('lottie');
+      await press('.ext-form [data-act="mo"]');
+      await until(() => js(`document.querySelectorAll('[data-kv][type="color"]').length === 1`), 'mở Lottie');
+      await fill('[data-kv][type="color"]', '#00ff00');
+      await sleep(700);
+      assert.strictEqual(await js(`document.querySelector('.sc-stage em').textContent`), '');
+      await press('.ext-form [data-act="chen"]');
+      await until(async () => (await state()).clips.length === 2, 'chèn Lottie', 60000);
+      const c = (await clipsNow()).find((x) => x.id !== 'v1');
+      const file1 = (await state()).mediaLibrary.find((m) => m.id === c.mediaId).filePath;
+      const px = require('child_process').execFileSync(require('ffmpeg-static'), ['-v', 'error', '-c:v', 'libvpx-vp9', '-ss', '0.5', '-i', file1, '-frames:v', '1', '-vf', 'scale=1:1,format=rgba', '-f', 'rawvideo', '-']);
+      assert(px[1] > px[0] + 5, `Màu đã đổi sang xanh: ${[...px]}`);
+      const L = require(path.join(APP, 'electron', 'lottie.js'));
+      const out = path.join(TMP, 'xuat.json');
+      const w = await L.write({ file: file1, from: 0, secs: 1, side: 200, fps: 10, name: 'x' }, out, require('ffmpeg-static'));
+      assert(w.frames >= 9 && L.read(out).data.layers.length === w.frames);
+      assert.throws(() => { fs.writeFileSync(out, '{}'); L.read(out); }, /không phải Lottie/);
+      // Remotion chưa tải thì nói rõ; có rồi thì chạy
+      const code = `import {AbsoluteFill, useCurrentFrame} from 'remotion';\nexport const A: React.FC = () => { const f = useCurrentFrame(); return <AbsoluteFill style={{background: 'white', fontSize: 200}}>Khung {f}</AbsoluteFill>; };`;
+      const none = await one({ type: 'create_scene', html: code, secs: 1 });
+      assert(!none.ok && /tải Remotion/.test(none.msg), JSON.stringify(none));
+      const K = require(path.join(APP, 'electron', 'remotion-kit.js'));
+      assert.throws(() => K.scene(`import fs from 'fs'; export default () => fs.x`, { w: 100, h: 100 }), /Chưa hỗ trợ gói fs/);
+      assert.throws(() => K.scene('export const A = () => <div', { w: 100, h: 100 }), /Mã viết sai/);
+      // Thư viện Remotion không nằm trong kho mã; máy có sẵn bản đã ghép thì chạy thử luôn
+      if (process.env.FRAMELAB_REMOTION) {
+        const { app } = require('electron');
+        const at = path.join(app.getPath('userData'), 'mo-rong', 'remotion');
+        fs.mkdirSync(at, { recursive: true }); fs.copyFileSync(process.env.FRAMELAB_REMOTION, path.join(at, 'remotion.js')); fs.writeFileSync(path.join(at, 'cai.json'), JSON.stringify({ version: K.VERSION, bytes: 1 }));
+        const r = await one({ type: 'create_scene', html: code, secs: 1, start: 4 });
+        assert(r.ok && !r.issues, JSON.stringify(r));
+        await js(`FrameLabScenePanel.editClip(FrameLabTools.context().state.clips.find((x) => x.id === '${r.created[0]}')); 0`);
+        await until(() => js(`document.querySelector('[data-code]') && document.querySelector('[data-code]').value.includes('useCurrentFrame')`), 'mở lại mã TSX');
+        await sleep(900);
+        assert.strictEqual(await js(`document.querySelector('.sc-stage em').textContent`), '');
+        await anh('remotion');
+      }
     }],
     ['Các bản dựng: thêm bản, sửa không ảnh hưởng nhau, so sánh, lưu và mở lại', async () => {
       const p = makeProject('BD', [video, text('t1', 'GỐC')], media);

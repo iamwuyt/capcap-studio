@@ -71,7 +71,7 @@ const tools = () => [
   {
     name: 'framelab_extras',
     description: 'Tra tab Mở rộng của FrameLab trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene), handbook (sổ tay 3D, chuyển động, chữ, máy quay; query là mã bài), skill (kỹ năng người dùng đã bật), channel (gu của kênh), character (nhân vật, sản phẩm), recipe (công thức dựng đã lưu), cost (chi phí tạo bằng AI tháng này). Đọc guide trước khi viết cảnh html lần đầu.',
-    inputSchema: { type: 'object', properties: { ...WORKER, kind: { type: 'string', enum: ['template', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide', 'handbook', 'skill', 'channel', 'character', 'recipe', 'cost'] }, query: { type: 'string' }, limit: { type: 'number' } }, required: ['kind'] },
+    inputSchema: { type: 'object', properties: { ...WORKER, kind: { type: 'string', enum: ['template', 'kho', 'trade', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide', 'handbook', 'skill', 'channel', 'character', 'recipe', 'cost'] }, query: { type: 'string' }, limit: { type: 'number' }, id: { type: 'string', description: 'mã một mẫu trong kho để xem các ô' } }, required: ['kind'] },
     annotations: { readOnlyHint: true }
   },
   {

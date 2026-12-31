@@ -9,7 +9,7 @@ const lab = require('./ai-lab');
 const APP = path.join(__dirname, '..');
 const PART = 'xuong-canh';
 const HOST = 'xuong';
-const LIB = { 'motion.js': path.join(APP, 'renderer', 'canh', 'motion.js'), 'three.js': path.join(APP, 'renderer', 'vendor', 'three.js') };
+const LIB = { 'motion.js': path.join(APP, 'renderer', 'canh', 'motion.js'), 'three.js': path.join(APP, 'renderer', 'vendor', 'three.js'), 'lottie.js': path.join(APP, 'renderer', 'vendor', 'lottie.js') };
 const MIME = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml', '.ttf': 'font/ttf' };
 const CSP = ["default-src 'none'", `script-src 'unsafe-inline' 'unsafe-eval' canh://${HOST}/lib/`, "style-src 'unsafe-inline'", `img-src canh://${HOST}/anh/ data: blob:`, `font-src canh://${HOST}/phong/ data:`, `connect-src canh://${HOST}/anh/ data: blob:`, "form-action 'none'", "base-uri 'none'", "frame-src 'none'", "object-src 'none'", "worker-src 'none'", "media-src 'none'"].join('; ');
 
@@ -17,7 +17,7 @@ const CSP = ["default-src 'none'", `script-src 'unsafe-inline' 'unsafe-eval' can
 const LIKE = { 'Inter Tight': 'Inter', Geist: 'Inter', 'Helvetica Neue': 'Inter', Poppins: 'Montserrat', Outfit: 'Lexend', Sora: 'Lexend', Gabarito: 'Lexend', 'DM Sans': 'Be Vietnam Pro', Lato: 'Be Vietnam Pro', 'IBM Plex Sans': 'Be Vietnam Pro', 'Bebas Neue': 'Oswald', Caveat: 'Patrick Hand', 'Permanent Marker': 'Patrick Hand', 'Instrument Serif': 'Playfair Display', Newsreader: 'Lora', 'Space Mono': 'JetBrains Mono', 'Courier Prime': 'JetBrains Mono', 'Geist Mono': 'JetBrains Mono', 'Pixelify Sans': 'VT323', 'Press Start 2P': 'VT323' };
 const scenes = new Map(); // mã -> { doc, images, fonts }
 const files = new Map(); // mã tệp -> đường dẫn trên máy, chỉ tệp được giao cho cảnh
-let deps = { ffmpeg: () => '', fonts: () => ({}) };
+let deps = { remotion: () => null, ffmpeg: () => '', fonts: () => ({}) };
 let seq = 0;
 const setup = (d) => { deps = { ...deps, ...d }; };
 
@@ -71,12 +71,12 @@ function compose(scene) {
   const byName = (raw) => { const k = decodeURIComponent(String(raw).trim()).split(/[\\/]/).pop(); return images[k] || images[k.replace(/\.\w+$/, '')] || (/^anh\d+/i.test(k) && images[k.toLowerCase().replace(/\.\w+$/, '')]) || null; };
   const body = scene.raw ? text : text.replace(/(\bsrc\s*=\s*)(["'])([^"']*)\2/gi, (m, a, q, v) => { if (/^(data:|canh:|blob:)/i.test(v)) return m; const u = byName(v); return u ? `${a}${q}${u}${q}` : m; })
     .replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/gi, (m, q, v) => { if (/^(data:|canh:|blob:|#)/i.test(v)) return m; const u = byName(v); return u ? `url("${u}")` : m; });
-  const cfg = { w, h, secs: scene.secs, fps: scene.fps, seed: scene.seed || 7, images };
+  const cfg = { w, h, secs: scene.secs, fps: scene.fps, seed: scene.seed || 7, images, ...(scene.raw ? { raw: true } : {}) };
   const bodyStyle = (/style\s*=\s*"([^"]*)"/i.exec(t.bodyAttr) || /style\s*=\s*'([^']*)'/i.exec(t.bodyAttr) || [])[1] || '';
   const bodyClass = (/class\s*=\s*["']([^"']*)["']/i.exec(t.bodyAttr) || [])[1] || '';
   return {
     notes: t.notes,
-    doc: `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>${faces}*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;width:${w}px;height:${h}px;overflow:hidden;background:transparent}body{position:relative;font-family:'Be Vietnam Pro','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}</style><script>window.__CANH=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script><script src="canh://${HOST}/lib/motion.js"></script>${/\bTHREE\b/.test(text) ? `<script src="canh://${HOST}/lib/three.js"></script>` : ''}</head><body class="${bodyClass.replace(/"/g, '')}" style="${bodyStyle.replace(/"/g, "'")}">${body}</body></html>`
+    doc: `<!doctype html><html lang="vi"><head><meta charset="utf-8"><style>${faces}*,*::before,*::after{box-sizing:border-box}html,body{margin:0;padding:0;width:${w}px;height:${h}px;overflow:hidden;background:transparent}body{position:relative;font-family:'Be Vietnam Pro','Segoe UI',sans-serif;-webkit-font-smoothing:antialiased}</style><script>window.__CANH=${JSON.stringify(cfg).replace(/</g, '\\u003c')}</script><script src="canh://${HOST}/lib/motion.js"></script>${/\bTHREE\b/.test(text) ? `<script src="canh://${HOST}/lib/three.js"></script>` : ''}${/\/\*REMOTION\*\//.test(text) ? `<script src="canh://${HOST}/lib/remotion.js"></script>` : ''}${/\/\*LOTTIE\*\//.test(text) ? `<script src="canh://${HOST}/lib/lottie.js"></script>` : ''}</head><body class="${bodyClass.replace(/"/g, '')}" style="${bodyStyle.replace(/"/g, "'")}">${body}</body></html>`
   };
 }
 
@@ -107,7 +107,7 @@ async function serve(req) {
     const s = scenes.get(parts[1]);
     return s ? new Response(s.doc, { headers: { ...head, 'Content-Type': 'text/html; charset=utf-8', 'Content-Security-Policy': CSP } }) : no();
   }
-  const file = parts[0] === 'lib' ? LIB[parts[1]] : (['anh', 'phong'].includes(parts[0]) ? files.get(parts[1]) : null);
+  const file = parts[0] === 'lib' ? (parts[1] === 'remotion.js' ? deps.remotion() : LIB[parts[1]]) : (['anh', 'phong'].includes(parts[0]) ? files.get(parts[1]) : null);
   if (!file) return no();
   try {
     const buf = await fs.promises.readFile(file);

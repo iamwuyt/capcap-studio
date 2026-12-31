@@ -25,6 +25,27 @@ Mã nguồn FrameLab Studio dùng giấy phép MIT (xem `LICENSE`). Các thành 
 | Danh sách cú máy trong `renderer/js/shot-list.js` (rút gọn, dịch sang tiếng Việt) | bản tháng 12/2026 | Apache-2.0, © 2026 Wei Yihao | https://github.com/Vincentwei1021/video-shotcraft |
 | ONNX Runtime Web trong `renderer/vendor` | 1.31.1 | MIT, © Microsoft Corporation | https://github.com/microsoft/onnxruntime |
 
+## Kho mẫu trong Xưởng cảnh
+
+Tệp mẫu nằm ở nhánh `kho-tai-nguyen`, thư mục `canh`, app chỉ tải khi người dùng bấm. Mỗi mẫu ghi nguồn và tác giả. FrameLab đổi chữ, màu, ảnh thành ô sửa được, đặt tên tiếng Việt, bỏ logo và nhãn hiệu.
+
+| Nguồn | Giấy phép | Địa chỉ |
+|---|---|---|
+| explainer-video | MIT, © doorlessai và các tác giả ghi trong từng mẫu | https://github.com/doorlessai/explainer-video |
+| HyperFrames registry | Apache-2.0, © HeyGen | https://github.com/heygen-com/hyperframes |
+| claude-animation-skills (cảnh 3D, khung xương người que) | MIT, © Artem Novitckii | https://github.com/artemnovitckii/claude-animation-skills |
+| lottie-web 5.13.0 trong `renderer/vendor/lottie.js` | MIT, © Bodymovin, Airbnb | https://github.com/airbnb/lottie-web |
+| Sucrase 3.35.1 trong `electron/vendor/sucrase.js` | MIT | https://github.com/alangpierce/sucrase |
+| ui-ux-pro-max (bảng màu, cặp phông theo ngành) | MIT, © Next Level Builder | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill |
+
+App không đóng gói các phần dưới đây, chỉ tải từ nơi phát hành khi người dùng bấm:
+
+| Phần | Giấy phép | Địa chỉ |
+|---|---|---|
+| Remotion 4.0.553 | Giấy phép Remotion: miễn phí cho cá nhân, phi lợi nhuận, công ty tới 3 người; công ty lớn hơn phải mua | https://github.com/remotion-dev/remotion |
+| Lemo-Opuscar, bản mô tả 99 phong cách phim | CC BY-NC 4.0, chỉ dùng phi thương mại; bảng màu gợi ý trong app rút từ ảnh bìa CC BY 4.0 | https://github.com/lemomo-ai/lemo-opuscar |
+| awesome-opus5-5-videos, danh sách prompt | MIT cho phần tổng hợp; từng prompt thuộc về tác giả ghi kèm | https://github.com/yihui-dev/awesome-opus5-5-videos |
+
 Bộ chạy cảnh `renderer/canh/motion.js` do FrameLab Studio viết, hiểu cách viết của HyperFrames (Apache-2.0, https://github.com/heygen-com/hyperframes) và các lệnh hay dùng của GSAP; không chứa mã của hai thư viện này. Quy tắc chuyển động và cách tìm chỗ nói vấp tham khảo từ Claude Motion Design (howseen-ai), Ghost Editor (kurbaitaev), Herk Edit Kit (nateherkai) và MotionClone (blixvip), đều giấy phép MIT.
 
 Kho tài nguyên và mô hình AI nằm ở nhánh `kho-tai-nguyen`, chỉ tải về máy khi dùng tới. Nguồn và giấy phép của từng phần ghi trong [README của nhánh đó](https://github.com/iamwuyt/framelab/blob/kho-tai-nguyen/README.md): nhạc và âm thanh CC0, nhãn dán MIT, mô hình IS-Net, MODNet, Real-ESRGAN, MI-GAN, YuNet, Spleeter theo Apache 2.0, MIT hoặc BSD.

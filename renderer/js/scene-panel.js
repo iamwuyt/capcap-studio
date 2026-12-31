@@ -42,19 +42,43 @@
 
   // ===== KHUNG XEM TRƯỚC =====
   // Cảnh chạy trong khung cách ly, app chỉ gửi mốc thời gian vào và nhận trạng thái ra
+  // Mẫu trong kho: chọn là tải, chữ và màu sửa ngay bên cạnh
+  const List = root.FrameLabKhoList;
+  const H = { id: '', p: null, v: {}, q: '', g: '', busy: '', max: 60 };
+  async function pickKho(id, redo) {
+    if (H.busy) return;
+    H.busy = id; redo();
+    try { const p = await Studio.khoGet(id); Object.assign(H, { id, p, v: {} }); S.secs = 0; S.clear = null; stage.t = 0; S.play = true; } catch (err) { C().toast(err.message); }
+    H.busy = ''; redo();
+  }
+  const khoFields = () => (H.p ? H.p.f : []);
+  const khoShort = (x) => x.t !== 'img' && !x.t;
+  async function khoViet() {
+    const list = khoFields().filter(khoShort);
+    if (!list.length) return 'Mẫu này không có chữ';
+    const now = list.map((x) => String(H.v[x.k] ?? x.d ?? ''));
+    const res = await C().callAi('script', (cfg) => C().api.generateText({ ...cfg, systemInstruction: 'You localise on-screen text of a motion graphic into natural Vietnamese. Keep each line about as short as the original, keep numbers, units, brand names and markup. Return a JSON array of strings only, same length and order.', prompt: JSON.stringify(now) }), { tokens: root.FrameLabAIRouter.guess(JSON.stringify(now)) });
+    const out = Forms.parseJson(res.text);
+    if (!Array.isArray(out) || out.length !== list.length) throw new Error('AI trả về chưa đúng, thử lại');
+    list.forEach((x, i) => { H.v[x.k] = String(out[i]); });
+    return 'Đã chuyển sang tiếng Việt';
+  }
   const stage = { url: '', key: '', w: 1080, h: 1920, secs: 4, t: 0, at: 0, err: '' };
-  const secsNow = () => S.secs || (S.mode === 'mau' ? Scenes.byId.get(S.tpl).secs : 4);
-  const clearNow = () => (S.clear === null ? (S.mode === 'mau' && Boolean(Scenes.byId.get(S.tpl).clear)) : S.clear);
+  const secsNow = () => S.secs || (S.mode === 'mau' ? Scenes.byId.get(S.tpl).secs : S.mode === 'kho' && H.p ? H.p.secs : 4);
+  const sizeNow = () => (S.mode === 'kho' && H.p && !H.p.duo ? [H.p.w, H.p.h] : Studio.size());
+  const clearNow = () => (S.clear === null ? ((S.mode === 'mau' && Boolean(Scenes.byId.get(S.tpl).clear)) || (S.mode === 'kho' && Boolean(H.p && H.p.clear))) : S.clear);
   const values = () => S.vals[S.tpl] || (S.vals[S.tpl] = Scenes.defaults(Scenes.byId.get(S.tpl)));
   const picsNow = () => (S.from && S.from.length ? S.from : Studio.images());
   const current = () => {
     const base = { style: S.style, secs: secsNow(), clear: clearNow(), images: picsNow() };
     if (S.mode === 'mau') return Studio.compose({ ...base, tpl: S.tpl, v: values() });
+    if (S.mode === 'kho') return H.p ? Studio.fromKho(H.p, { secs: S.secs, clear: clearNow(), images: picsNow(), v: H.v }) : null;
     const html = S.mode === 'ma' ? S.code : S.html;
+    if (S.mode === 'ma' && Studio.isTsx(html)) return Studio.fromTsx(html, base);
     return html.trim() ? Studio.spec({ ...base, html, brief: S.mode === 'ai' ? S.brief : '' }) : null;
   };
   function stageHtml() {
-    const [w, h] = Studio.size();
+    const [w, h] = sizeNow();
     const box = w > h ? [250, Math.round((250 * h) / w)] : [Math.round(Math.min(210, (300 * w) / h)), Math.round(Math.min(300, (210 * h) / w))];
     return `<div class="sc-stage" style="width:${box[0]}px;height:${box[1]}px"><iframe sandbox="allow-scripts" title="Xem trước cảnh" style="width:${w}px;height:${h}px;transform:scale(${box[0] / w})"></iframe><b data-hit></b><em></em></div>
       <div class="sc-play"><button type="button" data-play title="Phát, dừng">${S.play ? '❚❚' : '▶'}</button><input type="range" min="0" max="1000" value="0" /><time></time></div>`;
@@ -70,9 +94,9 @@
     const load = async () => {
       let o = null;
       note.textContent = '';
-      try { o = current(); } catch (err) { note.textContent = err.message; return; }
+      try { o = await current(); } catch (err) { note.textContent = err.message; return; }
       if (!o) { note.textContent = S.mode === 'ma' ? 'Dán mã cảnh để xem' : ''; frame.removeAttribute('src'); ready = false; return; }
-      const r = await C().api.scene.open({ html: o.html, w: o.w, h: o.h, secs: o.secs, fps: o.fps, images: o.images });
+      const r = await C().api.scene.open({ html: o.html, raw: o.raw, w: o.w, h: o.h, secs: o.secs, fps: o.fps, images: o.images });
       if (!frame.isConnected) return;
       if (!r.ok) { note.textContent = r.error; return; }
       stage.secs = o.secs; ready = false;
@@ -85,7 +109,7 @@
       if (e.data.canh === 'picked') {
         const p = e.data.hit;
         S.pick = p ? { ...p, t: Math.round(stage.t * 100) / 100 } : null;
-        const [W] = Studio.size();
+        const [W] = sizeNow();
         const k = frame.parentElement.clientWidth / W;
         Object.assign(hit.style, p ? { display: 'block', left: `${p.box[0] * k}px`, top: `${p.box[1] * k}px`, width: `${p.box[2] * k}px`, height: `${p.box[3] * k}px` } : { display: 'none' });
         const chip = Q(el.closest('.ext-form') || el, '[data-chip]');
@@ -108,9 +132,9 @@
     Q(el, '.sc-stage').addEventListener('click', (e) => {
       if (!ready) return;
       const r = e.currentTarget.getBoundingClientRect();
-      const [W, H] = Studio.size();
+      const [W, tall] = sizeNow();
       setPlay(false);
-      send({ canh: 'pick', id: 1, t: stage.t, x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * H });
+      send({ canh: 'pick', id: 1, t: stage.t, x: ((e.clientX - r.left) / r.width) * W, y: ((e.clientY - r.top) / r.height) * tall });
     });
     load();
     return { reload: () => { clearTimeout(stage.wait); stage.wait = setTimeout(load, 260); } };
@@ -128,7 +152,24 @@
   }
 
   // ===== XƯỞNG CẢNH =====
-  const MODES = [['mau', 'Cảnh mẫu'], ['ai', 'AI vẽ'], ['ma', 'Dán mã']];
+  const MODES = [['mau', 'Cảnh mẫu'], ['kho', 'Kho'], ['ai', 'AI vẽ'], ['ma', 'Dán mã']];
+  const khoCell = (i) => `background-position:${(i % List.COLS) * (100 / (List.COLS - 1))}% ${Math.floor(i / List.COLS) * (100 / (Math.ceil(List.LIST.length / List.COLS) - 1))}%`;
+  function khoGrid() {
+    const w = plain(H.q).split(/\s+/).filter(Boolean);
+    const all = List.LIST.filter((x) => (!H.g || x.g === H.g) && w.every((q) => plain(`${x.name} ${List.GROUPS[x.g]} ${x.en}`).includes(q)));
+    return `<div class="lib-bar"><input type="text" class="text-input" data-kho-q placeholder="Tìm trong ${List.LIST.length} mẫu" value="${esc(H.q)}" /><select class="select-input" data-kho-g><option value="">Tất cả</option>${Object.entries(List.GROUPS).map(([id, n]) => `<option value="${id}" ${H.g === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
+      <div class="kho-grid">${all.slice(0, H.max).map((x) => `<button type="button" data-kho="${x.id}" class="${x.id === H.id ? 'active' : ''} ${x.id === H.busy ? 'busy' : ''}" title="${esc(x.by)}"><i style="${khoCell(x.i)}"></i><span>${esc(x.name)}</span></button>`).join('') || '<div class="lib-empty">Không tìm thấy</div>'}${all.length > H.max ? '<button type="button" class="btn-secondary" data-kho-more>Xem thêm</button>' : ''}</div>`;
+  }
+  function khoField(x) {
+    const v = H.v[x.k] ?? x.d ?? '';
+    const name = esc(x.label);
+    if (x.t === 'img' || x.t === 'lines') return fieldHtml(x, H.v[x.k] ?? (x.t === 'img' ? '' : x.d), 'data-kv');
+    if (x.t === 'mau') return `<div class="tool-field"><label>${name}</label><input type="color" data-kv="${x.k}" value="${esc(/^#[0-9a-f]{6}$/i.test(v) ? v : '#ffffff')}" /></div>`;
+    if (x.t === 'chon') return `<div class="tool-field"><label>${name}</label><select class="select-input" data-kv="${x.k}">${(x.o || []).map((o) => (Array.isArray(o) ? o : [o, o])).map(([id, n]) => `<option value="${esc(id)}" ${String(id) === String(v) ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>`;
+    if (x.t === 'co') return `<label class="tool-check"><input type="checkbox" data-kv="${x.k}" ${v === true || v === 'true' ? 'checked' : ''} />${name}</label>`;
+    if (x.t === 'so') return `<div class="tool-field"><label>${name}</label><input type="number" step="any" class="text-input" data-kv="${x.k}" value="${esc(v)}" /></div>`;
+    return `<input type="text" class="text-input" data-kv="${x.k}" value="${esc(v)}" placeholder="${esc(x.d)}" />`;
+  }
   const posters = () => `<div class="sc-tpls">${Scenes.LIST.map((t, i) => `<button type="button" data-tpl-pick="${t.id}" class="${t.id === S.tpl ? 'active' : ''}"><i style="background-position:${(i % 6) * 20}% ${Math.floor(i / 6) * (100 / (Math.ceil(Scenes.LIST.length / 6) - 1))}%"></i><span>${esc(t.name)}</span></button>`).join('')}</div>`;
   const studio = {
     t: 'own', key: 'xuong',
@@ -140,22 +181,29 @@
       const shots = `<div class="tool-field"><label>Cú máy</label><select class="select-input" data-shot><option value="">AI tự chọn</option>${Forms.SHOTS.map((s) => `<option value="${s.id}" ${S.shot === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></div>`;
       return `${editing ? '<div class="sc-edit"><span>Đang sửa cảnh trên dòng thời gian</span><button type="button" class="tool-x" data-new title="Thôi sửa, làm cảnh mới">✕</button></div>' : ''}
         <div class="tool-seg">${MODES.map(([id, n]) => `<button type="button" data-mode="${id}" class="${S.mode === id ? 'active' : ''}">${n}</button>`).join('')}</div>
-        ${S.mode === 'mau' ? posters() : ''}
+        ${S.mode === 'mau' ? posters() : ''}${S.mode === 'kho' ? khoGrid() : ''}
         ${S.mode === 'ai' ? `<textarea class="text-input" rows="3" data-brief placeholder="Ví dụ: hệ mặt trời xoay, camera lướt từ Trái Đất ra Sao Mộc, tên hành tinh hiện dần">${esc(S.brief)}</textarea>${shots}` : ''}
-        ${S.mode === 'ma' ? `<textarea class="text-input sc-code" rows="7" spellcheck="false" data-code placeholder="HTML, CSS, GSAP, Three.js hoặc cảnh HyperFrames">${esc(S.code)}</textarea>` : ''}
-        <div class="sc-two">${S.mode !== 'ai' || S.html ? `<div class="sc-left">${stageHtml()}</div>` : ''}<div class="sc-right">
-        ${S.mode !== 'ma' ? styleBtn(S.style, 'canh') : ''}
+        ${S.mode === 'ma' ? `<textarea class="text-input sc-code" rows="7" spellcheck="false" data-code placeholder="HTML, CSS, GSAP, Three.js, HyperFrames hoặc Remotion">${esc(S.code)}</textarea>` : ''}
+        <div class="sc-two">${(S.mode !== 'ai' || S.html) && (S.mode !== 'kho' || H.p) ? `<div class="sc-left">${stageHtml()}</div>` : ''}<div class="sc-right">
+        ${S.mode === 'mau' || S.mode === 'ai' ? styleBtn(S.style, 'canh') : ''}${S.mode === 'kho' ? khoFields().map(khoField).join('') : ''}
         ${S.mode === 'mau' ? T.f.map((x) => fieldHtml(x, values()[x.k], 'data-val')).join('') : ''}
-        ${S.mode !== 'mau' && (S.mode === 'ai' ? S.html : S.code.trim()) && Studio.canWrite() ? `<div class="sc-ask"><span class="sc-chip" data-chip ${S.pick ? '' : 'hidden'}><b>${S.pick ? esc(S.pick.text ? `"${S.pick.text.slice(0, 40)}"` : S.pick.at) : ''}</b><button type="button" data-unpick>✕</button></span><input type="text" class="text-input" data-ask placeholder="Muốn sửa gì? Bấm vào hình để chỉ chỗ" value="${esc(S.ask)}" /></div>` : ''}
+        ${S.mode !== 'mau' && S.mode !== 'kho' && (S.mode === 'ai' ? S.html : S.code.trim() && !Studio.isTsx(S.code)) && Studio.canWrite() ? `<div class="sc-ask"><span class="sc-chip" data-chip ${S.pick ? '' : 'hidden'}><b>${S.pick ? esc(S.pick.text ? `"${S.pick.text.slice(0, 40)}"` : S.pick.at) : ''}</b><button type="button" data-unpick>✕</button></span><input type="text" class="text-input" data-ask placeholder="Muốn sửa gì? Bấm vào hình để chỉ chỗ" value="${esc(S.ask)}" /></div>` : ''}
         <div class="tool-field"><label>Độ dài</label><input type="range" min="1" max="20" step="0.5" value="${secsNow()}" data-secs /><b>${secsNow()}s</b></div>
         <div class="tool-field"><label>Nền</label><div class="tool-seg"><button type="button" data-clear="0" class="${clearNow() ? '' : 'active'}">Kín</button><button type="button" data-clear="1" class="${clearNow() ? 'active' : ''}">Trong suốt</button></div></div></div></div>`;
     },
     bind(el, _v, redo) {
       const view = bindStage(el) || { reload() {} };
       bindStyles(el, 'canh', (id) => { S.style = id; }, redo);
-      all(el, '[data-mode]', 'click', (b) => { if (b.dataset.mode === 'ma' && !S.code) { try { const o = current(); S.code = o ? o.html : ''; } catch (_) { /* chưa có cảnh */ } } S.mode = b.dataset.mode; S.pick = null; redo(); });
+      all(el, '[data-mode]', 'click', (b) => { if (b.dataset.mode === 'ma' && !S.code) { try { const o = current(); S.code = o && o.html && !o.raw ? o.html : ''; } catch (_) { /* chưa có cảnh */ } } S.mode = b.dataset.mode; S.pick = null; redo(); });
       all(el, '[data-tpl-pick]', 'click', (b) => { S.tpl = b.dataset.tplPick; S.secs = 0; S.clear = null; redo(); });
       all(el, '[data-val]', 'input', (x) => { values()[x.dataset.val] = x.value; view.reload(); });
+      all(el, '[data-kho]', 'click', (b) => pickKho(b.dataset.kho, redo));
+      all(el, '[data-kho-g]', 'change', (x) => { H.g = x.value; H.max = 60; redo(); });
+      all(el, '[data-kho-more]', 'click', () => { H.max += 120; redo(); });
+      all(el, '[data-kv]', 'input', (x) => { H.v[x.dataset.kv] = x.type === 'checkbox' ? x.checked : x.value; view.reload(); });
+      all(el, '[data-kho-q]', 'input', (x) => { H.q = x.value; H.max = 60; clearTimeout(S.wait); S.wait = setTimeout(() => { redo(); const n = document.querySelector('[data-kho-q]'); if (n) { n.focus(); n.setSelectionRange(n.value.length, n.value.length); } }, 200); });
+      const box = Q(el, '.kho-grid');
+      if (box) { box.scrollTop = H.top || 0; box.addEventListener('scroll', () => { H.top = box.scrollTop; }); }
       all(el, '[data-brief]', 'input', (x) => { S.brief = x.value; });
       all(el, '[data-code]', 'input', (x) => { S.code = x.value; view.reload(); });
       all(el, '[data-ask]', 'input', (x) => { S.ask = x.value; });
@@ -170,7 +218,7 @@
   };
   const shotDone = async (o, at) => {
     const run = runner();
-    const name = S.mode === 'mau' ? Scenes.byId.get(S.tpl).name : (S.brief.trim().split(/\s+/).slice(0, 5).join(' ') || 'Cảnh');
+    const name = S.mode === 'mau' ? Scenes.byId.get(S.tpl).name : S.mode === 'kho' ? (H.p.local ? H.p.name : List.byId.get(H.id).name) : (S.brief.trim().split(/\s+/).slice(0, 5).join(' ') || 'Cảnh');
     const item = await Studio.bake(o, name, run);
     const clip = S.edit && C().state.clips.find((c) => c.id === S.edit);
     if (clip) { Studio.swap(clip, item); return 'Đã cập nhật cảnh'; }
@@ -183,10 +231,12 @@
       const put = S.edit ? [['chen', 'Cập nhật']] : [['chen', 'Chèn'], ['cuoi', 'Nối cuối']];
       if (S.open === 'canh') return [];
       if (S.mode === 'ai') return S.html ? [...put, ['sua', 'Sửa theo ý'], ['ve', 'Vẽ lại']] : [['ve', 'Vẽ']];
-      if (S.mode === 'ma') return [...put, ...(Studio.canWrite() ? [['sua', 'Sửa theo ý']] : []), ['soi', 'Soi lỗi']];
+      if (S.mode === 'kho') return H.p ? [...put, ...(khoFields().some(khoShort) && C().aiReady('script') ? [['viet', 'Sang tiếng Việt']] : [])] : [];
+      if (S.mode === 'ma') return [...put, ...(Studio.canWrite() && !Studio.isTsx(S.code) ? [['sua', 'Sửa theo ý']] : []), ['soi', 'Soi lỗi']];
       return put;
     },
     async run(_v, act) {
+      if (act === 'viet') return khoViet();
       if (act === 've') {
         if (!S.brief.trim()) throw new Error('Tả cảnh bạn muốn trước đã');
         const o = await Studio.draw({ brief: S.brief.trim(), shot: S.shot, style: S.style, secs: secsNow(), clear: clearNow(), images: picsNow() }, runner());
@@ -202,8 +252,8 @@
         S.ask = ''; S.pick = null;
         return 'Đã sửa cảnh';
       }
-      const o = current();
-      if (!o) throw new Error(S.mode === 'ma' ? 'Dán mã cảnh trước đã' : 'Chưa có cảnh');
+      const o = await current();
+      if (!o) throw new Error(S.mode === 'ma' ? 'Dán mã cảnh trước đã' : S.mode === 'kho' ? 'Chọn một mẫu trước đã' : 'Chưa có cảnh');
       if (act === 'soi') {
         K.say('Soi cảnh', null);
         const list = Forms.problems(await Studio.look(o));
@@ -332,10 +382,10 @@
     const k = Studio.sceneOf(clip);
     if (!k) return false;
     Object.assign(S, { edit: clip.id, style: k.style || S.style, secs: k.secs, clear: k.clear, from: k.images && k.images.length ? k.images : null, pick: null, open: '' });
-    if (k.tpl && Scenes.byId.has(k.tpl)) { S.mode = 'mau'; S.tpl = k.tpl; S.vals[k.tpl] = { ...(k.v || {}) }; } else if (k.brief) { S.mode = 'ai'; S.brief = k.brief; S.html = k.html; } else { S.mode = 'ma'; S.code = k.html; }
+    if (k.tsx) { S.mode = 'ma'; S.code = k.tsx; } else if (k.khoP) { S.mode = 'kho'; Object.assign(H, { id: '', p: k.khoP, v: { ...(k.v || {}) } }); } else if (k.kho) { S.mode = 'kho'; H.id = k.kho; H.p = null; H.v = { ...(k.v || {}) }; const { secs, clear } = k; Studio.khoGet(k.kho).then((p) => { if (H.id !== k.kho) return; H.p = p; S.secs = secs; S.clear = clear; C().rerender(); }).catch((err) => C().toast(err.message)); } else if (k.tpl && Scenes.byId.has(k.tpl)) { S.mode = 'mau'; S.tpl = k.tpl; S.vals[k.tpl] = { ...(k.v || {}) }; } else if (k.brief) { S.mode = 'ai'; S.brief = k.brief; S.html = k.html; } else { S.mode = 'ma'; S.code = k.html; }
     root.FrameLabExt.open('xuong');
     C().openTab('ext');
     return true;
   }
-  root.FrameLabScenePanel = { S, F, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
+  root.FrameLabScenePanel = { S, F, H, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
 })(window);

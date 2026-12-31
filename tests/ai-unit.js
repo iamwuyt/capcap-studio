@@ -335,6 +335,18 @@ module.exports = async function run() {
       l = L.note(l, 'chung', 'Đừng dùng nhãn dán khi bán hàng'); l = L.note(l, 'chung', 'Đừng dùng nhãn dán khi bán hàng nhé');
       assert.strictEqual(l.filter((x) => x.own).length, 1, 'Ghi chú trùng thì gộp');
       for (const x of ['ngắn', 'xem https://a.b/c nhé', 'api key của tôi là 123']) no(() => L.note(l, 'chung', x));
+      { // Đề xuất sau khi xuất: chờ duyệt, bỏ rồi thì thôi
+        let q = L.propose([], 'game', ['Mở đầu bằng cảnh hay nhất', 'Mở đầu bằng cảnh hay nhất nhé', 'x', { text: 'Phụ đề cỡ 52 ở giữa' }, 'xem https://a.b'], 'AI', 5);
+        assert.strictEqual(q.length, 2); assert.deepStrictEqual(L.pick(q, 'game'), [], 'Chưa duyệt thì chưa dùng');
+        q = L.decide(L.decide(q, q[0].id, true, 9), q[1].id, false, 9);
+        assert.deepStrictEqual(L.pick(q, 'game'), ['Mở đầu bằng cảnh hay nhất']);
+        assert.strictEqual(L.propose(q, 'game', ['Phụ đề cỡ 52 ở giữa']).length, 2, 'Đã bỏ thì không đề xuất lại');
+        assert.strictEqual(L.note(q, 'game', 'Phụ đề cỡ 52 ở giữa').filter((x) => !x.is).length, 2, 'Tự nhập thì vẫn được');
+        const f = L.facts([0, 1, 2].flatMap((i) => [{ type: 'video', track: 'V1', start: i * 2, duration: 2 }, T(`c${i}`, { start: i * 2, fontFamily: 'Anton', yPos: 70 })]));
+        assert(f.shots === 3 && f.seconds === 6 && f.captions.size === 30 && L.ideas(f).length === 2, JSON.stringify(f));
+        assert.deepStrictEqual(L.readIdeas('```json\n["a b c", {"text":"d e f"}]\n```'), ['a b c', 'd e f']); assert.deepStrictEqual(L.readIdeas('hỏng'), []);
+        assert(L.askPrompt(f, 'Game', q, 'game').prompt.includes('Người dùng không muốn: ["Phụ đề cỡ 52 ở giữa"]'));
+      }
       for (let i = 0; i < 90; i++) l = L.note(l, 'game', `Điều số ${i} riêng biệt ${'abcdefghij'[i % 10]}${i * 7} ${i * 13}`);
       assert(l.filter((x) => x.form === 'game').length <= 40 && L.pick(l, 'game').length <= 12);
     }

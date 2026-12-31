@@ -31,6 +31,7 @@ const TOOLS = {
   },
   esrgan: { version: '0.2.5.0', bin: WIN ? 'realesrgan-ncnn-vulkan.exe' : 'realesrgan-ncnn-vulkan', files: { win32: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip`, size: 45474481, sha256: 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan\.exe|vcomp140\.dll|models\/[\w-]+\.(bin|param))$/i }], linux: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip`, size: 46931474, sha256: 'e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan|models\/[\w-]+\.(bin|param))$/i }] } },
   manim: { version: '0.22.1', python: 'manim.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 145, disk: 404, diskMb: 900 },
+  remotion: { version: '4.0.553', kit: true, bin: 'remotion.js', files: { win32: [], linux: [] }, mb: 3, disk: 3, diskMb: 30 },
   whisperx: { version: '3.8.6', python: 'whisperx.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 495, disk: 1990, diskMb: 3500 }
 };
 
@@ -224,6 +225,7 @@ const install = (id, onProgress = () => {}) => withJob(id, onProgress, async (jo
     if (f.unzip) { job.say('Đang giải nén'); unzip(target, dir, f.keep); fs.rmSync(target, { force: true }); }
     else fs.chmodSync(target, 0o755);
   }
+  if (t.kit) await require('./remotion-kit').install(dir, (url, f) => download({ url }, f, { signal: job.ctrl.signal }), job.say);
   if (t.python) {
     const opts = { job, env: uvEnv(dir), cwd: dir };
     job.say('Đang tải Python');
@@ -550,4 +552,4 @@ const installUv = (onProgress = () => {}) => withJob('uv', onProgress, async (jo
   return { ok: true };
 });
 
-module.exports = { TOOLS, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
+module.exports = { TOOLS, unzip, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };

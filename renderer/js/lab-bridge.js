@@ -374,10 +374,11 @@
   // Người dùng bấm Chấp nhận: ghi nhớ cách dựng vừa được duyệt vào kênh của dự án
   async function accepted() { settle(); const ch = channel(); if (!ch || ch.stop) return; const next = Core.learnTaste(ch, ctx.state); await keep('kenh', know.kenh.map((x) => (x.id === ch.id ? next : x))).catch(() => {}); }
 
-  // ----- Rút kinh nghiệm: so bản AI dựng với bản người dùng đã sửa -----
+  // ----- Cải thiện khả năng: so bản AI dựng với bản người dùng đã sửa -----
   const Learn = root.FrameLabLearn;
   let made = null; // { project, variant, map } các clip AI để lại
   let undone = '';
+  let writing = Promise.resolve();
   const UNDONE = 'Người dùng đã bỏ cả loạt sửa gần nhất. Hỏi ngắn gọn vì sao rồi ghi bằng lessons {form, note}';
   const rejected = () => { made = null; undone = UNDONE; };
   const formOf = () => { const f = ctx.state.project.form; return f && root.FrameLabForms.formById.has(f) ? f : Learn.ALL; };
@@ -393,7 +394,7 @@
     // Bỏ cả loạt thì không đoán lý do, để AI hỏi
     if (!left || bases.includes(JSON.stringify(clips))) { undone = UNDONE; return; }
     const found = Learn.diff(map, clips, titleOf);
-    if (found.length) keep('bai-hoc', Learn.merge(know['bai-hoc'], formOf(), found)).catch(() => {});
+    if (found.length) writing = keep('bai-hoc', Learn.merge(know['bai-hoc'], formOf(), found)).catch(() => {});
     made = { ...here(), map: Learn.mark(clips, clips, map) };
   }
   function aiEdited(before) {
@@ -409,8 +410,29 @@
     if (want) ctx.state.project.form = want.id;
     const form = act.form ? (want ? want.id : Learn.ALL) : formOf();
     if (act.note) return keep('bai-hoc', Learn.note(know['bai-hoc'], form, act.note, who)).then(() => ({ form, msg: 'Đã ghi kinh nghiệm' }));
+    if (act.propose) return keep('bai-hoc', Learn.propose(know['bai-hoc'], form, act.propose, who)).then(() => ({ form, msg: 'Đã đề xuất, chờ người dùng chọn giữ' }));
     const list = Learn.pick(know['bai-hoc'], form, 14);
     return { form, lessons: list, msg: list.length ? `${list.length} kinh nghiệm` : 'Chưa có kinh nghiệm cho dạng này' };
+  }
+
+  // Xuất video xong: AI xem số liệu bản vừa duyệt rồi đề xuất điều nên nhớ, người dùng chọn giữ
+  const waiting = (form = formOf()) => know['bai-hoc'].filter((x) => x.is === 'cho' && x.form === form);
+  const decide = (id, yes) => keep('bai-hoc', Learn.decide(know['bai-hoc'], id, yes));
+  async function improve() {
+    await writing;
+    const form = formOf();
+    const f = Learn.facts(ctx.state.clips);
+    let list = [];
+    let who = 'FrameLab';
+    if (ctx.hasAi()) {
+      const name = form === Learn.ALL ? 'chưa rõ' : root.FrameLabForms.formById.get(form).name;
+      const res = await ctx.callAi('script', (cfg) => ctx.api.generateText({ ...cfg, ...Learn.askPrompt(f, name, know['bai-hoc'], form) })).catch(() => null);
+      list = Learn.readIdeas(res && res.text);
+      if (list.length) who = res.usedModel || 'AI';
+    }
+    if (!list.length) list = Learn.ideas(f);
+    if (list.length) await keep('bai-hoc', Learn.propose(know['bai-hoc'], form, list, who));
+    return waiting(form);
   }
 
   // ----- Kỹ năng, sổ tay: chỉ là tài liệu tham khảo -----
@@ -541,7 +563,7 @@
   }
 
   root.FrameLabLab = {
-    TYPES, run, aside, extras, stateOf, brief, know, keep, load, accepted, rejected, settle, aiEdited, lessons, formOf, channel, byName, newId, sheetOfItems, lastSheet: () => sheet.last, saveRecipe, applyRecipe, applySample, learnSample, viewMedia, draft,
+    TYPES, run, aside, extras, stateOf, brief, know, keep, load, accepted, rejected, settle, aiEdited, lessons, improve, waiting, decide, formOf, channel, byName, newId, sheetOfItems, lastSheet: () => sheet.last, saveRecipe, applyRecipe, applySample, learnSample, viewMedia, draft,
     variants, newVariant, openVariant, dropVariant, compare, room, onChange: (f) => watchers.push(f), jobs: () => ctx.jobs, context: () => ctx,
     init(c) { ctx = c; c.api.lab.onProgress((d) => { const j = notes.get(d.token); if (j && j.state === 'chay') j.say(d.note, d.value); }); return load(); }
   };

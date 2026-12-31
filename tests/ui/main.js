@@ -1428,7 +1428,8 @@ const tests = [
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
       const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page], .ext-form [data-copy], .ext-form [data-form]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (/^(film|xuong|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      if (/^(film|xuong|remotion|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      if (id === 'kho-prompt') r.nut = 1; // danh sách tải từ mạng
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
     }
@@ -2002,7 +2003,7 @@ const tests = [
     assert(kv('icon').spotify && kv('nen').length === 1 && kv('slide').folder === 'Tự học');
   }],
   // Phòng AI, nhiều AI cùng dựng, việc nền, AI Editor nhiều bước... nằm ở tệp riêng
-  ...require('./ai-tests')({ js, cmd, until, sleep, state, openProject, makeProject, video, media, file, text, readJson, anh, click, openTab, fs, path, assert, APP, TMP, BRIDGE, DRAFT, MEDIA, userData, setReply: (f) => { aiReply = f; }, win: () => win, shell, BrowserWindow }),
+  ...require('./ai-tests')({ js, cmd, until, sleep, state, openProject, makeProject, video, media, file, text, readJson, anh, click, openTab, fs, path, assert, APP, TMP, BRIDGE, DRAFT, MEDIA, userData, setReply: (f) => { aiReply = f; }, setOpen: (f) => { nextOpen = f; }, win: () => win, shell, BrowserWindow }),
   ...require('./lop')({ js, cmd, until, sleep, anh, openTab, openProject, makeProject, TMP, MEDIA, click }),
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);

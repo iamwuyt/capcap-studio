@@ -5,6 +5,7 @@
   'use strict';
   const doc = win.document;
   const cfg = win.__CANH || { w: 1080, h: 1920, secs: 5, fps: 30, seed: 7, images: {} };
+  if (!win.__timelines) win.__timelines = {};
   const errors = [];
   const note = (m) => { const s = String((m && m.message) || m).slice(0, 300); if (s && errors.length < 20 && !errors.includes(s)) errors.push(s); };
   win.addEventListener('error', (e) => { if (e.target && e.target !== win && e.target.tagName) note(`Không tải được ${e.target.tagName.toLowerCase()} ${e.target.src || e.target.href || ''}`); else note(e.message ? `${e.message}${e.lineno ? ` (dòng ${e.lineno})` : ''}` : e); }, true);
@@ -174,6 +175,7 @@
     if (k === 'autoAlpha') { el.style.opacity = v; el.style.visibility = v <= 0.0001 ? 'hidden' : 'inherit'; return; }
     if (k.startsWith('attr:')) { el.setAttribute(k.slice(5), v); return; }
     if (k === 'textContent' || k === 'innerText') {
+      if (typeof v === 'string') { el.textContent = v; return; }
       const step = seg.snap;
       const n = step ? Math.round(v / step) * step : v;
       el.textContent = seg.fmt ? seg.fmt(n) : (step && step < 1 ? n.toFixed(String(step).split('.')[1].length) : String(step ? Math.round(n) : Math.round(n * 100) / 100));
@@ -206,7 +208,7 @@
   // ===== Dòng thời gian =====
   const toArray = (t, scope) => {
     if (!t) return [];
-    if (typeof t === 'string') { try { const r = [...(isEl(scope) ? scope : doc).querySelectorAll(t)]; if (!r.length) note(`Không có phần tử nào khớp "${t}"`); return r; } catch (_) { note(`Bộ chọn sai "${t}"`); return []; } }
+    if (typeof t === 'string') { try { const r = [...(isEl(scope) ? scope : doc).querySelectorAll(t)]; if (!r.length && !cfg.raw) note(`Không có phần tử nào khớp "${t}"`); return r; } catch (_) { note(`Bộ chọn sai "${t}"`); return []; } }
     if (Array.isArray(t)) return t.flatMap((x) => toArray(x, scope));
     if (t.nodeType || !(typeof t.length === 'number' && typeof t !== 'function')) return [t];
     return [...t];
@@ -282,6 +284,7 @@
       if (Array.isArray(x)) { const p = this.at(pos); x.forEach((y) => this.add(y, p)); return this; }
       return this;
     }
+    clear() { this.items = []; this.labels = {}; this.last = { start: 0, end: 0 }; this.end = 0; return this; }
     addLabel(name, pos) { this.labels[name] = this.at(pos); return this; }
     addPause() { return this; }
     call(fn, args, pos) { return this.put({ call: () => fn(...(args || [])) }, pos, 0); }
@@ -297,6 +300,29 @@
   // gsap.to(...) đứng riêng: một dòng thời gian chỉ có một chuyển động
   class Single { constructor(tl) { this.tl = tl; } }
   for (const k of ['play', 'pause', 'resume', 'restart', 'reverse', 'kill', 'seek', 'progress', 'duration', 'timeScale', 'eventCallback', 'time', 'then', 'repeat', 'yoyo', 'delay', 'invalidate']) Single.prototype[k] = function (...a) { const r = this.tl[k](...a); return r === this.tl ? this : r; };
+  // gsap.set đứng riêng có hiệu lực ngay, kể cả khi gọi trong onUpdate
+  function setNow(t, vars) {
+    toArray(t).forEach((el, i, all) => {
+      if (!el) return;
+      const h = home(el);
+      const on = isEl(el);
+      if (on && vars.transformOrigin) el.style.transformOrigin = vars.transformOrigin;
+      let move = false;
+      for (const [k, v0] of Object.entries(propsOf(vars))) {
+        const c = h.live && h.live[k] !== undefined ? h.live[k] : initial(el, k);
+        const v = clean(el, k, typeof v0 === 'function' ? v0(i, el, all) : v0, c);
+        if (on && k in TR) {
+          if (built && h.tracks.has(k)) h.live = { ...h.live, [k]: v }; else { transformOf(el, h)[k] = v; if (h.live) h.live[k] = v; }
+          move = true;
+        } else {
+          if (!built || !h.tracks.has(k)) h.init.set(k, v);
+          if (on && (k === 'textContent' || k === 'innerText')) el.textContent = v; else apply(el, k, v, h, { snap: 0 });
+        }
+      }
+      if (move) writeTransform(el, { ...TR, ...h.tr, ...(built ? h.live : null) }, h);
+    });
+    return new Single(new Timeline());
+  }
   const alone = (kind, t, v, from) => { const tl = new Timeline(); tl.tween(kind, t, v, from); roots.push(tl); return new Single(tl); };
 
   // Trải phẳng mọi dòng thời gian thành danh sách đoạn theo giây tuyệt đối
@@ -320,7 +346,7 @@
         else spread(it.tween, at, r, flip);
       }
     }
-    if (typeof tl.vars.onUpdate === 'function') updates.push({ from: off, fn: tl.vars.onUpdate });
+    if (typeof tl.vars.onUpdate === 'function') updates.push({ from: off, fn: () => tl.vars.onUpdate.apply(tl, tl.vars.onUpdateParams || []) });
     if (typeof tl.vars.onComplete === 'function') calls.push({ at: off + tl.duration() / rate, fn: tl.vars.onComplete, done: false });
   }
   function spread(tw, at, r, flip) {
@@ -351,7 +377,7 @@
     });
     const last = at + (tw.kind === 'set' ? 0 : tw.secs / r);
     if (typeof v.onStart === 'function') calls.push({ at, fn: () => v.onStart(...(v.onStartParams || [])), done: false });
-    if (typeof v.onUpdate === 'function') updates.push({ from: at, fn: () => v.onUpdate(...(v.onUpdateParams || [])) });
+    if (typeof v.onUpdate === 'function') updates.push({ from: at, fn: () => { const p = Math.max(0, Math.min(1, (now - at) / Math.max(1e-6, last - at))); const me = { progress: () => p, totalProgress: () => p, time: () => p * (last - at), duration: () => last - at, targets: () => tw.targets, ratio: easeOf(v.ease)(p), vars: v }; v.onUpdate.apply(me, v.onUpdateParams || []); } });
     if (typeof v.onComplete === 'function') calls.push({ at: last, fn: () => v.onComplete(...(v.onCompleteParams || [])), done: false });
   }
   const propsOf = (vars) => {
@@ -428,7 +454,7 @@
           const here = c[k];
           const goal = to[k] === undefined ? here : clean(s.el, k, s.get(to[k]), here);
           if (s.kind === 'from') { seg.a = goal; seg.b = here; } else if (from) { seg.a = from[k] === undefined ? here : clean(s.el, k, s.get(from[k]), here); seg.b = goal; } else { seg.a = here; seg.b = goal; }
-          if ((k === 'textContent' || k === 'innerText') && isEl(s.el)) { seg.a = Number(seg.a) || 0; seg.b = Number(String(seg.b).replace(/,/g, '')) || 0; const sn = s.snap; seg.snap = sn && typeof sn === 'object' ? Number(sn[k]) || 1 : Number(sn) || 0; }
+          if ((k === 'textContent' || k === 'innerText') && isEl(s.el) && s.kind === 'set') { seg.raw = s.el.textContent; seg.b = String(s.get(to[k])); } else if ((k === 'textContent' || k === 'innerText') && isEl(s.el)) { seg.a = Number(seg.a) || 0; seg.b = Number(String(seg.b).replace(/,/g, '')) || 0; const sn = s.snap; seg.snap = sn && typeof sn === 'object' ? Number(sn[k]) || 1 : Number(sn) || 0; }
           c[k] = seg.b;
         }
         if (s.flip) [seg.a, seg.b] = [seg.b, seg.a];
@@ -443,7 +469,7 @@
   function valueAt(list, k, el, t) {
     let s = null;
     for (const x of list) { if (x.start <= t + 1e-6) s = x; else break; }
-    if (!s) { const f = list[0]; return { v: f.early || k === 'text' ? (k === 'text' ? null : f.a) : initial(el, k), s: f }; }
+    if (!s) { const f = list[0]; if (f.raw !== undefined) return { v: f.raw, s: f }; return { v: f.early || k === 'text' ? (k === 'text' ? null : f.a) : initial(el, k), s: f }; }
     if (s.d <= 0) return { v: s.b, s, p: 1 };
     const one = s.d + s.gap;
     const q = Math.min(s.rep, Math.floor((t - s.start) / one + 1e-6));
@@ -532,11 +558,11 @@
   };
   const gsap = {
     timeline: (v) => { const tl = new Timeline(v || {}); roots.push(tl); return tl; },
-    to: (t, v) => alone('to', t, v), from: (t, v) => alone('from', t, v), fromTo: (t, a, b) => alone('fromTo', t, b, a), set: (t, v) => alone('set', t, v),
+    to: (t, v) => alone('to', t, v), from: (t, v) => alone('from', t, v), fromTo: (t, a, b) => alone('fromTo', t, b, a), set: (t, v = {}) => (v.delay || v.motionPath || v.text !== undefined || v.stagger || v.keyframes ? alone('set', t, v) : setNow(t, v)),
     delayedCall: (d, fn, a) => { const tl = new Timeline(); tl.call(fn, a, d); roots.push(tl); return new Single(tl); },
     registerPlugin() {}, config() {}, defaults() {}, registerEase(n, f) { easeCache.set(n, f); }, parseEase: easeOf, utils, ticker: { add: (fn) => frames.push((t) => fn(t, 1 / cfg.fps, 0)), remove() {}, fps() {}, lagSmoothing() {} },
     getProperty: (el, k) => { const e = toArray(el)[0]; const kk = ALIAS[k] || k; const h = store.get(e); return h && h.live && h.live[kk] !== undefined ? h.live[kk] : (parseFloat(initial(e, kk)) || initial(e, kk)); },
-    quickTo: (el, k) => (v) => { const e = toArray(el)[0]; const h = home(e); if (k in TR) { transformOf(e, h); h.tr[k] = v; writeTransform(e, h.tr, h); } }, quickSetter: (el, k) => gsap.quickTo(el, k),
+    quickTo: (el, k) => (v) => { setNow(el, { [k]: v }); }, getTweensOf: () => [], quickSetter: (el, k) => gsap.quickTo(el, k),
     context: (fn) => { if (fn) fn(); return { revert() {}, add(f) { f(); } }; }, matchMedia: () => ({ add: (_q, fn) => fn({ conditions: {} }), revert() {} }), killTweensOf() {}, globalTimeline: { timeScale() {}, pause() {} }, version: 'FrameLab'
   };
   win.gsap = gsap;

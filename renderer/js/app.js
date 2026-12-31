@@ -7268,6 +7268,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   function beginExportRun() {
     Object.assign(exportRun, { active: true, startedAt: Date.now(), percent: 0, outputPath: '', note: '', abort: false });
     $('exportProgressBox').dataset.state = 'run';
+    $('exportIdeas').innerHTML = '';
     $('btnStartExport').disabled = true;
     clearInterval(exportRun.timer);
     exportRun.timer = setInterval(paintExportRun, 500);
@@ -7293,6 +7294,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     if (state.settings.exportBeep !== false) playExportDoneBeep();
     showToast('Đã xuất xong');
     openModal('exportModal');
+    window.FrameLabAiPanel.afterExport().catch(() => {});
   }
 
   function showExportError(message, logPath = '') {
@@ -8137,6 +8139,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         room: agentRoom,
         jobs: agentJobs,
         settle: settleAt,
+        callAi,
+        hasAi: () => getAiCandidates('script').length > 0,
         look: lookAt,
         watchVideo,
         swapHistory,

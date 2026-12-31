@@ -14,6 +14,7 @@ const khoCatalog = require('../renderer/js/kho-catalog');
 const { PAGES: genPages, LINKS: genLinks } = require('../renderer/js/gen-list');
 const { setupRecording } = require('./rec-windows');
 const xuong = require('./scene-studio');
+const khoMau = require('./kho-net');
 const dataHome = require('./data-home');
 const kit = require('./project-kit');
 
@@ -346,7 +347,7 @@ ipcMain.handle('online:search', (_e, params) => {
 ipcMain.handle('online:download', (_e, item) => libraryFile((_dir, down) => online.download(item || {}, down)));
 ipcMain.handle('online:covers', (_e, q) => online.covers({ key: loadConfig().pixabayKey, q: String(q || '') }, path.join(onlineCacheDir(), 'covers')).catch(() => []));
 ipcMain.handle('online:open-page', (_e, url) => {
-  if (genPages.has(String(url || '')) || /^https:\/\/(aistudio\.google\.com\/|platform\.claude\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
+  if (genPages.has(String(url || '')) || /^https:\/\/(aistudio\.google\.com\/|platform\.claude\.com\/|console\.groq\.com\/|pixabay\.com\/|freesound\.org\/|x\.com\/\w+\/status\/\d+$|github\.com\/(settings\/personal-access-tokens\/new|[\w.-]+\/[\w.-]+$))/i.test(String(url || ''))) shell.openExternal(url);
 });
 ipcMain.handle('kho:get', (_e, relPath) => (/\.ttf$/.test(relPath || '')
   ? online.downloadKho(relPath, khoCatalog.BASE, fontsDir()).then((filePath) => ({ ok: true, filePath }), (err) => ({ ok: false, error: err.message }))
@@ -923,8 +924,10 @@ app.on('before-quit', () => Object.keys(extTools.TOOLS).forEach((id) => extTools
 
 // ===== Xưởng cảnh: dựng cảnh HTML thành video trong cửa sổ cách ly =====
 const electronKit = { app, BrowserWindow, session };
+const remotionFile = () => (extTools.isReady('remotion') ? path.join(app.getPath('userData'), 'mo-rong', 'remotion', 'remotion.js') : null);
 xuong.setup({
   ffmpeg: ffmpegBin,
+  remotion: remotionFile,
   fonts: () => {
     const { FONTS } = require('../renderer/js/caption-ass');
     const { FONTS: MORE } = require('../renderer/js/font-catalog');
@@ -936,6 +939,23 @@ xuong.setup({
 });
 app.whenReady().then(() => xuong.attach(electronKit));
 const sceneReq = (p) => ({ ...(p || {}), images: ((p && p.images) || []).filter((f) => f && /\.(png|jpe?g|webp|gif|svg)$/i.test(String(f.filePath || ''))).map((f) => ({ name: String(f.name || ''), filePath: path.resolve(f.filePath) })) });
+const lottie = require('./lottie');
+ipcMain.handle('lottie:open', safely(async () => {
+  const r = await dialog.showOpenDialog(mainWindow, { title: 'Chọn tệp Lottie', properties: ['openFile'], filters: [{ name: 'Lottie', extensions: ['json', 'lottie'] }] });
+  return r.canceled || !r.filePaths[0] ? { ok: false } : lottie.read(r.filePaths[0]);
+}));
+ipcMain.handle('lottie:save', safely(async (p) => {
+  const q = p || {};
+  const name = String(q.name || 'FrameLab').replace(/\.\w+$/, '').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60);
+  const r = await dialog.showSaveDialog(mainWindow, { title: 'Xuất Lottie', defaultPath: path.join(homeDirs().exports || app.getPath('videos'), `${name}.json`), filters: [{ name: 'Lottie', extensions: ['json'] }] });
+  return r.canceled || !r.filePath ? { ok: false } : lottie.write({ ...q, file: path.resolve(String(q.file || '')) }, r.filePath, ffmpegBin());
+}));
+const khoMauDir = () => khoMau.setup(path.join(onlineCacheDir(), 'kho-mau'));
+ipcMain.handle('kho-mau:scene', safely(async (id) => { khoMauDir(); return { ok: true, scene: await khoMau.scene(id) }; }));
+ipcMain.handle('kho-mau:style', safely(async (id) => { khoMauDir(); return { ok: true, text: await khoMau.style(id) }; }));
+ipcMain.handle('kho-mau:prompts', safely(async () => { khoMauDir(); return { ok: true, items: await khoMau.prompts() }; }));
+ipcMain.handle('kho-mau:poster', safely(async (id, url) => { khoMauDir(); return { ok: true, filePath: await khoMau.poster(id, url) }; }));
+ipcMain.handle('canh:tsx', safely(async (p) => { if (!remotionFile()) throw new Error('Cần tải Remotion trong tab Mở rộng trước'); return { ok: true, html: require('./remotion-kit').scene(String((p && p.code) || '').slice(0, 400000), p || {}) }; }));
 ipcMain.handle('canh:open', safely(async (p) => xuong.open(sceneReq(p))));
 ipcMain.handle('canh:look', safely((p) => xuong.look(electronKit, sceneReq(p))));
 ipcMain.handle('canh:bake', safely(async (p) => { const r = await xuong.bake(electronKit, { ...sceneReq(p), dir: extOutDir() }, (v) => sendExt({ id: 'canh', note: 'Đang quay cảnh', value: v })); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; }));

@@ -73,7 +73,7 @@
     return cv.toDataURL('image/jpeg', 0.86);
   }
   async function look(o, times) {
-    const r = await C().api.scene.look({ html: o.html, w: o.w, h: o.h, secs: o.secs, fps: o.fps || fps(), images: o.images, times });
+    const r = await C().api.scene.look({ html: o.html, raw: o.raw, w: o.w, h: o.h, secs: o.secs, fps: o.fps || fps(), images: o.images, times });
     if (!r.ok) return { errors: [r.error], issues: [], moves: 1, blank: [], still: false, sheet: '', failed: true };
     const bmps = await Promise.all(r.shots.map((s) => decode(s.png)));
     const m = measure(bmps, r.shots, r.secs, o.clear);
@@ -96,6 +96,7 @@
   async function draw(req, run = quiet) {
     needWrite();
     const o = spec(req);
+    if (o.style && o.style.doc) { run.say('Đọc phong cách'); await learnFilm(o.style); }
     const rounds = Number.isFinite(req.rounds) ? req.rounds : 3;
     let html = req.html || '';
     let best = null;
@@ -127,6 +128,38 @@
     if (!best || best.rep.failed) throw new Error(best ? `Cảnh AI viết chưa chạy được: ${best.rep.errors[0]}` : 'AI chưa viết được cảnh, hãy thử lại');
     return { ...o, html: best.html, sheet: best.rep.sheet, left: best.left, errors: best.rep.errors };
   }
+  // ===== KHO MẪU TRÊN MẠNG =====
+  const Kho = root.FrameLabKhoCanh;
+  const khoHad = new Map();
+  async function khoGet(id) {
+    if (!khoHad.has(id)) { const r = await C().api.khoMau.scene(id); if (!r.ok) throw new Error(r.error); khoHad.set(id, r.scene); while (khoHad.size > 12) khoHad.delete(khoHad.keys().next().value); }
+    return khoHad.get(id);
+  }
+  // p: mẫu đã tải. Mẫu co theo mọi khung thì dùng khung dự án, còn lại giữ khung gốc
+  function fromKho(p, req) {
+    const [w, h] = p.duo ? size() : [p.w, p.h];
+    const o = spec({ ...req, w, h, secs: Number(req.secs) || p.secs });
+    return { ...o, style: null, ...(p.local ? { khoP: p } : { kho: p.id }), raw: true, v: req.v || {}, html: Kho.build(p, req.v || {}, o.clear) };
+  }
+  // Mã Remotion (React, TSX): biên dịch rồi chạy trong cùng khung cách ly
+  const isTsx = (code) => /from\s+['"](remotion|@remotion\/[\w/-]+)['"]/.test(String(code || ''));
+  const tsxHad = new Map();
+  async function fromTsx(code, req) {
+    const o = spec(req);
+    const key = [code, o.w, o.h, o.secs, o.fps].join('\n');
+    if (!tsxHad.has(key)) { const r = await C().api.scene.tsx({ code, w: o.w, h: o.h, secs: o.secs, fps: o.fps }); if (!r.ok) throw new Error(r.error); tsxHad.set(key, r.html); while (tsxHad.size > 8) tsxHad.delete(tsxHad.keys().next().value); }
+    return { ...o, style: null, raw: true, tsx: code, html: tsxHad.get(key) };
+  }
+  // Mở lại nguồn của cảnh đã đặt, kể cả cảnh lấy từ kho
+  const revive = async (k) => (k.tsx ? fromTsx(k.tsx, { ...k, html: undefined, images: (k.images || []).map((x) => ({ ...x })) }) : k.kho || k.khoP ? fromKho(k.khoP || await khoGet(k.kho), { ...k, images: (k.images || []).map((x) => ({ ...x })) }) : restore(k));
+  // Phong cách phim: tải bản mô tả một lần rồi đưa vào lời dặn
+  async function learnFilm(st) {
+    if (!st || !st.doc || st.notes) return;
+    const r = await C().api.khoMau.style(st.doc);
+    if (!r.ok) throw new Error(r.error);
+    st.notes = r.text;
+  }
+
   // Cảnh từ mẫu có sẵn, không cần AI
   function compose(req) {
     const o = spec(req);
@@ -139,9 +172,9 @@
 
   // ===== QUAY VÀ ĐẶT LÊN TIMELINE =====
   // Nguồn của cảnh lưu cùng tệp trong dự án, mở lại sửa tiếp được
-  const keep = (o) => ({ html: o.html, secs: o.secs, w: o.w, h: o.h, clear: o.clear, style: o.style ? o.style.id : '', tpl: o.tpl || '', v: o.v || null, brief: o.brief || '', images: (o.images || []).map((x) => ({ filePath: x.filePath, name: x.name })) });
+  const keep = (o) => ({ html: o.kho || o.khoP || o.tsx ? '' : o.html, ...(o.tsx ? { tsx: o.tsx } : {}), ...(o.kho ? { kho: o.kho } : {}), ...(o.khoP ? { khoP: o.khoP } : {}), secs: o.secs, w: o.w, h: o.h, clear: o.clear, style: o.style ? o.style.id : '', tpl: o.tpl || '', v: o.v || null, brief: o.brief || '', images: (o.images || []).map((x) => ({ filePath: x.filePath, name: x.name })) });
   async function bake(o, name, run = quiet) {
-    const call = () => C().api.scene.bake({ html: o.html, w: o.w, h: o.h, secs: o.secs, fps: o.fps || fps(), images: o.images, transparent: o.clear, name });
+    const call = () => C().api.scene.bake({ html: o.html, raw: o.raw, w: o.w, h: o.h, secs: o.secs, fps: o.fps || fps(), images: o.images, transparent: o.clear, name });
     const res = await (run.wrap ? run.wrap(call) : call());
     run.check();
     if (!res.ok) throw new Error(res.error);
@@ -404,5 +437,5 @@
     return { text, secs: r2(Math.min(15, b - a)) };
   }
 
-  root.FrameLabStudio = { size, images, videos, look, sheetOf, draw, compose, bake, put, swap, sceneOf, restore, plan, film, learn, canWrite, canSee, spec, keep, videoEnd, cutSay, see, askText, commit };
+  root.FrameLabStudio = { size, images, videos, look, sheetOf, draw, compose, bake, put, swap, sceneOf, restore, revive, khoGet, fromKho, learnFilm, isTsx, fromTsx, plan, film, learn, canWrite, canSee, spec, keep, videoEnd, cutSay, see, askText, commit };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -110,8 +110,16 @@ contextBridge.exposeInMainWorld('framelabAPI', {
   },
 
   // Xưởng cảnh
+  lottie: { open: () => ipcRenderer.invoke('lottie:open'), save: (p) => ipcRenderer.invoke('lottie:save', p) },
+  khoMau: {
+    scene: (id) => ipcRenderer.invoke('kho-mau:scene', id),
+    style: (id) => ipcRenderer.invoke('kho-mau:style', id),
+    prompts: () => ipcRenderer.invoke('kho-mau:prompts'),
+    poster: (id, url) => ipcRenderer.invoke('kho-mau:poster', id, url)
+  },
   scene: {
     open: (p) => ipcRenderer.invoke('canh:open', p),
+    tsx: (p) => ipcRenderer.invoke('canh:tsx', p),
     look: (p) => ipcRenderer.invoke('canh:look', p),
     bake: (p) => ipcRenderer.invoke('canh:bake', p),
     cancel: () => ipcRenderer.invoke('canh:cancel')

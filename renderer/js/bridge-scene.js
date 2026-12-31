@@ -18,8 +18,19 @@
     const clear = act.transparent !== undefined ? flag(act.transparent) : base.clear;
     const secs = Number(act.secs || act.duration) || base.secs;
     const o = { style, images, clear, secs };
+    if (act.html && Studio.isTsx(act.html)) return Studio.fromTsx(text(act.html), { images, clear: Boolean(clear), secs });
+    if (old && old.tsx && !act.html && !act.template && !act.brief && !act.ask) return Studio.revive({ ...old, secs: secs || old.secs });
     if (act.html) return { ...Studio.spec({ ...o, clear: Boolean(clear), html: text(act.html) }), own: true };
-    const tpl = act.template || (!act.brief && !act.ask && old && old.tpl);
+    if (old && old.khoP && !act.template && !act.brief && !act.ask) return Studio.fromKho(old.khoP, { images, clear, secs, v: { ...old.v, ...(act.values || act.v || {}) } });
+    const tpl = act.template || (!act.brief && !act.ask && old && (old.kho ? `kho:${old.kho}` : old.tpl));
+    const far = tpl && root.FrameLabKhoList.byId.get(String(tpl).replace(/^kho:/, ''));
+    if (far && !Scenes.byId.has(tpl)) {
+      const p = await Studio.khoGet(far.id);
+      const given = act.values || act.v || {};
+      const odd = Object.keys(given).filter((k) => !p.f.some((x) => x.k === k));
+      if (odd.length) throw new Error(`Mẫu "${far.id}" không có ô ${odd.join(', ')}. Tra bằng list_extras {kind: "kho", id: "${far.id}"}`);
+      return Studio.fromKho(p, { images, clear, secs: Number(act.secs || act.duration) || (old && old.kho === far.id ? base.secs : 0), v: { ...(old && old.kho === far.id ? old.v : {}), ...given } });
+    }
     if (tpl) {
       const T = Scenes.byId.get(tpl);
       if (!T) throw new Error(`Không có cảnh mẫu "${tpl}". Có: ${Scenes.LIST.map((x) => x.id).join(', ')}`);
@@ -34,7 +45,7 @@
     }
     throw new Error('Cần html, template hoặc brief');
   }
-  const nameOf = (act, o) => text(act.name || (o.tpl ? Scenes.byId.get(o.tpl).name : text(act.brief).split(/\s+/).slice(0, 5).join(' ')) || 'Cảnh').slice(0, 40);
+  const nameOf = (act, o) => text(act.name || (o.khoP ? o.khoP.name : o.kho ? root.FrameLabKhoList.byId.get(o.kho).name : o.tpl ? Scenes.byId.get(o.tpl).name : text(act.brief).split(/\s+/).slice(0, 5).join(' ')) || 'Cảnh').slice(0, 40);
   async function report(o, result, act, api, artifacts) {
     const rep = await Studio.look(o, Array.isArray(act.times) ? act.times.map(Number) : undefined);
     const list = Forms.problems(rep);
@@ -87,11 +98,29 @@
       const more = root.FrameLabLab && root.FrameLabLab.extras(act.kind, act.query);
       if (more) { Object.assign(result, more); logs.push(more.text ? 'Đã lấy nội dung' : `${more.total} mục`); return; }
       if (act.kind === 'guide') { result.text = guide(); logs.push('Hướng dẫn viết cảnh'); return; }
+      if (act.kind === 'kho') {
+        const L = root.FrameLabKhoList;
+        if (act.id) { const p = await Studio.khoGet(text(act.id)); Object.assign(result, { total: p.f.length, id: p.id, w: p.w, h: p.h, secs: p.secs, items: p.f.map((x) => ({ k: x.k, kind: x.t || 'chữ', now: x.d, options: x.o && x.o.map((o) => (Array.isArray(o) ? o[0] : o)) })) }); logs.push(`${p.f.length} ô`); return; }
+        const w = Forms.plain(act.query).split(/\s+/).filter(Boolean);
+        const all = L.LIST.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${L.GROUPS[x.g]} ${x.en}`).includes(q)));
+        Object.assign(result, { total: all.length, items: all.slice(0, Number(act.limit) || 60).map((x) => ({ id: x.id, name: x.name, group: L.GROUPS[x.g], khung: x.duo ? 'mọi khung' : x.w > x.h ? 'ngang' : 'dọc', secs: x.secs })) });
+        logs.push(`${all.length} mục`);
+        return;
+      }
+      if (act.kind === 'trade') {
+        const N = root.FrameLabNganh;
+        const w = Forms.plain(act.query).split(/\s+/).filter(Boolean);
+        const has = (t) => w.every((q) => Forms.plain(t).includes(q));
+        const items = N.COLORS.filter((c) => has(c[0])).slice(0, 30).map(([name, bg, text2, main, accent, sub]) => ({ name, bg, text: text2, main, accent, sub }));
+        Object.assign(result, { total: items.length, items, fonts: N.FONTS.map(([mood, head, body]) => `${mood}: ${head} + ${body}`) });
+        logs.push(`${items.length} ngành`);
+        return;
+      }
       if (act.kind === 'platform') { const d = root.FrameLabGen.describe(); Object.assign(result, { total: d.platforms.length + d.servers.length, items: [...d.platforms, ...d.servers.map((s) => ({ server: s.name, live: s.live, tools: s.tools }))] }); logs.push(`${result.total} mục`); return; }
       const got = act.kind === 'tool' ? (() => { const all = root.FrameLabTools.describe(text(act.query)); return { total: all.length, items: all.slice(0, Number(act.limit) || 60) }; })()
         : act.kind === 'pixel' ? (() => { const w = Forms.plain(act.query).split(/\s+/).filter(Boolean); const all = root.FrameLabPxList.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${x.group}`).includes(q))); return { total: all.length, items: all.slice(0, Number(act.limit) || 80).map((x) => ({ id: x.id, name: x.name, group: x.group })) }; })()
           : Forms.catalog(act.kind, act.query, Number(act.limit) || 60);
-      if (!got) { fail('kind phải là template, style, shot, form, tool, pixel, platform guide, handbook, skill, channel, character, recipe hoặc cost'); return; }
+      if (!got) { fail('kind phải là template, kho, trade, style, shot, form, tool, pixel, platform guide, handbook, skill, channel, character, recipe hoặc cost'); return; }
       Object.assign(result, got);
       logs.push(`${got.total} mục`);
       return;
@@ -189,7 +218,7 @@
     if ((t === 'update_scene' || (t === 'review_scene' && target)) && !old) { fail(target ? 'Clip này không phải cảnh của Xưởng cảnh' : 'Không tìm thấy cảnh cần sửa'); return; }
     const o = await build(act, t === 'review_scene' && old && !act.html && !act.template && !act.values && !act.brief && !act.ask ? { ...old } : old, note).catch((err) => {
       // Chỉ xem lại cảnh có sẵn: không cần nội dung mới
-      if (t === 'review_scene' && old) return Studio.restore(old);
+      if (t === 'review_scene' && old) return Studio.revive(old);
       throw err;
     });
     if (t === 'review_scene') { await report(o, result, act, api, artifacts); logs.push(result.issues ? `${result.issues.length} điểm cần sửa` : 'Không thấy lỗi, tự mở ảnh sheet để xem'); return; }

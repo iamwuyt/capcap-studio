@@ -207,19 +207,39 @@
     all(bar, '[data-ver]', 'click', (b) => openVer(b.dataset.ver));
   }
 
-  // ===== RÚT KINH NGHIỆM =====
+  // ===== CẢI THIỆN KHẢ NĂNG =====
+  const okBtn = (k) => `<button type="button" class="tool-x ai-ok" data-yes="${esc(k)}" title="Giữ" aria-label="Giữ">✓</button>`;
+  const ideaRow = (x) => `<div class="cho"><span class="ai-name" title="${esc(x.text)}">${esc(x.text)}</span>${okBtn(x.id)}${`<button type="button" class="tool-x" data-no="${esc(x.id)}" title="Bỏ" aria-label="Bỏ">✕</button>`}</div>`;
+  const bindIdeas = (el, redo) => { for (const [k, yes] of [['yes', true], ['no', false]]) all(el, `[data-${k}]`, 'click', safely(async (b) => { await Lab.decide(b.dataset[k], yes); redo(); })); };
+  // Bảng nhỏ dưới thanh xuất: chỉ hiện khi có đề xuất
+  let ideaRun = 0;
+  async function afterExport() {
+    const box = $('exportIdeas');
+    if (!box || !Lab.context()) return;
+    const run = ++ideaRun;
+    box.innerHTML = '';
+    const form = Lab.formOf();
+    await Lab.improve();
+    const paint = () => { if (run !== ideaRun) return; const l = Lab.waiting(form); box.innerHTML = l.length ? `<b>Cải thiện khả năng</b><div class="ai-rows">${l.map(ideaRow).join('')}</div>` : ''; bindIdeas(box, paint); };
+    paint();
+  }
   const learnTool = {
-    id: 'kinh-nghiem', g: 9, name: 'Rút kinh nghiệm', hand: true, go: '', actions: [],
+    id: 'kinh-nghiem', g: 9, name: 'Cải thiện khả năng', hand: true, go: '', actions: [],
     opts: own('bh', () => {
       const { FORMS, GROUPS } = root.FrameLabForms;
       const form = Lab.formOf();
       const n = {};
-      Lab.know['bai-hoc'].forEach((x) => { n[x.form] = (n[x.form] || 0) + 1; });
+      Lab.know['bai-hoc'].filter((x) => !x.is).forEach((x) => { n[x.form] = (n[x.form] || 0) + 1; });
       const opt = (id, name) => `<option value="${id}" ${id === form ? 'selected' : ''}>${esc(name)}${n[id] ? ` (${n[id]})` : ''}</option>`;
-      const list = Lab.know['bai-hoc'].filter((x) => x.form === form).sort((a, b) => b.at - a.at);
+      const list = Lab.know['bai-hoc'].filter((x) => !x.is && x.form === form).sort((a, b) => b.at - a.at);
       return `<div class="tool-field"><label>Dạng video này</label><select class="select-input" data-form>${opt('chung', 'Chung')}${GROUPS.map((g, i) => `<optgroup label="${esc(g)}">${FORMS.filter((f) => f.g === i).map((f) => opt(f.id, f.name)).join('')}</optgroup>`).join('')}</select></div>
-        <div class="ai-rows">${list.map((x) => `<div><span class="ai-name" title="${esc(x.text)}">${esc(x.text)}</span>${copyBtn(x.id)}${xBtn(x.id)}</div>`).join('') || '<div class="lib-empty">Chưa có</div>'}</div>`;
+        <div class="tool-field"><input class="text-input" data-new maxlength="180" placeholder="Thêm điều AI cần nhớ" aria-label="Thêm điều AI cần nhớ"><button type="button" class="btn-secondary" data-add>Thêm</button></div>
+        <div class="ai-rows">${Lab.waiting(form).map(ideaRow).join('')}${list.map((x) => `<div><span class="ai-name" title="${esc(x.text)}">${esc(x.text)}</span>${copyBtn(x.id)}${xBtn(x.id)}</div>`).join('') || (Lab.waiting(form).length ? '' : '<div class="lib-empty">Chưa có</div>')}</div>`;
     }, (el, _v, redo) => {
+      bindIdeas(el, redo);
+      const add = safely(async () => { const i = el.querySelector('[data-new]'); if (!i.value.trim()) return; await Lab.lessons({ note: i.value, form: Lab.formOf() }, 'Bạn'); redo(); });
+      all(el, '[data-add]', 'click', add);
+      all(el, '[data-new]', 'keydown', (_x, e) => { if (e && e.key === 'Enter') add(); });
       all(el, '[data-form]', 'change', (x) => { const p = C().state.project; if (x.value === 'chung') delete p.form; else p.form = x.value; Lab.context().saveCurrentProjectSilently(); redo(); });
       all(el, '[data-copy]', 'click', safely((b) => copy(Lab.know['bai-hoc'].find((x) => x.id === b.dataset.copy).text)));
       all(el, '[data-del]', 'click', safely(async (b) => { await Lab.keep('bai-hoc', Lab.know['bai-hoc'].filter((x) => x.id !== b.dataset.del)); redo(); }));
@@ -287,5 +307,5 @@
     setInterval(() => { const p = $('agentLinks'); if (p && p.offsetParent) see(); }, 3000);
     see();
   }
-  root.FrameLabAiPanel = { init, paintJobs, paintVersions, draw, P, G, R, S, W };
+  root.FrameLabAiPanel = { init, afterExport, paintJobs, paintVersions, draw, P, G, R, S, W };
 })(window);

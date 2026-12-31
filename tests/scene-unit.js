@@ -103,6 +103,35 @@ module.exports = async function run() {
     assert.strictEqual((await serve({ url: url[0] })).status, 200);
   } finally { fs.rmSync(secret, { force: true }); }
 
+  // ----- Kho mẫu -----
+  {
+    const Kho = require('../renderer/js/kho-canh');
+    const L = require('../renderer/js/kho-canh-list');
+    assert(L.LIST.length >= 60 && L.byId.size === L.LIST.length);
+    for (const x of L.LIST) assert(/^[a-z0-9-]+$/.test(x.id) && x.name && L.GROUPS[x.g] && x.w > 0 && x.h > 0 && x.secs > 0 && /MIT|Apache/.test(x.by), x.id);
+    const [A, B] = [Kho.A, Kho.B];
+    const p = { id: 'a', w: 100, h: 100, secs: 1, f: [{ k: 'c0', d: 'x', as: 'js' }, { k: 'c1', d: 'y', as: 'html' }, { k: 'm', t: 'mau', d: '#fff000' }], html: `<b>${A}c1${B}</b><script>const s="${A}c0${B}"</script>` };
+    const h = Kho.build(p, { c0: '"</script><script>alert(1)', c1: '<img onerror=1>', m: '</script>' });
+    assert(!/alert\(1\)<\/script>|<img onerror/.test(h) && (h.match(/<\/script>/g) || []).length === 2, h);
+    const net = require('../electron/kho-net');
+    net.setup(os.tmpdir());
+    for (const id of ['../a', 'A', 'a/b', '', 'a.json']) await assert.rejects(net.scene(id));
+    for (const u of ['http://media.skillry.dev/a.webp', 'https://x.y/a.webp', 'https://media.skillry.dev/a.exe', 'file:///a.webp']) await assert.rejects(net.poster('a', u));
+    const N = require('vm').runInNewContext(`${fs.readFileSync(path.join(__dirname, '..', 'renderer', 'js', 'nganh.js'), 'utf8')};globalThis.FrameLabNganh`, {});
+    const own = new Set([...Object.keys(require('../renderer/js/caption-ass').FONTS), ...require('../renderer/js/font-catalog').FONTS.map((f) => f.name)]);
+    assert(N.COLORS.length >= 100 && N.FILMS.length === 99);
+    for (const c of N.COLORS) assert(c.length === 6 && c.slice(1).every((x) => /^#[0-9A-F]{6}$/i.test(x)), c[0]);
+    for (const f of N.FONTS) assert(own.has(f[1]) && own.has(f[2]), f.join());
+    // Remotion: gói tải về phải khớp mã băm, tệp nén hỏng bị từ chối
+    const K = require('../electron/remotion-kit');
+    assert(K.PACKS.every(([n, v, h2]) => n && v && /^sha512-[\w+/]{86}==$/.test(h2)));
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'rem-'));
+    await assert.rejects(K.install(tmp, async (_u, f) => fs.writeFileSync(f, 'gia'), () => {}), /không khớp/);
+    fs.rmSync(tmp, { recursive: true, force: true });
+    const code = K.scene("import {AbsoluteFill} from 'remotion'; export const A: React.FC<{a: string}> = () => <AbsoluteFill>{'</script>'}</AbsoluteFill>;", { w: 100, h: 100, secs: 1, fps: 30, props: { a: '</script>' } });
+    assert.strictEqual((code.match(/<\/script>/g) || []).length, 1, 'Mã người dùng không đóng được thẻ script');
+  }
+
   // ----- Câu nói vấp -----
   const say = (s) => { let at = 0; return s.split(' ').map((word) => { const w = { word, start: at, end: at + 0.25 }; at += /[.!?]$/.test(word) ? 1.2 : 0.3; return w; }); };
   assert.deepStrictEqual(Speech.find([]), []);

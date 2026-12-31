@@ -29,8 +29,11 @@
 - **AI Editor nhiều bước:** lên kế hoạch, làm, nhìn, sửa, tối đa 6 bước, có nút dừng, cả lượt là một lần hoàn tác; thiếu thông tin thì hỏi trước bằng nút chọn sẵn.
 - **Việc chạy nền:** nút số việc trên thanh tiêu đề hiện tiến độ và nút dừng. **Nhiều AI cùng dựng:** mỗi AI một phiên, sửa lần lượt, lệnh dựa trên bản cũ bị trả lại, giữ được lớp hoặc khoảng giây (`reserve`).
 - **Nhiều subagent cùng lúc:** Agent điều phối chia bài cho tới 10 subagent (`swarm`), mỗi subagent một con trỏ, một phần riêng, chạy song song. Dùng được với Swarm của Antigravity và subagent của Claude; đoạn chat Claude thường không mở được subagent thì gửi nhiều lệnh song song.
-- **Rút kinh nghiệm:** app so bản AI dựng với bản bạn đã sửa rồi ghi thành câu ngắn theo từng dạng video; mọi AI đọc lại đúng dạng đang làm trước khi dựng (`lessons`).
+- **Cải thiện khả năng:** app so bản AI dựng với bản bạn đã sửa rồi ghi thành câu ngắn theo từng dạng video; mọi AI đọc lại đúng dạng đang làm trước khi dựng (`lessons`). Xuất video xong AI tự đề xuất điều nên nhớ để bạn chọn giữ; cũng có thể tự nhập.
 - **AI Editor giữ nhịp gọi:** tự đếm lượt và token mỗi phút của từng model miễn phí, hết chỗ thì xoay hoặc chờ thay vì báo lỗi. Mỗi dự án một hội thoại riêng.
+- **Kho mẫu (Xưởng cảnh › Kho):** 456 cảnh dựng sẵn, bấm mới tải: 3D, bản đồ lịch sử, khoa học, số liệu, chuyển cảnh, giao diện, thẻ tên, logo, người que. Chữ, màu, ảnh sửa ngay bên cạnh; nút **Sang tiếng Việt** nhờ AI đổi chữ mẫu.
+- **296 phong cách**, trong đó 99 phong cách phim; **màu và phông theo ngành** (105 ngành, 40 cặp phông); **kho prompt** hơn 700 mẫu có ảnh và tên tác giả.
+- **Lottie:** mở `.json`, `.lottie` để sửa màu, chữ rồi chèn; xuất cảnh, nhãn dán thành Lottie. **Remotion:** tải khi bấm (3 MB), dán mã TSX vào Xưởng cảnh; công ty trên 3 người cần giấy phép của Remotion.
 - **Mở rộng › Cho AI:** nhân vật và sản phẩm (nhắc `@Tên`), gu của kênh (học khi bấm Chấp nhận), công thức dựng, các bản dựng để so sánh, sổ tay 3D và chuyển động, kỹ năng từ GitHub (chỉ tải tệp `.md`, xem rồi mới bật được, không chạy mã). Dữ liệu chung nằm trong `Kho-chung/AI`.
 - **Tạo video bằng AI:** 1 đến 4 bản để chọn, cảnh dài tự nối bằng khung cuối, giá mỗi lượt và hạn mức tháng do bạn nhập; chưa nhập giá thì ghi không rõ.
 - **Dựng theo nhịp** (Dựng theo video mẫu): đo nhịp cắt, zoom, chỗ đặt chữ, tiếng, bảng màu của video mẫu rồi xếp tư liệu của bạn theo, không dùng hình của mẫu.

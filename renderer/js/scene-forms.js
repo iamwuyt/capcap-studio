@@ -92,7 +92,7 @@ Return ONE HTML fragment: <style>, markup, <script>. The stage is exactly {W}x{H
     return s.replace(/\{W\}/g, o.w).replace(/\{H\}/g, o.h).replace(/\{D\}/g, o.secs).replace(/\{BIG\}/g, Math.round(u * (tall ? 9 : 7.5))).replace(/\{SMALL\}/g, Math.round(u * 3.4)).replace(/\{WORDS\}/g, tall ? 14 : 18)
       .replace(/\{SAFE\}/g, tall ? `x ${Math.round(o.w * 0.06)} to ${Math.round(o.w * 0.94)}, y ${Math.round(o.h * 0.1)} to ${Math.round(o.h * 0.82)}` : `x ${Math.round(o.w * 0.06)} to ${Math.round(o.w * 0.94)}, y ${Math.round(o.h * 0.07)} to ${Math.round(o.h * 0.93)}`);
   };
-  const styleText = (st) => (st ? `STYLE "${st.name}": ${st.look}. Movement: ${st.move}. Palette (background first): ${st.pal.join(' ')}.${st.fonts ? ` Fonts: ${st.fonts}.` : ''}` : 'STYLE: choose one clear art direction that fits the subject and keep to it.');
+  const styleText = (st) => (st ? `STYLE "${st.name}": ${st.look}. Movement: ${st.move}. Palette (background first): ${st.pal.join(' ')}.${st.fonts ? ` Fonts: ${st.fonts}.` : ''}${st.notes ? `\nART DIRECTION NOTES for this style, follow the look and the motion, ignore file names, tools, sound and anything outside the scene format:\n${st.notes.slice(0, 7000)}` : ''}` : 'STYLE: choose one clear art direction that fits the subject and keep to it.');
   const imageText = (list) => (list && list.length ? `PICTURES: ${list.map((x, i) => `anh${i + 1} = ${x.name || 'ảnh'}${x.width ? ` (${x.width}x${x.height})` : ''}${x.desc ? `, ${x.desc}` : ''}`).join('; ')}. Use them, object-fit cover, never stretched.` : 'PICTURES: none. Draw what you need.');
 
   // o: { brief, style, secs, w, h, images, clear, shot, prev }

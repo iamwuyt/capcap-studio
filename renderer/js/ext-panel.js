@@ -52,7 +52,7 @@
   Lists.LINKS.forEach((x) => LIST.push({ id: `noi-${x.id}`, name: x.name, g: 'noi', line: x.line, repo: x.repo, by: x.by, desc: x.desc, ic: IC[x.id], tool: `noi-${x.id}`, on: () => Gen.servers().some((s) => s.live && s.name === x.name) }));
   // Phần dành cho AI: bảng ở ai-kho.js
   [
-    ['kinh-nghiem', 'Rút kinh nghiệm', 'AI nhớ chỗ bạn sửa', '<path d="M4 12a8 8 0 1 1 2.500 5.800"/><path d="M4 20v-4h4"/><path d="M12 8v4l3 2"/>', 'Bạn sửa bản AI dựng, app ghi lại theo dạng video để lần sau AI làm đúng hơn. Mọi AI dùng chung.'],
+    ['kinh-nghiem', 'Cải thiện khả năng', 'AI nhớ chỗ bạn sửa', '<path d="M4 12a8 8 0 1 1 2.500 5.800"/><path d="M4 20v-4h4"/><path d="M12 8v4l3 2"/>', 'Bạn sửa bản AI dựng, app ghi lại theo dạng video. Xuất xong AI đề xuất thêm, bạn chọn giữ hoặc tự nhập. Mọi AI dùng chung.'],
     ['nhan-vat', 'Nhân vật, sản phẩm', 'Giữ đúng ngoại hình', '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.6-4 3-6 6-6s5.400 2 6 6"/><path d="M15.500 6.500h5.500v5.500h-5.500z"/>', 'Đặt tên, tả ngắn, chọn ảnh mẫu rồi nhắc @Tên khi tạo ảnh, video.'],
     ['kenh', 'Gu của kênh', 'Phông, màu, nhịp, nhạc', '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>', 'Mỗi kênh một gu. App học từ các bản bạn bấm Chấp nhận, AI dựng theo.'],
     ['cong-thuc', 'Công thức dựng', 'Lưu cách dựng, thay tư liệu', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>', 'Lưu bản đang dựng thành công thức rồi dựng lại với ảnh, video khác.'],
@@ -62,6 +62,11 @@
     ['ky-nang', 'Kỹ năng', 'Lấy từ GitHub', '<path d="M12 3l2.500 5.500L20 9.500l-4 4 1 6-5-3-5 3 1-6-4-4 5.500-1z"/>', 'Chỉ tải tệp chữ .md, không chạy mã. Xem nội dung rồi mới bật được.']
   ].forEach(([id, name, line, ic, desc]) => LIST.push({ id, name, g: 'ai', line, ic, desc, tool: id }));
   LIST.splice(2, 0, { id: 'phong-cach', name: 'Ý tưởng', g: 'dung', line: 'Lấy phong cách từ web, ảnh', ic: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.400 1 2.400h6c0-1 .3-1.800 1-2.400A6.500 6.500 0 0 0 12 3z"/>', desc: 'Các trang mẫu thiết kế và chuyển động để tìm ý. Thấy trang hoặc ảnh ưng ý thì dán vào đây, app rút ra bảng màu, phông và cách bày thành một phong cách dùng cho cảnh và video của bạn.', tool: 'lay-phong-cach' });
+  LIST.splice(3, 0,
+    { id: 'kho-prompt', name: 'Kho prompt', g: 'dung', line: 'Hơn 700 prompt có ảnh mẫu', ic: '<path d="M5 4h14v12H9l-4 4z"/><path d="M9 8h6M9 12h4"/>', desc: 'Prompt do các tác giả đăng trên X. Bấm vào ảnh để xem, sao chép hoặc vẽ thử.', repo: 'yihui-dev/awesome-opus5-5-videos', by: 'MIT', tool: 'kho-prompt' },
+    { id: 'mau-nganh', name: 'Màu, phông theo ngành', g: 'dung', line: '105 ngành, 40 cặp phông', ic: '<circle cx="12" cy="12" r="8.500"/><circle cx="9" cy="9" r="1.200"/><circle cx="15" cy="9" r="1.200"/><circle cx="8.500" cy="14" r="1.200"/>', desc: 'Chọn ngành để lấy bảng màu và cặp phông hợp nhau. Áp ngay cho chữ hoặc lưu thành phong cách cho AI dựng.', repo: 'nextlevelbuilder/ui-ux-pro-max-skill', by: 'MIT', tool: 'mau-nganh' },
+    { id: 'remotion', name: 'Remotion', g: 'dung', line: 'Dựng cảnh bằng React', ic: '<path d="M7 4l12 8-12 8z"/><path d="M7 9l6 3-6 3"/>', desc: 'Dán mã TSX của Remotion vào Xưởng cảnh, mục Dán mã. Miễn phí cho cá nhân và công ty tới 3 người, công ty lớn hơn cần mua giấy phép của Remotion.', repo: 'remotion-dev/remotion', dl: 'remotion', go: ['Mở Dán mã', () => { root.FrameLabScenePanel.set({ mode: 'ma', edit: '', open: '' }); view.open = 'xuong'; ctx.rerender(); }] },
+    { id: 'lottie', name: 'Lottie', g: 'dung', line: 'Mở và xuất .json, .lottie', ic: '<path d="M4 20c8 0 6-16 16-16"/><circle cx="4" cy="20" r="1.500"/><circle cx="20" cy="4" r="1.500"/>', desc: 'Mở hoạt hình Lottie để sửa màu, chữ rồi chèn. Xuất cảnh, nhãn dán thành Lottie cho web.', repo: 'airbnb/lottie-web', by: 'MIT', tool: 'lottie' });
   const byId = new Map(LIST.map((x) => [x.id, x]));
   const MODELS = { tiny: 'Rất nhẹ', base: 'Nhẹ', small: 'Vừa', 'large-v3-turbo-q5_0': 'Lớn, nhanh', medium: 'Lớn' };
   const view = { open: '', q: '', g: '' };
