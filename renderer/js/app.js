@@ -2375,6 +2375,7 @@
           ${group('tts', 'Giọng đọc', `
             <select id="captionVoice" class="select-input">
               <optgroup label="Miễn phí">${ColorVoiceTts.FREE_TTS_VOICES.map((v) => `<option value="free:${v.id}">${v.label}</option>`).join('')}</optgroup>
+              ${ownVoices().length ? `<optgroup label="Giọng của bạn">${ownVoices().map((v) => `<option value="mimvox:${escapeHtml(v.id)}">${escapeHtml(v.name)}</option>`).join('')}</optgroup>` : ''}
               <optgroup label="API Key">${ColorVoiceTts.API_TTS_VOICES.map((v) => `<option value="api:${v.id}">${v.label}</option>`).join('')}</optgroup>
             </select>
             <div class="cap-row">
@@ -2639,6 +2640,12 @@
             </select>
             <button class="btn-primary" id="btnRunFreeTts">Tạo</button>
           </div>
+          <div class="tts-label">Giọng của bạn</div>
+          ${ownVoices().length ? `<div class="cap-row">
+            <select id="selOwnVoice" class="select-input">${voiceOptions(ownVoices().map((v) => ({ id: escapeHtml(v.id), label: escapeHtml(v.name) })), state.ownVoice)}</select>
+            <button class="btn-secondary" id="btnOwnVoice">Thêm giọng</button>
+            <button class="btn-primary" id="btnRunOwnVoice">Tạo</button>
+          </div>` : '<button class="btn-secondary" id="btnOwnVoice" style="align-self:flex-start;">Cài Mimvox</button>'}
           <div class="tts-label">API Key<span>${escapeHtml(featureQuotaSummary('tts'))}</span></div>
           <div class="cap-row">
             <select id="selApiTtsVoice" class="select-input">${voiceOptions(ColorVoiceTts.API_TTS_VOICES, state.apiTtsVoice)}</select>
@@ -2657,6 +2664,9 @@
       $('selFreeTtsVoice')?.addEventListener('change', (e) => { state.freeTtsVoice = e.target.value; });
       $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });
       $('btnRunFreeTts')?.addEventListener('click', runFreeTts);
+      $('btnOwnVoice').addEventListener('click', () => { ExtPanel.open('mimvox'); setActiveTab('ext'); });
+      $('selOwnVoice')?.addEventListener('change', (e) => { state.ownVoice = e.target.value; });
+      $('btnRunOwnVoice')?.addEventListener('click', () => runTts(`mimvox:${$('selOwnVoice').value}`));
       $('btnRunTts').addEventListener('click', runTtsAi);
       $('selApiTtsVoice').addEventListener('change', (e) => { state.apiTtsVoice = e.target.value; });
       $('btnTtsKey').addEventListener('click', () => openModal('aiModal'));
@@ -7053,12 +7063,17 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     }
   }
 
-  // Một cửa cho mọi giọng đọc: "free:<giọng>" hoặc "api:<giọng>"
+  // Giọng người dùng tự thu, đọc bằng Mimvox trên máy
+  const ownVoices = () => { const m = ExtPanel && ExtPanel.status().mimvox; return (m && m.ready && m.voices) || []; };
+  // Một cửa cho mọi giọng đọc: "free:<giọng>", "api:<giọng>" hoặc "mimvox:<giọng>"
   async function speak(source, text) {
     const [kind, voice] = [source.slice(0, source.indexOf(':')), source.slice(source.indexOf(':') + 1)];
     let res;
     if (kind === 'api') {
       res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text, geminiVoice: voice }));
+    } else if (kind === 'mimvox') {
+      res = await api.ext.mimvoxSpeak({ text, voice, rate: state.freeTtsRate || 1 });
+      if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
     } else {
       res = await api.freeTextToSpeech({ text, voice, rate: state.freeTtsRate || 1 });
       if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
@@ -8018,6 +8033,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       pause: () => { if (state.isPlaying) togglePlay(); },
       speak,
       voices: () => ColorVoiceTts.FREE_TTS_VOICES,
+      ownVoices,
       agent: (acts, o) => runAgent(acts, o),
       reviewWithUser: (ids, brief) => aiEditorCtrl && aiEditorCtrl.review(ids, brief),
       timedWords: CaptionAss.getTimedWords,

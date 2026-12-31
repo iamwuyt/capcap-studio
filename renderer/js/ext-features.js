@@ -523,6 +523,57 @@
     return 'Đã tải xong';
   } }]);
 
+  // ===== GIỌNG CỦA BẠN (Mimvox) =====
+  const mim = () => (root.FrameLabExt ? root.FrameLabExt.status().mimvox : null) || { voices: [] };
+  const voicePick = {
+    t: 'own', key: 'voice',
+    get agent() { return mim().voices.map((x) => `${x.id} (${x.name})`).join(', ') || 'chưa có giọng, người dùng phải tự thêm'; },
+    html(v) {
+      const m = mim();
+      if (!m.voices.some((x) => x.id === v.voice)) v.voice = (m.voices[0] || {}).id || '';
+      return `${v.mode === 'doc' ? `<div class="tool-field"><label>Giọng</label><select class="select-input" data-mim-voice>${m.voices.map((x) => `<option value="${esc(x.id)}" ${x.id === v.voice ? 'selected' : ''}>${esc(x.name)}</option>`).join('') || '<option value="">Chưa có giọng</option>'}</select></div>` : ''}
+        <div class="tool-seg"><button type="button" data-mim="open">Mở Mimvox</button><button type="button" data-mim="list">Cập nhật giọng</button></div>`;
+    },
+    bind(el, v) {
+      const s = el.querySelector('[data-mim-voice]');
+      if (s) s.addEventListener('change', () => { v.voice = s.value; });
+      el.querySelector('[data-mim="open"]').addEventListener('click', async () => { const r = await C().api.ext.mimvoxOpen(); if (!r.ok) C().toast(r.error); });
+      el.querySelector('[data-mim="list"]').addEventListener('click', () => Tools.run('mimvox', {}, 'list'));
+    }
+  };
+  const reading = (v) => v.mode !== 'them';
+  Tools.add([{ id: 'mimvox', g: 9, name: 'Giọng của bạn', opts: [
+    seg('mode', '', [['doc', 'Đọc lời'], ['them', 'Thêm giọng']]), voicePick,
+    { ...txt('text', '', 'Nhập lời thoại...', 4), when: reading },
+    { ...rng('speed', 'Tốc độ', 80, 130, 100, '%'), when: reading },
+    { ...txt('name', '', 'Tên giọng', 1), when: (v) => !reading(v) },
+    { ...seg('lang', 'Tiếng trong đoạn thu', [['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh']]), when: (v) => !reading(v) },
+    { ...chk('own', 'Giọng của tôi, hoặc chủ giọng đã đồng ý', false), when: (v) => !reading(v) }
+  ], go: 'Thực hiện', async run(v, act) {
+    const X = C().api.ext;
+    if (act === 'list') {
+      const r = await K.runExt('mimvox', () => X.mimvoxVoices());
+      await root.FrameLabExt.sync();
+      return r.voices.length ? `Có ${r.voices.length} giọng` : 'Mimvox chưa có giọng nào, chọn Thêm giọng';
+    }
+    if (v.mode === 'them') {
+      // Nhân bản giọng là việc người dùng phải tự xác nhận
+      if ((Tools.status() || {}).agent) throw new Error('Thêm giọng phải do người dùng tự bấm trong app');
+      const c = K.pick(['audio', 'video'], 'Chọn clip có giọng nói trên timeline');
+      const r = await K.runExt('mimvox', () => X.mimvoxAdd({ name: v.name, own: v.own, lang: v.lang, filePath: c.filePath, start: Number(c.trimStart) || 0, dur: K.sourceDur(c) }));
+      Object.assign(v, { mode: 'doc', voice: r.id || '', name: '', own: false });
+      await root.FrameLabExt.sync();
+      return 'Đã thêm giọng';
+    }
+    const text = String(v.text || '').trim();
+    if (!text) throw new Error('Hãy nhập lời thoại cần đọc');
+    const r = await K.runExt('mimvox', () => X.mimvoxSpeak({ text, voice: v.voice, rate: v.speed / 100 }));
+    const saved = await C().api.saveMediaBuffer({ filename: `GiongCuaBan_${Date.now()}.mp3`, base64: r.base64 });
+    const item = K.addFile(saved, `Giọng đọc ${text.slice(0, 24)}`, 'audio');
+    K.commit('Giọng đọc', () => K.place(item, r3(C().state.currentTime), item.duration, null));
+    return 'Đã tạo giọng đọc';
+  } }]);
+
   // ===== NHẬN GIỌNG NÓI TRÊN MÁY (Whisper, WhisperX) =====
   const speechOpts = () => [seg('lang', 'Ngôn ngữ', [['vi', 'Tiếng Việt'], ['en', 'Tiếng Anh'], ['auto', 'Tự nhận']])];
   const speechClip = () => K.pick(['video', 'audio'], 'Chọn clip có lời nói trên timeline');

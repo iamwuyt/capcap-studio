@@ -199,7 +199,7 @@
         if (!text(act.brief).trim()) { fail('Cần brief: chủ đề và ý chính'); return; }
         plan = await Studio.plan({ form: form ? form.id : '', brief: text(act.brief), style: act.style, secs: act.secs, voice: Boolean(act.voice) }, run2);
       }
-      const voice = !act.voice ? '' : (/^(free|api):/.test(act.voice) ? act.voice : `free:${act.voice === true || !/Neural|gtts/.test(act.voice) ? 'vi-VN-HoaiMyNeural' : act.voice}`);
+      const voice = !act.voice ? '' : (/^(free|api|mimvox):/.test(act.voice) ? act.voice : `free:${act.voice === true || !/Neural|gtts/.test(act.voice) ? 'vi-VN-HoaiMyNeural' : act.voice}`);
       const r = await Studio.film(plan, { voice, music: act.music !== false, subs: act.subs !== false }, run2);
       if (r.bad.length) notes.push(...r.bad);
       Object.assign(result, { start: r.start, secs: r.secs, scenes: plan.scenes.map((s) => ({ kind: s.kind, tpl: s.tpl, secs: s.secs })) });

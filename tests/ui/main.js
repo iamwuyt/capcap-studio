@@ -1484,6 +1484,59 @@ const tests = [
     const saved = (readJson(path.join(DRAFT, 'MR', 'project.framelab')).mediaLibrary || []).some((m) => m.id === made.id && m.made === 'px');
     assert(saved, 'Tệp dự án phải giữ mục vừa tạo');
   }],
+  ['Mimvox: chưa cài thì mời cài, cài rồi thì đọc bằng giọng của mình ở cả ba nơi, thêm giọng phải tự đánh dấu', async () => {
+    const Ext = require(path.join(APP, 'electron', 'ext-tools.js'));
+    const http = require('http');
+    const dir = path.join(userData, 'mimvox-gia');
+    fs.mkdirSync(dir, { recursive: true });
+    const sound = file('mimvox_ra.mp3');
+    require('child_process').execFileSync(require(path.join(APP, 'electron', 'ffmpeg-engine.js')).resolveBinary('ffmpeg'), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=300:d=2', sound]);
+    const asked = [];
+    const srv = http.createServer((q, r) => { const b = []; q.on('data', (c) => b.push(c)).on('end', () => {
+      if (q.url === '/v1/audio/speech') { asked.push(JSON.parse(Buffer.concat(b))); return r.end(fs.readFileSync(sound)); }
+      return r.end(JSON.stringify(q.url === '/health' ? { api_version: 1 } : { voices: [{ id: 'cua-toi', name: 'Giọng <b>tôi</b>', language: 'vi' }] }));
+    }); });
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    Ext.mimvox.setup({ dir, data: dir, port: srv.address().port });
+    try {
+      await openProject(makeProject('mimvox', [], media));
+      await js(`FrameLabExt.sync()`);
+      await js(`FrameLabExt.open('mimvox');0`);
+      await openTab('ext');
+      assert(await js(`Boolean(document.querySelector('[data-get="main"]')) && !document.querySelector('.ext-form')`), 'Chưa cài thì chỉ có nút tải');
+      await anh('mimvox-chua-cai');
+      fs.writeFileSync(path.join(dir, process.platform === 'win32' ? 'mimvox-server.exe' : 'mimvox-server'), '');
+      fs.writeFileSync(path.join(dir, 'runtime.toml'), '');
+      await js(`FrameLabExt.sync()`);
+      await js(`document.querySelector('[data-mim="list"]').click();0`);
+      await until(() => js(`Boolean([...document.querySelectorAll('[data-mim-voice] option')].find((o) => o.value === 'cua-toi'))`), 'danh sách giọng');
+      assert.strictEqual(await js(`document.querySelector('[data-mim-voice]').textContent.trim()`), 'Giọng <b>tôi</b>');
+      await js(`(() => { const t = document.querySelector('.ext-form textarea'); t.value = 'Xin chào cả nhà'; t.dispatchEvent(new Event('input')); })();0`);
+      await anh('mimvox-doc');
+      await js(`document.querySelector('.ext-form [data-act="run"]').click();0`);
+      await until(() => js(`FrameLabTools.context().state.clips.some((c) => c.type === 'audio')`), 'clip giọng đọc', 15000);
+      assert(asked[0].voice === 'cua-toi' && asked[0].input === 'Xin chào cả nhà');
+      // Agent không tự nhân bản giọng được
+      assert(/người dùng tự bấm/.test(await js(`FrameLabTools.call('mimvox', { mode: 'them', own: true, name: 'x' }).then(() => '', (e) => e.message)`)));
+      assert(/cua-toi/.test(await js(`JSON.stringify(FrameLabTools.describe('mimvox'))`)));
+      await js(`[...document.querySelectorAll('.ext-form [data-opt="mode"]')].find((b) => b.dataset.val === 'them').click();0`);
+      await anh('mimvox-them');
+      // Có mặt ở Giọng đọc và Chú thích
+      await openTab('audio');
+      await js(`document.querySelector('[data-audiosub="voice"]').click();0`);
+      assert(await js(`Boolean(document.querySelector('#selOwnVoice option[value="cua-toi"]'))`));
+      await anh('mimvox-giong-doc');
+      await js(`(() => { const t = document.getElementById('ttsTextInput'); t.value = 'Câu thứ hai'; t.dispatchEvent(new Event('input')); document.getElementById('btnRunOwnVoice').click(); })();0`);
+      await until(() => js(`FrameLabTools.context().state.clips.filter((c) => c.type === 'audio').length === 2`), 'clip thứ hai', 15000);
+      await openTab('captions');
+      assert(await js(`Boolean(document.querySelector('#captionVoice option[value="mimvox:cua-toi"]'))`));
+    } finally {
+      srv.close(); srv.closeAllConnections();
+      fs.rmSync(dir, { recursive: true, force: true });
+      Ext.mimvox.setup({ dir: '', data: '', port: 8765 });
+      await js(`FrameLabExt.open('');FrameLabExt.sync()`);
+    }
+  }],
   ['Mở rộng: tải hỏng, mất mạng, bấm dừng đều quay về như cũ, không để tệp rác', async () => {
     const Ext = require(path.join(APP, 'electron', 'ext-tools.js'));
     const root = path.join(userData, 'mo-rong');

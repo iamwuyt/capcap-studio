@@ -85,6 +85,10 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     upscale: (p) => ipcRenderer.invoke('ext:upscale', p),
     manim: (p) => ipcRenderer.invoke('ext:manim', p),
     align: (p) => ipcRenderer.invoke('ext:align', p),
+    mimvoxOpen: () => ipcRenderer.invoke('mimvox:open'),
+    mimvoxVoices: () => ipcRenderer.invoke('mimvox:voices'),
+    mimvoxAdd: (p) => ipcRenderer.invoke('mimvox:add', p),
+    mimvoxSpeak: (p) => ipcRenderer.invoke('mimvox:speak', p),
     onProgress: (cb) => ipcRenderer.on('ext:progress', (_e, d) => cb(d))
   },
 

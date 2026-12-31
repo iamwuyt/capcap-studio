@@ -1307,14 +1307,15 @@ async function detectScenes(filePath, threshold = 0.35, startSec = 0, durationSe
   const range = ['-ss', String(from)];
   if (Number(durationSec) > 0) range.push('-t', String(Number(durationSec)));
   const res = await new Promise((resolve) => {
-    execFile(
+    const p = execFile(
       resolveBinary('ffmpeg'),
       ['-hide_banner', ...range, '-i', filePath, '-an', '-vf', `scale=320:-2,select='gt(scene,${th})',showinfo`, '-f', 'null', '-'],
       { timeout: timeoutMs, maxBuffer: 32 * 1024 * 1024, windowsHide: true },
-      (err, _stdout, stderr) => resolve({ err, stderr: String(stderr || '') })
+      // ffmpeg bị ngắt có lúc vẫn thoát êm với mã 0, nên hỏi thẳng tiến trình
+      (err, _stdout, stderr) => resolve({ err, killed: p.killed, stderr: String(stderr || '') })
     );
   });
-  const timedOut = Boolean(res.err && res.err.killed);
+  const timedOut = Boolean(res.killed || (res.err && res.err.killed));
   if (res.err && !timedOut) return { ok: false, cuts: [], error: res.stderr.slice(-300) };
   const cuts = [];
   const rx = /pts_time:(\d+(?:\.\d+)?)/g;

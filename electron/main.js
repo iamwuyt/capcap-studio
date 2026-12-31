@@ -918,11 +918,16 @@ ipcMain.handle('ext:install', safely((id) => extTools.install(String(id), sendEx
 ipcMain.handle('ext:model', safely((name) => extTools.installModel(String(name), sendExt)));
 ipcMain.handle('ext:remove', safely((id, model) => extTools.remove(String(id), model ? String(model) : '')));
 ipcMain.handle('ext:cancel', (_e, id) => extTools.cancel(String(id)));
+ipcMain.handle('mimvox:open', safely(() => extTools.mimvox.open()));
+ipcMain.handle('mimvox:voices', safely(() => extTools.voiceList({}, sendExt)));
+ipcMain.handle('mimvox:add', safely((p) => extTools.voiceAdd(p || {}, sendExt)));
+ipcMain.handle('mimvox:speak', safely((p) => extTools.voiceSpeak(p || {}, sendExt)));
 ipcMain.handle('ext:video', extRun(extTools.downloadVideo));
 ipcMain.handle('ext:upscale', extRun(extTools.upscale));
 ipcMain.handle('ext:manim', extRun(extTools.manimScene));
 ipcMain.handle('ext:align', extRun(extTools.alignX));
-app.on('before-quit', () => Object.keys(extTools.TOOLS).forEach((id) => extTools.cancel(id)));
+app.on('before-quit', () => { Object.keys(extTools.TOOLS).forEach((id) => extTools.cancel(id)); extTools.mimvox.kill(); });
+app.whenReady().then(() => setTimeout(() => extTools.mimvox.search(), 3000));
 
 // ===== Xưởng cảnh: dựng cảnh HTML thành video trong cửa sổ cách ly =====
 const electronKit = { app, BrowserWindow, session };

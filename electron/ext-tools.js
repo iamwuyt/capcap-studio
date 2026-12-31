@@ -5,6 +5,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const os = require('os');
 const color709 = require('./color709');
+const mimvox = require('./mimvox');
 const path = require('path');
 const zlib = require('zlib');
 const { Readable } = require('stream');
@@ -32,17 +33,19 @@ const TOOLS = {
   esrgan: { version: '0.2.5.0', bin: WIN ? 'realesrgan-ncnn-vulkan.exe' : 'realesrgan-ncnn-vulkan', files: { win32: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip`, size: 45474481, sha256: 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan\.exe|vcomp140\.dll|models\/[\w-]+\.(bin|param))$/i }], linux: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip`, size: 46931474, sha256: 'e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan|models\/[\w-]+\.(bin|param))$/i }] } },
   manim: { version: '0.22.1', python: 'manim.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 145, disk: 404, diskMb: 900 },
   remotion: { version: '4.0.553', kit: true, bin: 'remotion.js', files: { win32: [], linux: [] }, mb: 3, disk: 3, diskMb: 30 },
+  // Trình cài chính thức, vào thư mục riêng của người dùng nên không cần quyền quản trị
+  mimvox: { version: '0.14.1', setup: true, bin: 'mimvox.exe', files: { win32: [{ url: `${GH}tarpetos/mimvox/releases/download/v0.14.1/mimvox_0.14.1_x64-setup.exe`, size: 52737589, sha256: 'fd481654969c1d59ea76b2ce93ee4a1e8ddaf7523de849e089d01f221f23375a' }] }, disk: 13000, diskMb: 500 },
   whisperx: { version: '3.8.6', python: 'whisperx.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 495, disk: 1990, diskMb: 3500 }
 };
 
 let deps = { root: '', ffmpeg: () => '', fetch: (...a) => fetch(...a), node: '' };
-const setup = (d) => { deps = { ...deps, ...d }; };
+const setup = (d) => { deps = { ...deps, ...d }; mimvox.setup({ root: deps.root, ffmpeg: () => deps.ffmpeg() }); };
 const dirOf = (id) => path.join(deps.root, id);
 const known = (id) => { const t = TOOLS[id]; if (!t) throw new Error('Không có công cụ này'); return t; };
 const binOf = (id) => path.join(dirOf(id), known(id).bin);
 const has = (f) => { try { return fs.statSync(f).size > 0; } catch (_) { return false; } };
 const readMark = (id) => { try { return JSON.parse(fs.readFileSync(path.join(dirOf(id), 'cai.json'), 'utf8')); } catch (_) { return null; } };
-const isReady = (id) => { const m = readMark(id); return Boolean(m && m.version === known(id).version && has(binOf(id))); };
+const isReady = (id) => { if (TOOLS[id] && TOOLS[id].setup) return Boolean(mimvox.home()); const m = readMark(id); return Boolean(m && m.version === known(id).version && has(binOf(id))); };
 const need = (id, name) => { if (!isReady(id)) throw new Error(`Cần tải ${name} trước`); return binOf(id); };
 const modelFile = (m) => path.join(dirOf('whisper'), 'models', `ggml-${m}.bin`);
 
@@ -64,7 +67,8 @@ function status() {
     const j = jobs.get(id);
     const m = readMark(id);
     const ready = isReady(id);
-    out[id] = { ready, busy: Boolean(j), note: j ? j.note : '', value: j ? j.value : null, version: TOOLS[id].version, disk: TOOLS[id].disk || 0, old: Boolean(m && !ready), mb: ready ? Math.round((m.bytes || 0) / MB) : (TOOLS[id].mb || Math.round(TOOLS[id].files.win32.reduce((s, f) => s + f.size, 0) / MB)) };
+    out[id] = { ready, busy: Boolean(j), note: j ? j.note : '', value: j ? j.value : null, version: TOOLS[id].version, disk: TOOLS[id].disk || 0, old: Boolean(m && !ready), mb: ready && m ? Math.round((m.bytes || 0) / MB) : (TOOLS[id].mb || Math.round(TOOLS[id].files.win32.reduce((s, f) => s + f.size, 0) / MB)) };
+    if (id === 'mimvox') Object.assign(out[id], mimvox.status());
     if (id === 'whisper') out[id].models = Object.fromEntries(Object.entries(TOOLS.whisper.models).map(([k, v]) => [k, { mb: v.mb, ready: has(modelFile(k)) }]));
   }
   return out;
@@ -210,6 +214,7 @@ const uvBin = (dir) => deps.uv || path.join(dir, WIN ? 'uv.exe' : 'uv');
 const install = (id, onProgress = () => {}) => withJob(id, onProgress, async (job) => {
   const t = known(id);
   const files = t.files[process.platform];
+  if (t.setup) return installApp(id, t, files, job);
   if (!files) throw new Error('Công cụ này chỉ chạy trên Windows');
   const dir = dirOf(id);
   fs.mkdirSync(dir, { recursive: true });
@@ -245,6 +250,23 @@ const install = (id, onProgress = () => {}) => withJob(id, onProgress, async (jo
   fs.writeFileSync(path.join(dir, 'cai.json'), JSON.stringify({ version: t.version, bytes: folderSize(dir), at: Date.now() }));
   return { ok: true };
 });
+// Phần mềm có trình cài riêng: tải, kiểm mã, chạy im lặng rồi mở lên để người dùng chọn giọng cần tải
+async function installApp(id, t, files, job) {
+  if (!files) throw new Error('Công cụ này chỉ chạy trên Windows');
+  const dir = dirOf(id);
+  fs.mkdirSync(dir, { recursive: true });
+  await roomFor(dir, t.diskMb * MB);
+  const file = path.join(dir, path.basename(new URL(files[0].url).pathname));
+  await download(files[0], file, { signal: job.ctrl.signal, onBytes: (n) => job.say('Đang tải', Math.min(1, n / files[0].size)) });
+  try {
+    job.say('Đang cài');
+    await exec(file, ['/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'], { job });
+    mimvox.search();
+    if (!mimvox.home()) throw new Error('Cài chưa xong, có thể phần mềm diệt virus đang chặn');
+  } finally { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 }); }
+  await mimvox.open();
+  return { ok: true };
+}
 // Chạy thử một lần để chắc chắn tệp vừa tải dùng được trên máy này
 async function check(id, job) {
   const bin = binOf(id);
@@ -266,11 +288,17 @@ const installModel = (name, onProgress = () => {}) => withJob('whisper', onProgr
 async function remove(id, model) {
   known(id);
   if (jobs.has(id)) throw new Error('Công cụ này đang chạy');
+  if (TOOLS[id].setup) return mimvox.uninstall();
   const target = model ? modelFile(model) : dirOf(id);
   if (model && !TOOLS.whisper.models[model]) throw new Error('Không có mô hình này');
   await fs.promises.rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
   return { ok: true };
 }
+
+// ===== Mimvox =====
+const voiceList = (_p, onProgress = () => {}) => withJob('mimvox', onProgress, async (job) => ({ ok: true, voices: await mimvox.voices(job) }));
+const voiceAdd = (p, onProgress = () => {}) => withJob('mimvox', onProgress, (job) => mimvox.addVoice(p, job, exec));
+const voiceSpeak = (p, onProgress = () => {}) => withJob('mimvox', onProgress, (job) => mimvox.speak(p, job, exec));
 
 // ===== yt-dlp =====
 const cleanUrl = (url) => {
@@ -552,4 +580,4 @@ const installUv = (onProgress = () => {}) => withJob('uv', onProgress, async (jo
   return { ok: true };
 });
 
-module.exports = { TOOLS, unzip, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
+module.exports = { voiceList, voiceAdd, voiceSpeak, mimvox, TOOLS, unzip, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };

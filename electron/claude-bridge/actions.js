@@ -44,10 +44,11 @@ create_scene {template: "kho:<id>", values, secs, start | after}: mẫu trong kh
 create_scene {html: "mã TSX của Remotion"}: dùng được khi người dùng đã tải Remotion trong Mở rộng, export một component hoặc Root có Composition
 create_scene {brief, shot, style, secs}: để AI trong app tự vẽ (cần key trong app)
 update_scene {clipId, values | html | ask, style, secs}: sửa cảnh đã đặt, giữ nguyên vị trí · review_scene {clipId | html | template, times: []}: xem thử, trả ảnh sheet và lỗi, không đổi timeline
-make_video {scenes: [{kind: "canh", tpl, v: {ô: chữ}, secs, say} | {kind: "clip", media: "v1" (video thứ mấy trong dự án) hoặc "anh1", from, secs, say, over: {tpl, v}}], style, voice: "vi-VN-HoaiMyNeural" | true, music: "không khí nhạc", subs}: dựng trọn video từ phân cảnh bạn viết, kèm giọng đọc, phụ đề, nhạc
+make_video {scenes: [{kind: "canh", tpl, v: {ô: chữ}, secs, say} | {kind: "clip", media: "v1" (video thứ mấy trong dự án) hoặc "anh1", from, secs, say, over: {tpl, v}}], style, voice: "vi-VN-HoaiMyNeural" | "mimvox:<mã giọng>" | true, music: "không khí nhạc", subs}: dựng trọn video từ phân cảnh bạn viết, kèm giọng đọc, phụ đề, nhạc
 make_video {form, brief, style, secs, voice}: để AI trong app lập phân cảnh
 run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Hai công cụ ra ảnh từ nội dung bạn viết: threads {blocks} (ảnh bài đăng, bình luận kiểu Threads; action "tach" ra từng khối; avatar tự lấy từ kho của người dùng) và anh-tinh-nang {apps, folder, hook} hoặc {slides} (bộ ảnh 3:4). Ảnh vào thẳng Tệp phương tiện, trả mediaId để add_clip. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
 ÂM THANH VÀ NHIỀU MÁY, gọi bằng run_tool:
+- mimvox {text, voice, speed: 80-130}: đọc lời bằng giọng của người dùng, chạy trên máy họ. Mã giọng xem list_extras {kind: "tool", query: "mimvox"}. Chỉ người dùng mới thêm được giọng mới
 - ban-tron {tracks: {"A1": {db, pan: -100 trái đến 100 phải}, "master": {db}}}: âm lượng, trái phải của cả lớp
 - cat-jl {sec} (kèm clipId; action "j" tiếng vào trước hình, "l" tiếng ra sau hình): nối hai cảnh nói cho mượt
 - nhieu-may {videos: [mediaId của 2-9 video quay cùng lúc]}: khớp tiếng rồi đặt lên V1; action "auto" {least: giây mỗi cảnh} tự đổi máy theo người nói; {cuts: [[giây, số máy từ 1], ...]} đổi máy theo ý bạn; action "off" để bỏ
