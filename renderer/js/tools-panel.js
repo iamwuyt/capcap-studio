@@ -647,8 +647,13 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     { id: 'nhac-ai', g: 1, name: 'Tạo nhạc bằng AI', icon: I.ai, note: 'Google tính phí theo lượt', opts: [txt('p', 'Mô tả nhạc', 'Ví dụ: lo-fi thư giãn, piano nhẹ', 3), seg('len', 'Độ dài', [['lyria-3-clip-preview', '30 giây'], ['lyria-3.5', 'Cả bài']]), chk('song', 'Có giọng hát', false)], async run(v) {
       if (!v.p.trim()) throw new Error('Hãy mô tả bản nhạc');
       if (!ctx.state.aiConfig.geminiKey) { ctx.openKeys('geminiKeyInput'); throw new Error('Cần Gemini API Key đã bật thanh toán'); }
+      const Gen = root.FrameLabGen;
+      Gen.gate('google', 'audio');
+      if (job.agent && !await Gen.askGen({ platform: 'google', as: 'audio', prompt: v.p, model: v.len }, 'Agent')) throw new Error('Người dùng không cho phép');
+      check();
       say('AI đang viết nhạc', null);
       const res = await ctx.api.generateMusic({ apiKey: ctx.state.aiConfig.geminiKey, model: v.len, prompt: `${v.p.trim()}. ${v.song ? '' : 'Instrumental only, no vocals.'}` });
+      if (res.ok) Gen.charge('google', 'audio');
       check();
       if (!res.ok) throw new Error(res.error);
       const saved = await ctx.api.saveMediaBuffer({ filename: `Nhac_AI_${Date.now()}.${/wav/.test(res.mimeType) ? 'wav' : 'mp3'}`, base64: res.base64 });
@@ -970,7 +975,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
       const cur = list.find((x) => x.id === view.extra.tpl);
       if (cur) {
         const slots = cur.clips.filter((c) => ctx.isSlot(c));
-        const texts = cur.clips.filter((c) => c.type === 'text' && !c.wave);
+        const texts = cur.clips.filter((c) => c.type === 'text' && !c.wave && !(c.art && c.art.kind === 'orbit'));
         const media = view.extra.tplMedia || [];
         return `<div class="tool-hint">${esc(cur.name)}</div>
           <button type="button" class="btn-secondary" data-do="tplmedia">Chọn ${slots.length} ảnh, video${media.length ? ` (${media.length})` : ''}</button>
@@ -999,13 +1004,21 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
   async function start(tool, act) {
     if (job) return ctx.toast('Đang có một công cụ chạy');
     job = { id: tool.id, note: 'Đang chuẩn bị', value: null, stopped: false };
+    paintJob();
     rerender();
     try {
       const msg = await tool.run(valuesOf(tool), act);
       if (msg) ctx.toast(msg);
     } catch (err) {
       ctx.toast(/Đã dừng|Đã hủy xuất/.test(err.message) ? 'Đã dừng' : err.message);
-    } finally { job = null; rerender(); }
+    } finally { job = null; paintJob(); rerender(); }
+  }
+  // Việc nền của app (tách người trước khi xuất) mượn thanh tiến độ của tab Công cụ; đang có việc thì chạy chung
+  async function asJob(id, fn) {
+    if (job) return fn();
+    job = { id, note: 'Đang chuẩn bị', value: null, stopped: false };
+    rerender();
+    try { return await fn(); } finally { job = null; rerender(); }
   }
   // Agent chạy công cụ: trả lời nhắn hoặc ném lỗi, không mở hộp chọn tệp, vùng chọn lấy từ region
   async function call(id, values = {}, act = 'run', region = null) {
@@ -1019,6 +1032,8 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     rerender();
     try {
       const v = valuesOf(tool);
+      // Lựa chọn dở dang của người dùng trong bảng không được lẫn vào lệnh của Agent
+      if (tool.fresh) (tool.opts || []).forEach((o) => { if (o.def !== undefined) v[o.key] = Array.isArray(o.def) ? o.def.slice() : o.def; });
       (tool.opts || []).forEach((o) => { if (values[o.key] !== undefined) v[o.key] = o.t === 'rng' ? Math.max(o.min, Math.min(o.max, Number(values[o.key]) || o.min)) : values[o.key]; });
       const wrong = (tool.opts || []).find((o) => ['seg', 'sel'].includes(o.t) && values[o.key] !== undefined && !o.list.some(([k]) => String(k) === String(values[o.key])));
       if (wrong) throw new Error(`${wrong.key} chỉ nhận ${wrong.list.map(([k]) => k).slice(0, 20).join(', ')}`);
@@ -1040,7 +1055,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
         else if (['txt', 'col'].includes(o.t)) options[o.key] = label || 'chữ';
         else if (o.agent) options[o.key] = o.agent;
       });
-      return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || undefined };
+      return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || t.region || undefined };
     }).filter((x) => w.every((q) => flat(JSON.stringify(x)).includes(q)));
   };
   function halt() {
@@ -1163,7 +1178,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return res;
   }
   root.FrameLabTools = {
-    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, saveCanvas, commit, place, newId, cutTime, askAi, hearWords, ensureInside, esc, field, icon },
+    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, saveCanvas, pickFile, captions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
     add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
     renderForm,
     onExt: (d) => { if (job && job.onExt) job.onExt(d); },
@@ -1173,7 +1188,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     run: (id, values, act = 'run') => { const t = byId.get(id); Object.assign(valuesOf(t), values || {}); view.open = id; return start(t, act); },
     call, describe,
     busy: () => Boolean(job),
-    status: () => (job ? { id: job.id, note: job.note, value: job.value } : null),
+    status: () => (job ? { id: job.id, note: job.note, value: job.value, agent: Boolean(job.agent) } : null),
     stop: halt,
     context: () => ctx
   };

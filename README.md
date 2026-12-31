@@ -7,12 +7,13 @@
 
 - Thư viện tích hợp sẵn: 35 bài nhạc nền, 192 hiệu ứng âm thanh, 331 nhãn dán; **kho trên GitHub thêm 8.615 tệp** (154 bài nhạc, 6.358 âm thanh, 1.357 nhãn dán tĩnh, 537 nhãn dán động, 209 phông), chỉ tải khi dùng tới. Tìm thêm nhạc qua Openverse, ảnh và video qua **Pixabay**, âm thanh qua **Freesound** (hai nơi sau cần gắn key miễn phí). Bài có nhãn **Ghi nguồn** cần ghi tên tác giả khi đăng.
 - Quay màn hình, cửa sổ hoặc vùng chọn, đổi nguồn ngay khi đang quay, kèm micro, tiếng máy và webcam.
-- Điều khiển bằng Gemini Task hoặc Claude Desktop: **Cài đặt › Agent › Kết nối Claude**.
-- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dữ liệu, đổi được trong **Cài đặt › Bản nháp**. Thư mục dữ liệu gồm: `Du-an` (dự án), `Video-xuat`, `Kho-chung`, `Tai-nguyen` (tệp app tải về và tạo ra), `He-thong` (xem nhẹ, thùng rác, cập nhật, sao lưu, các bản trước), `_gemini_bridge`. Bản cũ được xếp lại một lần khi mở app, đường dẫn trong dự án được sửa theo.
+- Điều khiển bằng Gemini Task, Claude Desktop hoặc Antigravity: **Cài đặt › Agent › Nối AI**.
+- Video xuất ra mặc định nằm ở `Video-xuat` trong thư mục dữ liệu, đổi được trong **Cài đặt › Bản nháp**. Thư mục dữ liệu gồm: `Du-an` (dự án), `Video-xuat`, `Kho-chung`, `Tai-nguyen` (tệp app tải về và tạo ra), `He-thong` (xem nhẹ, thùng rác, cập nhật, sao lưu, các bản trước, phòng AI, bản nháp), `_gemini_bridge`. Bản cũ được xếp lại một lần khi mở app, đường dẫn trong dự án được sửa theo.
 - **Đổi tên từ CapCap (v1.34):** thư mục `CapCap` được đổi thành `FrameLab` ở lần mở đầu và để lại lối tắt ở chỗ cũ; dự án `.capcap` vẫn mở và lưu bình thường, dự án mới có đuôi `.framelab`.
 - **1.588 mẫu:** 308 hiệu ứng, 300 chuyển tiếp, 300 bộ lọc màu, 300 hiệu ứng chữ, 380 Motion Graphics; tìm theo tên hoặc lọc theo nhóm; rê chuột vào ô mẫu để xem chạy thử, xuất khớp bản xem trước.
 - **Màu phim:** mô phỏng Fujifilm, Kodak, CineStill, Agfa, Lomography, Polaroid, Ilford và nhiều loại khác, cùng nhóm điện ảnh và vintage. Đây là màu tự dựng theo đặc tính từng loại, không phải LUT của hãng; tên phim thuộc về chủ sở hữu.
-- **Tab Công cụ (30 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
+- **Tab Công cụ (40 công cụ):** xóa nền ảnh và video, làm nét ảnh, xóa vật thể, làm mờ mặt, chữ sau người, chữ bám vật, viền quanh người, chia ô, cân màu; tách giọng, hạ nhạc khi có lời, nhạc AI, đổi giọng, tiếng chuyển cảnh, cắt nhạc vừa video, sóng nhạc; SRT, song ngữ, tô từ khóa, emoji theo lời, khớp lời bài hát, sửa video qua lời, bỏ tiếng ừm à; ảnh theo nhịp, mẫu dự án, tạo loạt từ Excel, bộ thương hiệu, clip ngắn, xuất nhiều tỉ lệ.
+- **Quanh người nói (tab Công cụ, Văn bản › Gói chữ, bảng Chi tiết):** đặt mọi lớp sau người, ảnh quay quanh người, người thu nhỏ trên b-roll, vạch trước và sau, mặt nạ vẽ tay bám theo vật, phóng vào mặt và thẻ ảnh ở câu quan trọng, khung kênh lưu lại dùng cho video sau, chữ tự tránh mặt, gói chữ có kiểu sẵn và thẻ trả lời bình luận. **Dựng reel từ video nói** làm trọn các bước này bằng một nút, không có key AI vẫn chạy. Người đã tách và khuôn mặt đã tìm được cất trong thư mục đệm nên lần sau dùng lại ngay.
 - **Tab Mở rộng (mã nguồn mở tích hợp):** 499 chuyển tiếp GL Transitions, 244 hiệu ứng PixelFX, chữ và cảnh 3D bằng three.js, cắt khoảng lặng, phân tích nhạc, bộ lọc FFmpeg tự viết hoặc nhờ AI viết. Bấm mới tải: yt-dlp, Whisper, WhisperX, Real-ESRGAN, Manim. Mọi thứ tạo ra nằm ngay trong Tệp phương tiện của dự án.
 - **Dựng cả video:** chọn dạng video (40 dạng: tin tức, giảng bài, công thức nấu ăn, du lịch, giới thiệu sản phẩm, lyric, vlog...), phong cách (197 kiểu) và nhập ý tưởng hoặc thả clip, ảnh có sẵn; app chia cảnh, vẽ cảnh, ghép clip, đọc lời, phụ đề, nhạc. Không có key AI vẫn dựng được từ cảnh mẫu.
 - **Xưởng cảnh:** 24 cảnh mẫu và cảnh do AI viết bằng HTML (kiểu HyperFrames, GSAP, three.js), chụp từng khung thành clip. AI tự xem lại khung hình và tự sửa tối đa ba lượt; clip cảnh trên timeline mở lại sửa được. Mã cảnh chạy trong khung cách ly, không đọc được tệp trên máy và không ra mạng.
@@ -22,12 +23,20 @@
 - **Kết nối (tab Mở rộng › Kết nối):** Blender MCP, DaVinci Resolve MCP (cần bản Studio), OpenFilm, EffectCraft, Scarlet, OpenScreen và máy chủ MCP bất kỳ bằng địa chỉ, lệnh hoặc khối `mcpServers`.
 - **Ý tưởng:** 16 trang mẫu thiết kế và chuyển động; dán địa chỉ hoặc chọn ảnh để lấy bảng màu, phông, cách bày thành phong cách riêng.
 - Agent gọi được các phần trên bằng `gen_media`, `mcp_call`, `learn_style`; mỗi lần tốn tiền hoặc chạy lệnh máy chủ, app hỏi bạn trước.
+- **Nối AI (Cài đặt › Agent › Nối AI):** một nút dò và nối Claude, Gemini, Antigravity. Với Antigravity, app thêm đúng một mục `framelab` vào `~/.gemini/config/mcp_config.json`, cất bản cũ, giữ nguyên máy chủ khác.
+- **Phòng AI:** mỗi dự án có thư mục riêng trong `He-thong/Phong-AI` để AI ghi tệp, chạy JavaScript (canvas, three.js, Web Audio) và FFmpeg rồi đưa kết quả vào Tệp phương tiện. Mã chạy trong cửa sổ cách ly, không ra mạng, chỉ đọc được phòng này và ảnh, video, âm thanh của dự án; không có lệnh hệ thống. Lệnh cho Agent: `lab`.
+- **AI xem và nghe:** `view_media` (ảnh các mốc, chỗ đổi cảnh, độ to, khoảng lặng, lời nói) và `review_draft` (bản nháp nhỏ có tiếng, báo vỡ tiếng, nhạc đè lời; có key Gemini thì Gemini xem cả đoạn). Bản nháp nằm trong `He-thong/Ban-nhap`, không vào `exports`.
+- **AI Editor nhiều bước:** lên kế hoạch, làm, nhìn, sửa, tối đa 6 bước, có nút dừng, cả lượt là một lần hoàn tác; thiếu thông tin thì hỏi trước bằng nút chọn sẵn.
+- **Việc chạy nền:** nút số việc trên thanh tiêu đề hiện tiến độ và nút dừng. **Nhiều AI cùng dựng:** mỗi AI một phiên, sửa lần lượt, lệnh dựa trên bản cũ bị trả lại, giữ được lớp hoặc khoảng giây (`reserve`).
+- **Mở rộng › Cho AI:** nhân vật và sản phẩm (nhắc `@Tên`), gu của kênh (học khi bấm Chấp nhận), công thức dựng, các bản dựng để so sánh, sổ tay 3D và chuyển động, kỹ năng từ GitHub (chỉ tải tệp `.md`, xem rồi mới bật được, không chạy mã). Dữ liệu chung nằm trong `Kho-chung/AI`.
+- **Tạo video bằng AI:** 1 đến 4 bản để chọn, cảnh dài tự nối bằng khung cuối, giá mỗi lượt và hạn mức tháng do bạn nhập; chưa nhập giá thì ghi không rõ.
+- **Dựng theo nhịp** (Dựng theo video mẫu): đo nhịp cắt, zoom, chỗ đặt chữ, tiếng, bảng màu của video mẫu rồi xếp tư liệu của bạn theo, không dùng hình của mẫu.
 - **Màu xuất đúng như xem trước:** mọi nguồn (ảnh, video SD, HD, HDR) đưa về BT.709 trước khi dựng và ghi nhãn màu vào tệp xuất.
 - Các công cụ AI về hình và tách giọng chạy ngay trên máy, không gửi tệp đi đâu. Lần đầu dùng sẽ tải mô hình (13–120 MB mỗi loại). Máy có card đồ họa chạy nhanh hơn nhiều.
 - **Tách câu:** tab Chú thích cắt câu dài thành câu 2–3, 4–6 hoặc 7–9 chữ, giữ đúng nhịp lời.
 - **284 phông tiếng Việt** đủ dấu; nút **+ Phông** thêm tệp `.ttf`, `.otf`, `.zip` của bạn, phông thiếu dấu bị báo và bỏ qua.
 - **Motion của bạn:** nút **+ Tệp** thêm `.mov`, `.webm` nền trong suốt vào danh sách mẫu; tệp chỉ nằm trên máy bạn.
-- **Kho riêng trên GitHub:** khai báo repo riêng tư và mã truy cập trong phần gắn key, phông và motion của bạn hiện trong nhóm **Của bạn**, bấm là tải về dùng. Nhạc của bạn nằm trong **Âm thanh › Nhạc nền › Của bạn**: nút **+ Tệp**, **+ Thư mục** đưa nhạc lên kho (bỏ bài trùng, tối đa 500 MB mỗi bài, mã truy cập cần quyền **Contents: Read and write**), tệp tự bỏ vào thư mục `nhac/` của repo cũng hiện.
+- **Kho riêng trên GitHub:** khai báo repo riêng tư và mã truy cập trong phần gắn key, phông, motion và nhạc của bạn hiện trong **Tệp phương tiện › Kho chung**, mục có dấu ⤓ thì bấm là tải về dùng. Nhạc cũng nằm trong **Âm thanh › Nhạc nền › Kho chung**: nút **+ Tệp**, **+ Thư mục** đưa nhạc lên kho (bỏ bài trùng, tối đa 500 MB mỗi bài, mã truy cập cần quyền **Contents: Read and write**), tệp tự bỏ vào thư mục `nhac/` của repo cũng hiện.
 - **Tạo ảnh Threads** và **Ảnh tính năng** (tab Mở rộng): ảnh bài đăng kèm bình luận kiểu Threads, bộ ảnh 3:4 cho TikTok; ảnh ra nằm ngay trong Tệp phương tiện, Agent gọi bằng `run_tool`. Avatar lấy từ thư mục bạn chọn, chỉ nằm trên máy.
 - **Dự án:** thiếu tệp thì app tự tìm hoặc bấm **Chọn thư mục** để nối lại hết; **Menu › Đóng gói dự án** gộp dự án và tệp đã dùng thành một tệp `.framelabz` mở được trên máy khác; **Menu › Các bản trước** giữ các bản cũ để khôi phục.
 - **Motion Graphics:** tab Văn bản có mẫu chữ động dựng sẵn, sửa được chữ, màu, phông chính và phông phụ; AI chia chữ lớn và dòng phụ theo nội dung, áp cho một chữ hoặc cả lớp.
@@ -57,6 +66,9 @@ File cài đặt `FrameLab-Setup-<phiên bản>.exe` và bản chạy ngay `Fram
 - Từ v1.8.1, ứng dụng chỉ tải gói cập nhật nhẹ (khoảng 50 MB, không có tệp `.exe`). Chỉ khi đổi Electron, FFmpeg hoặc phông chữ mới cần tải lại bộ cài đầy đủ.
 
 ## Giới hạn đã biết
+- Bản chạy ngay (portable) chưa nối được Antigravity, cần bản cài đặt.
+- Vị trí chữ và mức zoom đo từ video mẫu là ước lượng.
+- Hạn mức tháng chỉ tính những lượt đã nhập giá; lượt gọi chữ của Claude, Gemini, Groq không nằm trong sổ này.
 - Xóa vật thể hợp với vật nhỏ trên nền đơn giản; vật lớn hoặc nền phức tạp có thể để lại vệt, trong video có thể hơi nhấp nháy.
 - Xóa nền video chỉ nhận ra người. Máy không có card đồ họa mất khoảng 1 giây cho mỗi khung hình.
 - Tạo nhạc bằng AI dùng Gemini Lyria, Google tính phí theo lượt.

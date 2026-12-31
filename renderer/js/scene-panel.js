@@ -297,8 +297,20 @@
     id: 'theo-mau', g: 9, name: 'Dựng theo video mẫu', hand: true,
     opts: [K.txt('brief', '', 'Nội dung mới: chữ, ảnh, chủ đề của bạn', 3), K.rng('from', 'Bắt đầu từ giây', 0, 60, 0, 's'), K.rng('len', 'Độ dài đoạn mẫu', 1, 12, 4, 's')],
     note: 'Chọn video mẫu trên dòng thời gian. Chỉ học nhịp và cách chuyển động, không chép chữ, logo hay hình của người khác',
-    go: 'Phân tích và vẽ',
-    async run(v) {
+    actions: [['run', 'Vẽ theo mẫu'], ['nhip', 'Dựng theo nhịp']],
+    async run(v, act) {
+      if (act === 'nhip') {
+        // Lấy nhịp cắt, zoom, chỗ đặt chữ của mẫu rồi xếp tư liệu của người dùng vào
+        const Lab = root.FrameLabLab;
+        const job = { say: (n, x) => K.say(n, x), check: K.check, onStop() {} };
+        const sel = C().selected();
+        const lib = C().state.mediaLibrary.filter((x) => x.type === 'video' && x.filePath);
+        const m = (sel && lib.find((x) => x.id === sel.mediaId)) || lib.find((x) => C().pickedMedia().has(x.id));
+        if (!m) throw new Error('Chọn video mẫu trong Tệp phương tiện hoặc trên dòng thời gian');
+        const { plan, msg } = await Lab.learnSample({ mediaId: m.id }, job);
+        const n = await Lab.applySample(plan, null, [m.id], job, () => C().pushHistory('Dựng theo nhịp mẫu'));
+        return `Đã xếp ${n} cảnh. Mẫu có ${msg}`;
+      }
       const c = K.pick(['video'], 'Chọn video mẫu trên dòng thời gian');
       if (!String(v.brief).trim()) throw new Error('Ghi nội dung mới của bạn trước đã');
       const m = { ...(C().state.mediaLibrary.find((x) => x.id === c.mediaId) || {}), filePath: c.filePath };

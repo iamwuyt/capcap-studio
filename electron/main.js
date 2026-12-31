@@ -17,7 +17,8 @@ const xuong = require('./scene-studio');
 const dataHome = require('./data-home');
 const kit = require('./project-kit');
 
-protocol.registerSchemesAsPrivileged([xuong.scheme]);
+const lab = require('./ai-lab');
+protocol.registerSchemesAsPrivileged([xuong.scheme, lab.scheme]);
 
 let mainWindow = null;
 
@@ -469,6 +470,9 @@ ipcMain.handle('mt:save', safely(async ({ name, ext, bytes, from }) => {
   if (from) { if (!isInside(toolTmpDir(), from)) throw new Error('Tệp không hợp lệ'); fs.copyFileSync(from, filePath); fs.rmSync(from, { force: true }); } else fs.writeFileSync(filePath, Buffer.from(bytes));
   return { ok: true, filePath, probe: ext === 'cube' ? null : await ffmpegEngine.probeMedia(filePath).catch(() => null) };
 }));
+// Bộ nhớ đệm cho việc nặng (người đã tách, khuôn mặt đã tìm): khóa gồm tệp nguồn, đổi tệp là tính lại.
+// { has: [tệp] } hỏi tệp nào đã mất · { src, key, ext } tìm · thêm from, bytes hoặc data để cất
+ipcMain.handle('mt:keep', safely(async (p) => mediaTools.keep(mediaCacheDir(), toolOutDir(), p || {})));
 ipcMain.handle('mt:pick', safely(async (kind) => {
   const KINDS = { images: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp', 'gif']], glb: ['Mô hình 3D', ['glb']], srt: ['Phụ đề', ['srt', 'vtt', 'txt']], table: ['Bảng', ['xlsx', 'csv', 'tsv', 'txt']], image: ['Ảnh', ['png', 'jpg', 'jpeg', 'webp']], media: ['Ảnh và video', ['png', 'jpg', 'jpeg', 'webp', 'mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v']] };
   const [name, extensions] = KINDS[kind] || KINDS.image;
@@ -903,7 +907,7 @@ ipcMain.handle('ext:align', extRun(extTools.alignX));
 app.on('before-quit', () => Object.keys(extTools.TOOLS).forEach((id) => extTools.cancel(id)));
 
 // ===== Xưởng cảnh: dựng cảnh HTML thành video trong cửa sổ cách ly =====
-const electronKit = { BrowserWindow, session };
+const electronKit = { app, BrowserWindow, session };
 xuong.setup({
   ffmpeg: ffmpegBin,
   fonts: () => {
@@ -972,6 +976,89 @@ ipcMain.handle('mcp:prep', safely(async (id) => {
 ipcMain.handle('mcp:uv', safely(() => extTools.installUv(sendExt)));
 app.on('before-quit', () => { genHub.cancel(); mcp.closeAll(); });
 
+// ===== Phòng làm việc của AI, xem nghe tư liệu, bản nháp, kho hiểu biết =====
+const footage = require('./footage');
+const know = require('./know');
+const agentLink = require('./agent-link');
+lab.setup({ ffmpeg: ffmpegBin });
+app.whenReady().then(() => lab.attach(electronKit));
+const labDir = (p) => path.join(homeDirs().lab, lab.roomName(p && p.name, p && p.project));
+const sendLab = (d) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('lab:progress', d); };
+const labNote = (p) => (note, value) => sendLab({ token: p && p.token, note, value });
+ipcMain.handle('lab:list', safely(async (p) => ({ ok: true, files: lab.list(labDir(p)).slice(0, 500) })));
+ipcMain.handle('lab:read', safely(async (p) => {
+  const r = lab.read(labDir(p), p.file, p);
+  // Ảnh trả kèm để AI nhìn; video, âm thanh thì trả thông số
+  if (!r.binary) return r;
+  const full = lab.pathOf(labDir(p), p.file);
+  return { ...r, probe: await ffmpegEngine.probeMedia(full).catch(() => null), filePath: full };
+}));
+ipcMain.handle('lab:write', safely(async (p) => lab.write(labDir(p), p.file, p.text, { append: Boolean(p.append) })));
+ipcMain.handle('lab:remove', safely(async (p) => lab.remove(labDir(p), p.file)));
+ipcMain.handle('lab:js', safely(async (p) => { try { return await lab.runJs(electronKit, { ...p, dir: labDir(p) }, labNote(p)); } catch (err) { return { ok: false, error: err.message, logs: err.logs }; } }));
+ipcMain.handle('lab:ffmpeg', safely(async (p) => lab.ffmpeg({ ...p, dir: labDir(p) }, labNote(p))));
+ipcMain.handle('lab:take', safely(async (p) => { const filePath = lab.take(labDir(p), p.file, extOutDir()); return { ok: true, filePath, probe: await ffmpegEngine.probeMedia(filePath).catch(() => null) }; }));
+ipcMain.handle('lab:cancel', (_e, token) => lab.cancel(token ? String(token) : ''));
+ipcMain.handle('lab:open', safely(async (p) => { const d = labDir(p); fs.mkdirSync(d, { recursive: true }); await shell.openPath(d); return { ok: true }; }));
+app.on('before-quit', () => lab.cancel());
+
+ipcMain.handle('look:shots', safely(async (p) => ({ ok: true, shots: await footage.shots(ffmpegBin(), { ...p, file: String(p.file) }) })));
+ipcMain.handle('look:listen', safely(async (p) => footage.listen(ffmpegBin(), { ...p, file: String(p.file) })));
+ipcMain.handle('look:last', safely(async (file) => { fs.mkdirSync(toolOutDir(), { recursive: true }); return { ok: true, filePath: await footage.lastFrame(ffmpegBin(), String(file), path.join(toolOutDir(), `Khung-cuoi_${Date.now()}.png`)) }; }));
+// Bản nháp để AI tự xem: luôn ghi vào He-thong/Ban-nhap, không bao giờ vào exports hay Video-xuat, giữ 4 bản gần nhất
+ipcMain.handle('draft:render', safely(async (job) => {
+  const dir = homeDirs().draft;
+  fs.mkdirSync(dir, { recursive: true });
+  fs.readdirSync(dir).filter((n) => /^nhap_\d+\.mp4$/.test(n)).sort().slice(0, -3).forEach((n) => fs.rmSync(path.join(dir, n), { force: true }));
+  const outputPath = path.join(dir, `nhap_${Date.now()}.mp4`);
+  const res = await ffmpegEngine.exportTimeline({ ...job, outputPath, codec: 'libx264', crf: 30, stabDir: stabDir(), audioFxDir: audioFxDir(), videoFxDir: videoFxDir() }, (x) => sendLab({ token: job.token, note: 'Dựng bản nháp', value: x.percent / 100 }));
+  Object.entries(job.fxFiles || {}).forEach(([k, f]) => { if (k.startsWith('gl:') && path.basename(f).startsWith('ct_')) fs.rm(f, { force: true }, () => {}); });
+  return { ok: true, filePath: res.outputPath, probe: await ffmpegEngine.probeMedia(res.outputPath).catch(() => null) };
+}));
+ipcMain.handle('ai:watch-video', (_e, p) => aiService.toResult(() => { if (!isInside(homeDirs().draft, p && p.videoPath)) throw new Error('Chỉ gửi được bản nháp của app'); return aiService.watchVideo(p); }));
+
+ipcMain.handle('know:load', (_e, name) => { try { return fixPaths(know.load(homeDirs().know, String(name))); } catch (_) { return []; } });
+ipcMain.handle('know:save', safely(async (name, list) => know.save(homeDirs().know, String(name), list)));
+ipcMain.handle('know:pic', safely(async (file) => ({ ok: true, filePath: know.keepPic(homeDirs().know, String(file)) })));
+ipcMain.handle('know:drop', safely(async (files) => { know.dropPics(homeDirs().know, files); return { ok: true }; }));
+ipcMain.handle('know:skill', safely(async (link) => know.skill((u, o) => net.fetch(u, o), String(link || ''))));
+
+// Một nút nối cả Claude, Gemini, Antigravity
+const linkEnv = () => ({ home: app.getPath('home'), appData: app.getPath('appData'), localAppData: process.env.LOCALAPPDATA || '', programFiles: process.env.ProgramFiles || '', platform: process.platform });
+const agentOf = (x) => (/antigravity/i.test(x) ? 'antigravity' : /claude/i.test(x) ? 'claude' : /gemini/i.test(x) ? 'gemini' : '');
+const linkStatus = () => {
+  const env = linkEnv();
+  const got = agentLink.find(env);
+  const live = agentLink.online(getGeminiBridgeDir());
+  const on = (id) => live.some((a) => agentOf(a.agent) === id);
+  const linked = { claude: Boolean(loadConfig().claudeLinked), gemini: bridgeActive, antigravity: agentLink.joined(agentLink.configOf(env.home)) };
+  return { ok: true, live, agents: ['claude', 'gemini', 'antigravity'].map((id) => ({ id, found: got[id], linked: linked[id], live: on(id) })) };
+};
+ipcMain.handle('agents:status', safely(async () => linkStatus()));
+ipcMain.handle('agents:connect', safely(async () => {
+  const env = linkEnv();
+  const got = agentLink.find(env);
+  const dirs = ensureGeminiBridgeDirs();
+  const notes = [];
+  if (!bridgeActive) startGeminiBridgeWatcher();
+  if (got.antigravity) {
+    // Bản chạy ngay giải nén vào thư mục tạm mỗi lần mở nên không làm lệnh khởi động cố định được
+    if (process.env.PORTABLE_EXECUTABLE_FILE) notes.push('Antigravity cần bản FrameLab cài đặt, bản chạy ngay chưa nối được');
+    else {
+      const script = agentLink.install(dirs.root);
+      try { agentLink.join(agentLink.configOf(env.home), agentLink.serverOf({ exec: process.execPath, script, bridgeDir: dirs.root, agent: 'Antigravity' })); } catch (err) { notes.push(`Antigravity: ${err.message}`); }
+    }
+  }
+  if (got.claude && !agentLink.online(dirs.root).some((a) => agentOf(a.agent) === 'claude')) {
+    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
+    const failed = await shell.openPath(file);
+    if (failed) shell.showItemInFolder(file);
+    saveConfig({ claudeLinked: true });
+    notes.unshift(failed ? 'Mở tệp FrameLab-Claude.mcpb bằng Claude' : 'Bấm Install trong Claude');
+  }
+  return { ...linkStatus(), notes, none: !Object.values(got).some(Boolean) };
+}));
+
 ipcMain.handle('ffmpeg:join-scene', safely((job, i, n) => ffmpegEngine.joinScenes({ ...job, stabDir: stabDir(), videoFxDir: videoFxDir() }, Number(i), Math.max(2, Math.min(240, Math.round(Number(n)))), toolTmpDir())));
 const motionCache = require('./motion-cache');
 ipcMain.handle('motion:begin', (_e, { key, fps } = {}) => motionCache.begin(mediaCacheDir(), key, fps, ffmpegEngine.resolveBinary('ffmpeg')));
@@ -1030,7 +1117,7 @@ function getGeminiBridgeDir() {
 
 function ensureGeminiBridgeDirs() {
   const root = getGeminiBridgeDir();
-  const subdirs = ['commands', 'done', 'results', 'snapshots', 'inbox_media', 'exports'];
+  const subdirs = ['commands', 'done', 'results', 'snapshots', 'inbox_media', 'exports', 'agents'];
   fs.mkdirSync(root, { recursive: true });
   for (const sub of subdirs) {
     fs.mkdirSync(path.join(root, sub), { recursive: true });
@@ -1178,6 +1265,8 @@ function startGeminiBridgeWatcher() {
     const { ACTIONS, ALLOWED, guide } = require('./claude-bridge/actions.js');
     writeJsonAtomic(path.join(dirs.root, 'lenh.json'), { version: app.getVersion(), text: ACTIONS, allowed: ALLOWED });
     fs.writeFileSync(path.join(dirs.root, 'HUONG-DAN.md'), guide(app.getVersion()));
+    // Máy chủ MCP đã cài cho Antigravity luôn theo bản app đang chạy
+    if (fs.existsSync(path.join(dirs.root, 'mcp', 'server.js'))) agentLink.install(dirs.root);
   } catch (_) {}
 
   try {

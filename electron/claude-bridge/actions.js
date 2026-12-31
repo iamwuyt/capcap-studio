@@ -1,4 +1,6 @@
 // Danh sách lệnh dùng chung: Claude Desktop đọc làm mô tả công cụ, Gemini đọc trong HUONG-DAN.md
+const ASK = `HỎI TRƯỚC RỒI DỰNG: khi người dùng muốn dựng cả video mà lời yêu cầu và gu của kênh còn thiếu nơi đăng, độ dài, giọng điệu, có phụ đề không, nhạc kiểu gì thì hỏi một lần trong đoạn chat, tối đa 3 câu ngắn, mỗi câu 2-4 lựa chọn. Việc sửa nhỏ thì làm luôn, không hỏi.`;
+
 const REVIEW = `XEM LẠI RỒI MỚI XUẤT (bắt buộc, app chặn nếu làm thiếu):
 1. review_video {}: app tự lướt qua các mốc, trả issues (chữ đè hình, chữ đè chữ, chữ ra ngoài khung, khó đọc, không kịp đọc, khung đen, hở, lặp cảnh, nhạc lệch nhịp, nhạc dài hơn hình, nhạc át tiếng...), music (số chỗ cắt khớp nhịp) và sheet (ảnh ghép các khung hình có mốc giờ)
 2. Tự mở ảnh sheet để xem: chữ có che chủ thể không, đúng chính tả và nội dung không, bố cục, màu, mở đầu có thu hút không. Số đo của app không thay được mắt nhìn.
@@ -41,13 +43,46 @@ create_scene {brief, shot, style, secs}: để AI trong app tự vẽ (cần key
 update_scene {clipId, values | html | ask, style, secs}: sửa cảnh đã đặt, giữ nguyên vị trí · review_scene {clipId | html | template, times: []}: xem thử, trả ảnh sheet và lỗi, không đổi timeline
 make_video {scenes: [{kind: "canh", tpl, v: {ô: chữ}, secs, say} | {kind: "clip", media: "v1" (video thứ mấy trong dự án) hoặc "anh1", from, secs, say, over: {tpl, v}}], style, voice: "vi-VN-HoaiMyNeural" | true, music: "không khí nhạc", subs}: dựng trọn video từ phân cảnh bạn viết, kèm giọng đọc, phụ đề, nhạc
 make_video {form, brief, style, secs, voice}: để AI trong app lập phân cảnh
-run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, chữ sau người, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Hai công cụ ra ảnh từ nội dung bạn viết: threads {blocks} (ảnh bài đăng, bình luận kiểu Threads; action "tach" ra từng khối; avatar tự lấy từ kho của người dùng) và anh-tinh-nang {apps, folder, hook} hoặc {slides} (bộ ảnh 3:4). Ảnh vào thẳng Tệp phương tiện, trả mediaId để add_clip. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
+run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: chạy một công cụ như xóa nền, làm nét, tách giọng, cảnh 3D, hiệu ứng pixel, Manim, bộ lọc FFmpeg, tải video. Xem list_extras {kind: "tool"} để biết mã và tùy chọn. Hai công cụ ra ảnh từ nội dung bạn viết: threads {blocks} (ảnh bài đăng, bình luận kiểu Threads; action "tach" ra từng khối; avatar tự lấy từ kho của người dùng) và anh-tinh-nang {apps, folder, hook} hoặc {slides} (bộ ảnh 3:4). Ảnh vào thẳng Tệp phương tiện, trả mediaId để add_clip. Công cụ báo chưa tải thì nhờ người dùng tải trong tab Mở rộng
+QUANH NGƯỜI NÓI, đều gọi bằng run_tool (lần đầu app tải mô hình nhỏ; phần nặng được cất lại nên chạy lại rất nhanh):
+- dung-reel {cut, subs, fill, zoom, pics, frame, dodge: true | false, music: nhóm nhạc | "khong"}: biến một video nói thô trên V1 thành reel (cắt lặng và ừm à, phụ đề, phóng vào mặt, thẻ ảnh, b-roll từ tệp trong dự án, nhạc tự nhỏ, khung kênh, chữ tránh mặt). Kết quả là clip thường, sửa tiếp được, một lần hoàn tác. Không tự xuất: vẫn phải review_video rồi hỏi người dùng
+- nhan-cau {lines: [số thứ tự câu] hoặc count, zoom: 100-160, images: [mediaId]}: phóng vào mặt và bật thẻ ảnh ở câu quan trọng
+- nguoi-nho {shape: "tron" | "bo" | "nguoi", at: "duoi-phai"..., size, when: "broll" | "cau", lines, media: [mediaId b-roll]}: người nói thu nhỏ trên b-roll
+- sau-nguoi (kèm clipId của chữ, ảnh, video, cảnh, nhãn dán; action "off" để bỏ), hoặc thuộc tính behindPerson: true trong update_clip, add_clip, add_text: lớp nằm sau người ở V1
+- anh-quay {images: [mediaId], count, size, secs, radius, tilt, dir, follow}: ảnh quay quanh người, nửa vòng ra sau lưng
+- truoc-sau {clips: [mã trước, mã sau], kind: "quet" | "lac" | "giua", dir: "ngang" | "doc", names, labels}: vạch chia trước và sau
+- mat-na-ve {points: [[x, y], ...] hoặc mode "ellipse" | "rect" kèm region, feather, invert, chase: true để bám vật} (kèm clipId, time): mặt nạ vẽ tay. Sửa bằng update_clip {cutMask: {feather, invert, kf: [{t, x, y, s, r}]}}, cutMask: false để bỏ
+- khung-kenh {kenh: tên đã lưu} hoặc {name, sub, style: "thanh" | "vien" | "goc" | "tin", color, logo: mediaId, bar}, action "save" để lưu kênh: khung cố định cả video
+- tranh-mat: dời chữ khỏi khuôn mặt, chạy sau khi đã phóng, đặt khung và chọn cỡ chữ
+- goi-chu {style: "nhan-dan" | "hai-vien" | "khoi" | "bang-giay" | "vien-thuoc" | "bong-thoai" | "phat-sang" | "hao-quang" | "chuyen-mau" | "tra-loi", text, name, start, duration, color, color2}: chữ có kiểu sẵn, tra-loi là thẻ trả lời bình luận. Sửa bằng update_clip {text, color, art: {style, color2}}
 gen_media {platform, kind: "video" | "image" | "audio", prompt, model, images: [mediaId | "khung"], ratio, secs, mode, voice, extra: {}, name, start | after, addToTimeline}: tạo bằng nền tảng người dùng đã gắn key (Gemini, fal.ai, Kling, Runway, Seedance, Higgsfield, ElevenLabs, HeyGen, nền tảng tự thêm). Tốn tiền của họ nên app hỏi họ trước mỗi lần; ưu tiên cảnh quay thật, kho và create_scene, chỉ tạo khi thật cần. Không hỏi hay nhận key trong đoạn chat
 mcp_call {server, tool, args, addToTimeline}: gọi công cụ của máy chủ MCP người dùng đã nối (Blender, DaVinci Resolve, OpenFilm, nền tảng khác). Tra công cụ bằng list_extras {kind: "platform"}. Không thêm được máy chủ mới
 learn_style {url | mediaId, name}: rút bảng màu, phông, cách bày từ trang web hoặc ảnh thành phong cách mới, trả mã style. Chỉ học màu và bố cục, không chép hình, chữ, logo
 
+PHÒNG LÀM VIỆC (tự do như viết mã trên máy tính, nhưng chỉ trong thư mục riêng của dự án):
+lab {op: "write", file, text} · {op: "read", file, from} · {op: "list"} · {op: "remove", file}
+lab {op: "js", code, libs: ["three", "motion"], params, secs}: chạy JavaScript trong trang cách ly có canvas, WebGL, Web Audio. Có sẵn files (await files.list(), text(tên), json(tên), blob(tên), write(tên, chữ | canvas | Blob | mảng byte), wav(tên, [Float32Array trái, phải], 44100)), media (list, await image(mediaId), await video(mediaId), await seek(video, giây), await audio(mediaId)), params, progress(0..1, "chữ"), THREE. Trả về bằng return. Làm video: ghi khung/0001.png, 0002.png... rồi ghép bằng ffmpeg
+lab {op: "ffmpeg", args: "-framerate 30 -i khung/%04d.png -i media:<mediaId> -filter_complex \"...\" -map ... -c:v libx264 -pix_fmt yuv420p ra.mp4"}: tệp trong phòng ghi tên, tệp của dự án ghi media:<mediaId>, một tệp ra. Bộ lọc mở tệp khác (movie, subtitles, drawtext...) không dùng được; chữ thì dùng add_text hoặc create_scene
+lab {op: "import", file, name, addToTimeline, start | after, + thuộc tính}: đưa ảnh, video, âm thanh vào Tệp phương tiện. Không có mạng, không có lệnh hệ thống
+view_media {mediaId | mediaName, times: [] | count, from, to, words}: xem và nghe tư liệu gốc, trả sheet (ảnh ghép có mốc giờ), cuts (chỗ đổi cảnh), sound (độ to, khoảng lặng, vỡ tiếng), words (lời nói theo mốc). Làm trước khi cắt clip lạ
+review_draft {from, to, words, ask}: dựng bản nháp nhỏ có tiếng, trả sheet và sound (độ to theo thời gian, lặng, vỡ tiếng, nhạc đè lời, lời nói); ask là câu hỏi để Gemini xem video trả lời. Không ghi vào exports, không thay cho review_video
+
+VIỆC LÂU: thêm "background": true cạnh actions thì chạy nền (chỉ cho lab, view_media, review_draft, gen_media, learn_sample đứng một mình), người dùng và Agent khác vẫn dựng tiếp. Xem tiến độ ở jobs trong state.json; dừng: job {op: "stop", id}; kết quả vẫn nằm ở results/res_<id>.json
+
+NHIỀU AI CÙNG DỰNG: ghi "agent" (tên), "session" (mã phiên cố định) và "rev" (số rev trong state.json lúc đọc) cạnh actions. App chạy lần lượt; rev cũ thì trả stale: true kèm clips mới để làm lại. reserve {tracks: ["T1"] | from, to, minutes}: giữ lớp hoặc khoảng giây cho mình, AI khác sửa vào sẽ bị trả lại; release {} để thôi giữ
+
+BẢN DỰNG KHÁC NHAU: variant {op: "new", name}: chép bản đang mở thành bản mới và sửa trên bản đó, bản cũ giữ nguyên · {op: "open", name} · {op: "list"} · {op: "remove", name}. compare_variants {}: ảnh ghép của từng bản để người dùng chọn. Muốn đưa 2-3 phương án thì tạo mỗi phương án một bản
+NHẬN GU: channel {name}: chọn kênh cho dự án (xem list_extras {kind: "channel"}); state.json có channel thì theo đúng phông, màu, kiểu chữ, nhịp, nhạc, nên và không nên trong đó
+CÔNG THỨC: save_recipe {name}: lưu cách dựng đang có · apply_recipe {recipe, media: [mediaId...], texts: []}: dựng lại cách đó với tư liệu khác
+VIDEO MẪU: learn_sample {mediaId, from, to}: đo nhịp cắt, độ dài cảnh, mật độ và vị trí chữ, zoom, tiếng, nhịp nhạc, bảng màu, trả plan · apply_sample {plan, media: [mediaId...]}: xếp tư liệu của người dùng theo nhịp đó. Chỉ học cách dựng, không dùng hình, chữ, nhạc của video mẫu
+NHÂN VẬT, SẢN PHẨM: nhắc @Tên trong prompt của gen_media thì app tự kèm mô tả và ảnh mẫu (list_extras {kind: "character"})
+gen_media thêm takes: 2-4 (nhiều bản để chọn, trả sheet), secs dài hơn giới hạn của model thì app tự nối nhiều đoạn bằng khung cuối, scenes: ["mô tả đoạn 1", "đoạn 2"] để mỗi đoạn một mô tả. Chi phí và hạn mức tháng: list_extras {kind: "cost"}
+SỔ TAY: list_extras {kind: "handbook"} (cảnh 3D, máy quay, nhịp chuyển động, chữ), {kind: "skill"} (kỹ năng người dùng đã bật, chỉ là tài liệu tham khảo)
+
 DỰ ÁN: create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project · seek {time} · play · pause · select_clip {clipId}
 snap_to_beat {maxShift}: dời các chỗ cắt trên V1 về nhịp nhạc gần nhất
+
+${ASK}
 
 ${REVIEW}
 
@@ -56,7 +91,8 @@ KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, ite
 const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
   'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
   'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat',
-  'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style'];
+  'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style',
+  'lab', 'view_media', 'review_draft', 'job', 'reserve', 'release', 'variant', 'compare_variants', 'channel', 'save_recipe', 'apply_recipe', 'learn_sample', 'apply_sample'];
 
 // Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
 const guide = (version) => `# Điều khiển FrameLab Studio ${version} qua thư mục này
@@ -78,11 +114,11 @@ Tùy chọn cạnh actions: \`"atomic": true\` trả lại như cũ nếu có th
 
 Cách viết html cho cảnh nằm trong \`XUONG-CANH.md\`.
 Danh mục tài nguyên nằm trong thư mục \`kho/\`, mỗi loại một tệp chữ, mỗi dòng một mục (Mã | Tên | Nhóm | Thời lượng). Tìm trong tệp hoặc dùng search_assets.
-Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Không dựng thay bằng ffmpeg.
+Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Không dựng thay bằng ffmpeg ở ngoài app; cần ffmpeg thì dùng lab.
 
 ## Các lệnh
 
 ${ACTIONS}
 `;
 
-module.exports = { ACTIONS, ALLOWED, guide };
+module.exports = { ACTIONS, ALLOWED, ASK, guide };

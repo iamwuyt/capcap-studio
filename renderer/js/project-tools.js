@@ -17,6 +17,7 @@
     const n = Object.keys(map).length;
     if (!n) return 0;
     s.clips = remap(s.clips, map);
+    (s.project.variants || []).forEach((v) => { v.clips = remap(v.clips, map); });
     // Hoàn tác về trước đó cũng phải thấy tệp ở chỗ mới
     for (const k of ['history', 'future']) s[k] = s[k].map((x) => JSON.stringify(remap(JSON.parse(x), map)));
     if (C.history()) C.history().rewrite((clips) => remap(clips, map));

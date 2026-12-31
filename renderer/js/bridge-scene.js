@@ -4,7 +4,7 @@
   const Scenes = root.FrameLabScenes;
   const Studio = root.FrameLabStudio;
   const Edit = root.FrameLabBridgeEdit;
-  const TYPES = new Set(['create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style']);
+  const TYPES = new Set(['create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style', ...(root.FrameLabLab ? root.FrameLabLab.TYPES : [])]);
   const quiet = { say() {}, check() {} };
   const text = (v) => (v === undefined || v === null ? '' : String(v));
   const flag = (v) => v === true || v === 'true' || v === 1;
@@ -48,7 +48,7 @@
   }
 
   // Đặt tệp vừa tạo lên dòng thời gian; quiet: các khóa đã dùng để tạo, không phải thuộc tính clip
-  const USED = ['html', 'template', 'values', 'v', 'brief', 'ask', 'style', 'secs', 'transparent', 'images', 'shot', 'name', 'times', 'addToTimeline', 'start', 'after', 'before', 'duration', 'track', 'platform', 'kind', 'model', 'prompt', 'ratio', 'extra', 'mode', 'voice', 'server', 'tool', 'args'];
+  const USED = ['html', 'template', 'values', 'v', 'brief', 'ask', 'style', 'secs', 'transparent', 'images', 'shot', 'name', 'times', 'addToTimeline', 'start', 'after', 'before', 'duration', 'track', 'platform', 'kind', 'model', 'prompt', 'ratio', 'extra', 'mode', 'voice', 'server', 'tool', 'args', 'takes', 'scenes', 'op', 'file', 'as', 'words', 'count'];
   function put(item, act, h, over, what) {
     const { state } = h.ctx;
     if (act.addToTimeline === false) { h.result.mediaId = item.id; h.logs.push(`Đã tạo ${what} "${item.name}", chưa đặt lên dòng thời gian`); return; }
@@ -69,13 +69,16 @@
   async function run(t, act, h) {
     const { ctx, result, logs, notes, artifacts, fail, history, note } = h;
     const { state, api } = ctx;
+    if (root.FrameLabLab && root.FrameLabLab.TYPES.includes(t)) { await root.FrameLabLab.run(t, act, { ...h, put: (item, what) => put(item, act, h, false, what) }); return; }
     if (t === 'list_extras') {
+      const more = root.FrameLabLab && root.FrameLabLab.extras(act.kind, act.query);
+      if (more) { Object.assign(result, more); logs.push(more.text ? 'Đã lấy nội dung' : `${more.total} mục`); return; }
       if (act.kind === 'guide') { result.text = guide(); logs.push('Hướng dẫn viết cảnh'); return; }
       if (act.kind === 'platform') { const d = root.FrameLabGen.describe(); Object.assign(result, { total: d.platforms.length + d.servers.length, items: [...d.platforms, ...d.servers.map((s) => ({ server: s.name, live: s.live, tools: s.tools }))] }); logs.push(`${result.total} mục`); return; }
       const got = act.kind === 'tool' ? (() => { const all = root.FrameLabTools.describe(text(act.query)); return { total: all.length, items: all.slice(0, Number(act.limit) || 60) }; })()
         : act.kind === 'pixel' ? (() => { const w = Forms.plain(act.query).split(/\s+/).filter(Boolean); const all = root.FrameLabPxList.filter((x) => w.every((q) => Forms.plain(`${x.id} ${x.name} ${x.group}`).includes(q))); return { total: all.length, items: all.slice(0, Number(act.limit) || 80).map((x) => ({ id: x.id, name: x.name, group: x.group })) }; })()
           : Forms.catalog(act.kind, act.query, Number(act.limit) || 60);
-      if (!got) { fail('kind phải là template, style, shot, form, tool, pixel, platform hoặc guide'); return; }
+      if (!got) { fail('kind phải là template, style, shot, form, tool, pixel, platform guide, handbook, skill, channel, character, recipe hoặc cost'); return; }
       Object.assign(result, got);
       logs.push(`${got.total} mục`);
       return;
@@ -95,12 +98,21 @@
       if (t === 'gen_media') {
         const platform = Gen.checkGen(act);
         note('Chờ bạn cho phép trong FrameLab');
-        if (!await Gen.askGen({ ...act, platform }, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
+        if (!await Gen.askGen({ ...act, platform, secs: Number(act.secs || act.duration) || 0 }, who)) { fail('Người dùng không cho phép. Dùng cách khác hoặc hỏi lại họ trong đoạn chat'); return; }
         note('Đang tạo');
         const list = await Gen.asJob(() => Gen.make({ ...act, platform, images: act.images, secs: Number(act.secs || act.duration) || 0 }));
         files(list);
+        const what = { video: 'video', image: 'ảnh', audio: 'âm thanh' }[list[0].type];
+        // Nhiều bản: trả ảnh ghép để chọn, chưa đặt bản nào lên dòng thời gian
+        if (list.length > 1 && !list.chain && Number(act.takes) > 1) {
+          const sheet = await root.FrameLabLab.sheetOfItems(list);
+          if (sheet) { result.sheet = sheet; artifacts.snapshots.push(sheet); }
+          logs.push(`Đã tạo ${list.length} bản, xem sheet rồi đặt bản ưng nhất bằng add_clip {mediaId}`);
+          return;
+        }
         history();
-        put(list[0], act, h, false, { video: 'video', image: 'ảnh', audio: 'âm thanh' }[list[0].type]);
+        if (list.chain) list.forEach((m, i) => { const last = i && state.clips.find((c) => c.id === state.selectedClipId); put(m, i ? { ...act, after: undefined, before: undefined, start: last.start + last.duration, track: last.track } : act, h, false, `đoạn ${i + 1}`); });
+        else put(list[0], act, h, false, what);
         return;
       }
       const s = Gen.findSrv(act.server);

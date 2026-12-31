@@ -90,8 +90,8 @@
         ...mo.remote.filter((m) => !mo.local.some((x) => x.id === m.id)).map((m) => ({ id: `motion:${m.id}`, kind: 'motion', name: m.name, group: 'Kho GitHub', duration: m.duration, far: m.id, src: 'kho riêng' }))];
       const far = (c.pics ? c.pics() : []).map((x) => ({ id: x.id, kind: 'sticker', name: x.name, group: x.cat, type: x.type, pic: x.id.slice(4), src: 'kho riêng' }));
       // Bài trong kho riêng chưa có trên máy; tải rồi thì đã nằm ở Kho chung
-      const here = new Set((state.sharedAssets || []).filter((a) => a.category === 'audio').map((a) => `${a.folder ? `${a.folder.split(' · ').join('/')}/` : ''}${a.name}`.normalize('NFC')));
-      const songs = (LibraryPanel && LibraryPanel.mine ? LibraryPanel.mine.items : []).filter((x) => !here.has(x.rel)).map((x) => ({ id: x.id, kind: 'music', name: x.name, group: `Của bạn ${x.by}`, duration: x.duration || 0, song: x, src: 'kho riêng', fav: true }));
+      const mine = LibraryPanel && LibraryPanel.mine ? LibraryPanel.mine.items : [];
+      const songs = (globalThis.FrameLabSharedAssets ? globalThis.FrameLabSharedAssets.farSongs(mine, state.sharedAssets) : mine).map((x) => ({ id: x.id, kind: 'music', name: x.name, group: `Kho chung ${x.by}`, duration: x.duration || 0, song: x, src: 'kho riêng', fav: true }));
       return [...media, ...shared.rows, ...songs, ...far, ...motion, ...fonts, ...builtin(), ...online.values()];
     }
     // Tệp vừa bỏ vào thư mục Kho chung cũng phải tìm được, không cần mở tab

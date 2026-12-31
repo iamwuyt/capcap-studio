@@ -125,6 +125,16 @@ const jsFiles = [
   'renderer/js/video-fx.js',
   'electron/video-fx.js',
   'electron/claude-bridge/actions.js',
+  'electron/ai-lab.js',
+  'electron/ai-lab-page.js',
+  'electron/footage.js',
+  'electron/know.js',
+  'electron/agent-link.js',
+  'renderer/js/ai-core.js',
+  'renderer/js/agent-room.js',
+  'renderer/js/lab-bridge.js',
+  'renderer/js/ai-kho.js',
+  'renderer/js/so-tay.js',
   'renderer/js/app.js'
 ];
 for (const rel of jsFiles) {
@@ -439,7 +449,7 @@ const dupIds = idMatches.filter((id, i) => idMatches.indexOf(id) !== i);
 assert.strictEqual(dupIds.length, 0, `Trung lap HTML ID: ${dupIds.join(', ')}`);
 
 const htmlBtnIds = [...html.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
-const combinedJs = appJs + '\n' + aiEdJs + '\n' + geminiBridgeJs;
+const combinedJs = appJs + '\n' + aiEdJs + '\n' + geminiBridgeJs + '\n' + fs.readFileSync(path.join(rootDir, 'renderer', 'js', 'ai-kho.js'), 'utf8');
 const unwiredBtns = htmlBtnIds.filter((id) => !combinedJs.includes(`'${id}'`) && !combinedJs.includes(`"${id}"`));
 assert.strictEqual(unwiredBtns.length, 0, `Nut bam tinh chua duoc noi su kien: ${unwiredBtns.join(', ')}`);
 
@@ -1254,7 +1264,9 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./nhac-unit')();
   await require('./du-an-unit')();
   await require('./anh-unit')();
+  await require('./lop-unit')();
   await require('./gen-unit')();
+  await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');
 })().catch((err) => {

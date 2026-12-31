@@ -76,6 +76,61 @@
   }
   const projectRatio = () => (RATIOS.includes(C().state.project.ratio) ? C().state.project.ratio : (() => { const cv = document.getElementById('previewCanvas'); const r = cv.width / cv.height; return r > 1.3 ? '16:9' : r > 0.9 ? '1:1' : r > 0.7 ? '4:5' : '9:16'; })());
 
+  // ===== CHI PHÍ: giá do người dùng nhập, không có thì ghi là không rõ =====
+  const Core = root.FrameLabAiCore;
+  const purse = () => C().state.settings.genCost || {};
+  const costOf = (platform, kind, n = 1) => Core.costOf({ ...purse(), ledger: C().state.settings.genLedger }, platform, kind, n);
+  const cur = () => (purse().cur === 'VND' ? 'VND' : 'USD');
+  const setPurse = (part) => C().setSetting('genCost', { ...purse(), ...part });
+  const OVER = 'Đã chạm hạn mức chi phí tháng này. Người dùng đổi hạn mức trong bảng nền tảng, mục Chi phí';
+  function gate(platform, kind, n = 1) { const c = costOf(platform, kind, n); if (c.over) throw new Error(OVER); return c; }
+  function charge(platform, kind, n = 1) {
+    const { one } = costOf(platform, kind, n);
+    const old = Date.now() - 100 * 86400000;
+    C().setSetting('genLedger', [...(C().state.settings.genLedger || []).filter((x) => x && x.t > old), { t: Date.now(), p: platform, k: kind, n, c: one === null ? null : one * n }].slice(-3000));
+  }
+  const costText = (platform, kind, n = 1) => { const c = costOf(platform, kind, n); return { add: Core.costLine(c, cur()), month: Core.monthLine(c, cur()), over: c.over }; };
+  function costHtml(platform, kind, n, open) {
+    const c = costOf(platform, kind, n);
+    return `<details class="gen-cost ${c.over ? 'over' : ''}" ${open ? 'open' : ''}><summary>Chi phí <b>${esc(Core.costLine(c, cur()))}</b><span>Tháng này ${esc(Core.monthLine(c, cur()))}</span></summary>
+      <div class="tool-field"><label>Giá mỗi lượt</label><input type="number" class="text-input" min="0" step="any" data-cost="price" placeholder="Không rõ" value="${c.one === null ? '' : c.one}" /><select class="select-input" data-cost="cur"><option value="USD">USD</option><option value="VND" ${cur() === 'VND' ? 'selected' : ''}>VND</option></select></div>
+      <div class="tool-field"><label>Hạn mức tháng</label><input type="number" class="text-input" min="0" step="any" data-cost="cap" placeholder="Không đặt" value="${c.cap === null ? '' : c.cap}" /></div></details>`;
+  }
+  function bindCost(el, platform, kind, f, redo) {
+    all(el, '.gen-cost', 'toggle', (x) => { f.costOpen = x.open; });
+    all(el, '[data-cost]', 'change', (x) => {
+      const v = x.value === '' ? null : Math.max(0, Number(x.value) || 0);
+      if (x.dataset.cost === 'price') setPurse({ prices: { ...(purse().prices || {}), [`${platform}:${kind}`]: v } });
+      else setPurse({ [x.dataset.cost]: x.dataset.cost === 'cur' ? x.value : v });
+      redo();
+    });
+  }
+
+  // ===== NHIỀU BẢN, NHIỀU ĐOẠN =====
+  let cast = []; // nhân vật, sản phẩm trong kho chung
+  const CHAIN = new Set(['google', 'fal', 'replicate', 'kling', 'runway', 'seedance', 'higgsfield']); // nhận ảnh đầu nên nối được bằng khung cuối
+  const canChain = (p, kind) => Boolean(p && kind === 'video' && CHAIN.has(p.id) && p.secs);
+  // Cảnh dài hơn giới hạn của model thì chia đều thành các đoạn vừa sức
+  function partsOf(p, kind, o) {
+    const scenes = (Array.isArray(o.scenes) ? o.scenes : []).map((x) => (typeof x === 'string' ? { prompt: x } : x || {})).filter((x) => String(x.prompt || '').trim()).slice(0, 12);
+    const max = p && p.secs ? p.secs[1] : 0;
+    const secs = Number(o.secs) || 0;
+    if (!canChain(p, kind)) return [{ prompt: o.prompt, secs }];
+    if (scenes.length > 1) return scenes.map((x) => ({ prompt: x.prompt, secs: Math.min(max, Number(x.secs) || (secs ? Math.max(p.secs[0], Math.round(secs / scenes.length)) : 0)) }));
+    if (!secs || secs <= max) return [{ prompt: o.prompt, secs }];
+    const n = Math.min(12, Math.ceil(secs / max));
+    return Array.from({ length: n }, (_, i) => ({ prompt: `${o.prompt}${i ? '\nContinue seamlessly from the first frame: same subject, light, camera direction and motion.' : ''}`, secs: Math.max(p.secs[0], Math.round(secs / n)) }));
+  }
+  const takesOf = (o, parts) => (parts.length > 1 ? 1 : Math.max(1, Math.min(4, Math.round(Number(o.takes) || 1))));
+  function planOf(o) {
+    const custom = customs.find((x) => x.id === o.platform);
+    const p = byId.get(o.platform);
+    const kind = o.as || (custom ? custom.kind : (o.kind && p && p.kinds.includes(o.kind) ? o.kind : p ? p.kinds[0] : 'video'));
+    const parts = partsOf(p, kind, o);
+    const takes = takesOf(o, parts);
+    return { kind, parts, takes, runs: parts.length * takes, who: kind === 'audio' ? [] : Core.castIn([o.prompt, ...parts.map((x) => x.prompt)].join(' '), cast) };
+  }
+
   // ===== TẠO: bảng trong app, AI Editor và Agent đều đi qua đây =====
   async function make(o) {
     const id = o.platform;
@@ -91,25 +146,72 @@
       if (!m) throw new Error(`Không có ảnh "${x}" trong dự án`);
       images.push(m.filePath);
     }
-    const res = await K.runExt('gen', () => C().api.gen.run({
-      provider: id, kind, prompt: o.prompt, images, ratio: o.ratio || projectRatio(), secs: o.secs || 0, extra: o.extra, mode: o.mode || (p && p.modes ? p.modes[0][0] : ''), voice: o.voice,
-      model: o.model || (p && (p.models[kind] || [])[0]) || '', name: o.name
-    }));
-    const items = res.files.map((f, i) => {
-      const item = K.addFile(f, `${o.name || String(o.prompt).split(/\s+/).slice(0, 5).join(' ')}${res.files.length > 1 ? ` ${i + 1}` : ''}`, f.kind);
-      Object.assign(item, { made: custom ? 'gen-khac' : `gen-${id}`, tao: { platform: id, model: o.model || '', prompt: String(o.prompt).slice(0, 600) } });
-      return item;
-    });
+    const { parts, takes, runs, who } = planOf({ ...o, platform: id, kind });
+    // Tranh có tối đa 6 ảnh kèm; video chưa có ảnh đầu thì lấy ảnh mẫu của nhân vật đầu tiên
+    const refs = who.flatMap((c) => (c.pics || []).slice(0, 2));
+    if (kind === 'image') refs.slice(0, Math.max(0, 6 - images.length)).forEach((f) => images.push(f));
+    else if (kind === 'video' && !images.length && refs[0] && (custom || CHAIN.has(id))) images.push(refs[0]);
+    gate(id, kind, runs);
+    const items = [];
+    let first = images;
+    for (let i = 0; i < runs; i++) {
+      const part = parts[i % parts.length];
+      const label = parts.length > 1 ? `Đoạn ${i + 1}/${parts.length}` : takes > 1 ? `Bản ${i + 1}/${takes}` : '';
+      gate(id, kind);
+      if (label) K.say(label);
+      let res;
+      try {
+        res = await K.runExt('gen', () => C().api.gen.run({
+          provider: id, kind, prompt: Core.castPrompt(part.prompt, who), images: first, ratio: o.ratio || projectRatio(), secs: part.secs || 0, extra: o.extra, mode: o.mode || (p && p.modes ? p.modes[0][0] : ''), voice: o.voice,
+          model: o.model || (p && (p.models[kind] || [])[0]) || '', name: o.name
+        }));
+      } catch (err) {
+        // Dừng giữa chừng thì nền tảng có thể đã tính tiền, nên vẫn ghi sổ
+        if (/Đã dừng/.test(err.message)) charge(id, kind);
+        if (!items.length || /Đã dừng/.test(err.message)) throw err;
+        C().toast(`${label}: ${err.message}. Giữ ${items.length} tệp đã xong`);
+        break;
+      }
+      charge(id, kind);
+      res.files.forEach((f, j) => {
+        const item = K.addFile(f, `${o.name || String(o.prompt || part.prompt).split(/\s+/).slice(0, 5).join(' ')}${runs > 1 || res.files.length > 1 ? ` ${items.length + 1}` : ''}`, f.kind);
+        Object.assign(item, { made: custom ? 'gen-khac' : `gen-${id}`, tao: { platform: id, model: o.model || '', prompt: String(part.prompt).slice(0, 600) } });
+        items.push(item);
+        if (j === 0 && parts.length > 1) items.chain = true;
+      });
+      if (parts.length > 1 && i < runs - 1) {
+        K.say('Lấy khung cuối');
+        const last = await C().api.lab.lastFrame(items[items.length - 1].filePath);
+        if (!last.ok) throw new Error(last.error);
+        first = [last.filePath];
+      }
+    }
     return items;
   }
 
   // ===== BẢNG CỦA TỪNG NỀN TẢNG =====
   const F = {};
-  const formOf = (p) => F[p.id] || (F[p.id] = { kind: p.kinds[0], mode: p.modes ? p.modes[0][0] : '', model: {}, prompt: '', imgs: [], ratio: '', secs: p.secs ? p.secs[2] : 5, voice: '', extra: '', more: false, put: true });
+  const formOf = (p) => F[p.id] || (F[p.id] = { kind: p.kinds[0], mode: p.modes ? p.modes[0][0] : '', model: {}, prompt: '', imgs: [], ratio: '', secs: p.secs ? p.secs[2] : 5, voice: '', extra: '', more: false, put: true, takes: 1, picks: [] });
   const seg = (name, list, cur) => (list.length > 1 ? `<div class="tool-seg">${list.map(([k, n]) => `<button type="button" data-f="${name}" data-v="${k}" class="${k === cur ? 'active' : ''}">${n}</button>`).join('')}</div>` : '');
   function picsHtml(f) {
     const list = pics().slice(-24).reverse();
     return `<div class="tool-field col"><label>Ảnh gửi kèm${f.imgs.length ? ` (${f.imgs.length})` : ''}</label><div class="gen-pics"><button type="button" data-pic="khung" class="${f.imgs.includes('khung') ? 'active' : ''}" title="Khung hình đang xem">Khung hình</button>${list.map((m) => `<button type="button" data-pic="${esc(m.id)}" class="${f.imgs.includes(m.id) ? 'active' : ''}" title="${esc(m.name)}"><img src="${esc(C().mediaThumb(m, () => {}) || '')}" alt="" /></button>`).join('')}</div></div>`;
+  }
+  // Nền tảng tự thêm dùng chung một bảng nên giá ghi theo mã riêng của nó
+  const costId = (p) => (p.id === 'khac' ? (customs.find((x) => x.id === N.cur) || customs[0] || { id: 'khac' }).id : p.id);
+  const runsOf = (p, f) => { const n = partsOf(p, f.kind, { prompt: f.prompt, secs: f.kind === 'video' ? f.secs : 0 }).length; return n > 1 ? n : f.takes || 1; };
+  const secsText = (p, f) => { const n = partsOf(p, f.kind, { prompt: '', secs: f.secs }).length; return `${f.secs}s${n > 1 ? ` · ${n} đoạn` : ''}`; };
+  function picksHtml(f) {
+    const list = (f.picks || []).map((id) => C().state.mediaLibrary.find((m) => m.id === id)).filter(Boolean);
+    if (list.length < 2) return '';
+    return `<div class="tool-field col"><label>Chọn bản</label><div class="gen-choose">${list.map((m, i) => { const src = esc(C().fileUrl(m.filePath)); return `<button type="button" data-take="${esc(m.id)}" class="${f.chosen === m.id ? 'active' : ''}">${m.type === 'video' ? `<video src="${src}" muted loop playsinline preload="metadata"></video>` : m.type === 'image' ? `<img src="${src}" alt="" />` : '<i>♪</i>'}<span>Bản ${i + 1}</span></button>`; }).join('')}</div></div>`;
+  }
+  function bindPicks(el, p, f, redo) {
+    all(el, '[data-takes]', 'click', (b) => { f.takes = Number(b.dataset.takes); redo(); });
+    all(el, '[data-take]', 'click', (b) => { const m = C().state.mediaLibrary.find((x) => x.id === b.dataset.take); if (!m) return; f.chosen = m.id; placeAll([m]); redo(); });
+    all(el, '[data-take] video', 'mouseenter', (v) => v.play().catch(() => {}));
+    all(el, '[data-take] video', 'mouseleave', (v) => { v.pause(); v.currentTime = 0; });
+    bindCost(el, costId(p), f.kind, f, redo);
   }
   function bodyHtml(p, f) {
     const talk = f.mode === 'tts' || f.mode === 'avatar';
@@ -123,16 +225,19 @@
       <textarea class="text-input" rows="4" data-i="prompt" placeholder="${esc(hint)}">${esc(f.prompt)}</textarea>
       ${f.kind === 'audio' || p.id === 'heygen' ? '' : picsHtml(f)}
       ${f.kind === 'audio' ? '' : `<div class="tool-field"><label>Tỉ lệ</label><select class="select-input" data-i="ratio"><option value="">Theo dự án (${projectRatio()})</option>${RATIOS.map((r) => `<option ${r === f.ratio ? 'selected' : ''}>${r}</option>`).join('')}</select></div>`}
-      ${f.kind === 'image' || talk ? '' : `<div class="tool-field"><label>Độ dài</label><input type="range" min="${p.secs[0]}" max="${p.secs[1]}" step="1" value="${f.secs}" data-i="secs" /><b>${f.secs}s</b></div>`}
+      ${f.kind === 'image' || talk ? '' : `<div class="tool-field"><label>Độ dài</label><input type="range" min="${p.secs[0]}" max="${canChain(p, f.kind) ? p.secs[1] * 4 : p.secs[1]}" step="1" value="${f.secs}" data-i="secs" /><b>${secsText(p, f)}</b></div>`}
+      ${partsOf(p, f.kind, { prompt: f.prompt, secs: f.kind === 'video' ? f.secs : 0 }).length > 1 ? '' : `<div class="tool-field"><label>Số bản</label><div class="tool-seg gen-takes">${[1, 2, 3, 4].map((n) => `<button type="button" data-takes="${n}" class="${n === f.takes ? 'active' : ''}">${n}</button>`).join('')}</div></div>`}
+      ${picksHtml(f)}${costHtml(costId(p), f.kind, runsOf(p, f), f.costOpen)}
       <label class="tool-check"><input type="checkbox" data-i="put" ${f.put ? 'checked' : ''} />Đặt vào dòng thời gian khi xong</label>
       <details class="sc-setup" ${f.more ? 'open' : ''}><summary>Thông số thêm</summary><div class="gen-more"><textarea class="text-input sc-code" rows="3" data-i="extra" spellcheck="false" placeholder='{"seed": 7}'>${esc(f.extra)}</textarea>${['fal', 'replicate'].includes(p.id) ? '<button type="button" class="btn-secondary" data-params>Xem thông số của model</button><div class="gen-params" data-plist></div>' : ''}</div></details>`;
   }
   function bindBody(el, p, f, redo) {
+    bindPicks(el, p, f, redo);
     all(el, '[data-f]', 'click', (b) => { f[b.dataset.f] = b.dataset.v; redo(); });
     all(el, '[data-i]', 'input', (x) => {
       const k = x.dataset.i;
       if (k === 'model') f.model[f.kind] = x.value.trim();
-      else if (k === 'secs') { f.secs = Number(x.value); x.nextElementSibling.textContent = `${x.value}s`; } else f[k] = x.type === 'checkbox' ? x.checked : x.value;
+      else if (k === 'secs') { const n = runsOf(p, f); f.secs = Number(x.value); x.nextElementSibling.textContent = secsText(p, f); if (runsOf(p, f) !== n) { clearTimeout(f.wait); f.wait = setTimeout(redo, 350); } } else f[k] = x.type === 'checkbox' ? x.checked : x.value;
     });
     all(el, '[data-pic]', 'click', (b) => { const i = f.imgs.indexOf(b.dataset.pic); if (i >= 0) f.imgs.splice(i, 1); else if (f.imgs.length < 6) f.imgs.push(b.dataset.pic); redo(); });
     all(el, '.sc-setup', 'toggle', (x) => { f.more = x.open; });
@@ -147,7 +252,24 @@
       box.innerHTML = r.ok ? (r.params.map((x) => `<div title="${esc(x.note)}"><b>${esc(x.key)}${x.need ? ' *' : ''}</b><span>${esc(x.enum ? x.enum.slice(0, 10).join(', ') : [x.type, x.min !== undefined || x.max !== undefined ? `${x.min ?? ''} đến ${x.max ?? ''}` : ''].filter(Boolean).join(' '))}</span></div>`).join('') || 'Model này không công bố thông số') : esc(r.error);
     });
   }
-  const placeAll = (items) => { if (!items.length) return; C().pushHistory('Thêm tài nguyên vừa tạo'); C().addAtPlayhead(items[0]); };
+  const placeAll = (items) => {
+    if (!items.length) return;
+    C().pushHistory('Thêm tài nguyên vừa tạo');
+    // Nhiều đoạn nối nhau thì đặt liền mạch, còn lại chỉ đặt tệp đầu
+    if (!items.chain) { C().addAtPlayhead(items[0]); return; }
+    let t = C().state.currentTime;
+    const total = items.reduce((n, m) => n + m.duration, 0);
+    const track = C().freeOverlay(t, total);
+    items.forEach((m) => { K.place(m, t, m.duration, track); t += m.duration; });
+    C().refresh();
+  };
+  // Tạo xong: nhiều bản thì để người dùng chọn, một bản hoặc nhiều đoạn nối thì đặt luôn
+  function settle(f, items) {
+    const many = items.length > 1 && !items.chain;
+    f.picks = many ? items.map((m) => m.id) : []; f.chosen = '';
+    if (f.put && !many) placeAll(items);
+    return items.chain ? `Đã tạo ${items.length} đoạn nối nhau` : many ? `Đã tạo ${items.length} bản, bấm để chọn` : `Đã tạo ${KINDS[items[0].type].toLowerCase()}, nằm trong Tệp phương tiện`;
+  }
   const toolOf = (p) => ({
     id: `gen-${p.id}`, g: 9, name: p.name, hand: true, go: 'Tạo',
     opts: [{
@@ -157,9 +279,8 @@
     }],
     async run() {
       const f = formOf(p);
-      const items = await make({ platform: p.id, kind: f.kind, mode: f.mode, model: f.model[f.kind], prompt: f.prompt, images: f.imgs, ratio: f.ratio, secs: f.kind === 'image' ? 0 : f.secs, voice: f.voice || ((voices.elevenlabs || [])[0] || {}).id, extra: f.extra });
-      if (f.put) placeAll(items);
-      return `Đã tạo ${items.length > 1 ? `${items.length} tệp` : KINDS[items[0].type].toLowerCase()}, nằm trong Tệp phương tiện`;
+      const items = await make({ platform: p.id, kind: f.kind, mode: f.mode, model: f.model[f.kind], prompt: f.prompt, images: f.imgs, ratio: f.ratio, secs: f.kind === 'image' ? 0 : f.secs, voice: f.voice || ((voices.elevenlabs || [])[0] || {}).id, extra: f.extra, takes: f.takes });
+      return settle(f, items);
     }
   });
 
@@ -212,8 +333,7 @@
       const c = customs.find((x) => x.id === N.cur) || customs[0];
       const f = formOf({ id: c.id, kinds: [c.kind], secs: [2, 30, 5] });
       const items = await make({ platform: c.id, prompt: f.prompt, images: f.imgs, ratio: f.ratio, secs: f.secs, extra: f.extra });
-      if (f.put) placeAll(items);
-      return 'Đã tạo, nằm trong Tệp phương tiện';
+      return settle(f, items);
     }
   };
 
@@ -503,7 +623,13 @@
       Q(box, '[data-no]').focus();
     });
   }
-  const askGen = (o, who) => { const p = byId.get(o.platform) || customs.find((x) => x.id === o.platform) || { name: o.platform }; return approve(`gen:${o.platform}`, p.name, `${who} muốn tạo ${KINDS[o.kind || (p.kinds || [p.kind])[0]] ? KINDS[o.kind || (p.kinds || [p.kind])[0]].toLowerCase() : 'tài nguyên'} bằng ${p.name}`, [['Mô tả', String(o.prompt || '').slice(0, 220)], ['Model', o.model || ((p.models || {})[o.kind || (p.kinds || [])[0]] || [])[0]], ['Chi phí', 'Tính vào tài khoản của bạn trên nền tảng']]); };
+  const askGen = (o, who) => {
+    const p = byId.get(o.platform) || customs.find((x) => x.id === o.platform) || { name: o.platform };
+    const d = planOf(o);
+    const c = costText(o.platform, d.kind, d.runs);
+    if (c.over) return Promise.reject(new Error(OVER));
+    return approve(`gen:${o.platform}`, p.name, `${who} muốn tạo ${KINDS[d.kind].toLowerCase()} bằng ${p.name}`, [['Mô tả', String(o.prompt || d.parts.map((x) => x.prompt).join(' / ')).slice(0, 220)], ['Model', o.model || ((p.models || {})[d.kind] || [])[0]], ['Số lượt', d.runs > 1 ? `${d.runs}${d.parts.length > 1 ? ' đoạn nối nhau' : ' bản để chọn'}` : ''], ['Nhân vật', d.who.map((x) => x.name).join(', ')], ['Chi phí', `${c.add}, tính vào tài khoản của bạn`], ['Tháng này', c.month]]);
+  };
   const askMcp = (s, tool, args, who) => approve(`mcp:${s.id}`, s.name, `${who} muốn dùng ${s.name}`, [['Công cụ', tool], ['Nội dung', JSON.stringify(args || {}).slice(0, 300)]]);
 
   Tools.add([...List.PLATFORMS.map(toolOf), otherTool, mcpTool, ...List.LINKS.map(linkTool), styleTool]);
@@ -515,8 +641,10 @@
     if (!p && !c) throw new Error(`Không có nền tảng "${o.platform || ''}". Có: ${[...byId.keys(), ...customs.map((x) => x.id)].join(', ')}`);
     const id = c ? c.id : p.id;
     if (c ? c.hasKey && !keys[`khac:${id}`] : !keyOf(id)) throw new Error(`Chưa có key ${(c || p).name}. Nhờ người dùng dán key ở tab Mở rộng, mục Nền tảng. Không hỏi key trong đoạn chat`);
-    if (!String(o.prompt || '').trim()) throw new Error('Cần prompt');
+    if (!String(o.prompt || '').trim() && !(Array.isArray(o.scenes) && o.scenes.length)) throw new Error('Cần prompt');
     if (p && o.kind && !p.kinds.includes(o.kind)) throw new Error(`${p.name} chỉ tạo ${p.kinds.join(', ')}`);
+    const d = planOf({ ...o, platform: id });
+    gate(id, d.kind, d.runs);
     return id;
   }
   const findSrv = (q) => { const s = srv(q) || servers.find((x) => x.name === q) || servers.find((x) => x.name.toLowerCase().includes(String(q || ' ').toLowerCase())); if (!s) throw new Error(`Không có máy chủ "${q || ''}". Có: ${servers.map((x) => x.name).join(', ') || 'chưa có'}. Chỉ người dùng thêm được máy chủ, ở tab Mở rộng, mục Kết nối`); return s; };
@@ -528,5 +656,7 @@
   let duty = null;
   Tools.add([{ id: 'gen-agent', g: 9, name: 'Nền tảng', hand: true, opts: [], run: () => duty() }]);
   async function asJob(fn) { let out; duty = async () => { out = await fn(); return 'Đã xong'; }; await Tools.call('gen-agent'); return out; }
-  root.FrameLabGen = { asJob, checkGen, findSrv,  sync, make, connect, callMcp, askGen, askMcp, learnStyle, describe, paletteOf, loadStyles, servers: () => servers, customs: () => customs, has: (id) => Boolean(keyOf(id)), answer: (ok) => asking && asking(ok), F, M, N, L };
+  // Chi phí tháng này cho Agent tra; giá chưa nhập thì là không rõ
+  const costs = () => { const m = Core.spent(C().state.settings.genLedger); const c = purse(); return { month: Core.money(m.total, cur()), runs: m.runs, unknownRuns: m.unknown, cap: Number(c.cap) > 0 ? Core.money(Number(c.cap), cur()) : 'không đặt', prices: Object.fromEntries([...List.PLATFORMS.flatMap((p) => p.kinds.map((k) => `${p.id}:${k}`)), ...customs.map((x) => `${x.id}:${x.kind}`)].map((k) => [k, Core.money(Core.priceOf(c.prices, ...k.split(':')), cur())])) }; };
+  root.FrameLabGen = { gate, charge, costs, planOf, partsOf, setCast: (l) => { cast = Array.isArray(l) ? l : []; }, cast: () => cast, asJob, checkGen, findSrv,  sync, make, connect, callMcp, askGen, askMcp, learnStyle, describe, paletteOf, loadStyles, servers: () => servers, customs: () => customs, has: (id) => Boolean(keyOf(id)), answer: (ok) => asking && asking(ok), F, M, N, L };
 })(window);

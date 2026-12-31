@@ -2,7 +2,7 @@
 (function (root) {
   const Tools = root.FrameLabTools;
   const { esc, icon } = Tools.kit;
-  const GROUPS = [['', 'Tất cả'], ['dung', 'Dựng video'], ['san', 'Chạy sẵn'], ['tai', 'Tải về'], ['nen', 'Nền tảng'], ['noi', 'Kết nối']];
+  const GROUPS = [['', 'Tất cả'], ['dung', 'Dựng video'], ['san', 'Chạy sẵn'], ['tai', 'Tải về'], ['nen', 'Nền tảng'], ['noi', 'Kết nối'], ['ai', 'Cho AI']];
   const Panel = root.FrameLabScenePanel;
   const goTo = (id, scene) => () => { if (scene) Panel.set({ open: '', ...scene }); view.open = id; ctx.rerender(); };
   const GH = 'https://github.com/';
@@ -50,6 +50,16 @@
   LIST.push({ id: 'gen-khac', name: 'Nền tảng khác', g: 'nen', line: 'Dán lệnh cURL là dùng', ic: '<rect x="3" y="3" width="18" height="18" rx="3" stroke-dasharray="3 2.500"/><path d="M12 8v8M8 12h8"/>', desc: 'Thêm bất kỳ nền tảng tạo ảnh, video, âm thanh nào có API: Luma, MiniMax, Pika, Ideogram, Vidu, PixVerse... Chép ví dụ cURL trong tài liệu của họ, app tự hiểu và dựng bảng nhập.', tool: 'gen-khac', on: () => Gen.customs().length > 0 });
   LIST.push({ id: 'may-chu', name: 'Máy chủ MCP', g: 'noi', line: 'Nối nền tảng, phần mềm qua MCP', ic: '<path d="M8 4v5M16 4v5M6 9h12v3a6 6 0 0 1-12 0zM12 18v3"/>', desc: 'MCP là cổng nối chung cho AI. Dán địa chỉ, lệnh hoặc khối cấu hình của máy chủ, app đọc danh sách công cụ và cho chạy từng cái. Claude, Gemini cũng dùng được các máy chủ đã nối.', tool: 'may-chu', on: () => Gen.servers().some((s) => s.live) });
   Lists.LINKS.forEach((x) => LIST.push({ id: `noi-${x.id}`, name: x.name, g: 'noi', line: x.line, repo: x.repo, by: x.by, desc: x.desc, ic: IC[x.id], tool: `noi-${x.id}`, on: () => Gen.servers().some((s) => s.live && s.name === x.name) }));
+  // Phần dành cho AI: bảng ở ai-kho.js
+  [
+    ['nhan-vat', 'Nhân vật, sản phẩm', 'Giữ đúng ngoại hình', '<circle cx="9" cy="8" r="3.500"/><path d="M3 20c.6-4 3-6 6-6s5.400 2 6 6"/><path d="M15.500 6.500h5.500v5.500h-5.500z"/>', 'Đặt tên, tả ngắn, chọn ảnh mẫu rồi nhắc @Tên khi tạo ảnh, video.'],
+    ['kenh', 'Gu của kênh', 'Phông, màu, nhịp, nhạc', '<path d="M4 7h16M4 12h10M4 17h13"/><circle cx="18" cy="12" r="2"/>', 'Mỗi kênh một gu. App học từ các bản bạn bấm Chấp nhận, AI dựng theo.'],
+    ['cong-thuc', 'Công thức dựng', 'Lưu cách dựng, thay tư liệu', '<path d="M6 3h12v18H6z"/><path d="M9 8h6M9 12h6M9 16h3"/>', 'Lưu bản đang dựng thành công thức rồi dựng lại với ảnh, video khác.'],
+    ['ban-dung', 'Các bản dựng', 'Thử nhiều phương án', '<rect x="3" y="7" width="12" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-4"/>', 'Tạo thêm bản dựng để thử hướng khác rồi so sánh, bản đang có giữ nguyên.'],
+    ['phong-ai', 'Phòng AI', 'Tệp AI đang làm', '<path d="M4 5h16v14H4z"/><path d="M8 10l2.500 2L8 14M13 14h3"/>', 'Mã của AI chạy cách ly, không ra mạng, không đụng tệp khác trên máy.'],
+    ['so-tay', 'Sổ tay', '3D, máy quay, nhịp, chữ', '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>', 'AI tự đọc khi dựng trong app. Dùng AI khác thì sao chép từng bài.'],
+    ['ky-nang', 'Kỹ năng', 'Lấy từ GitHub', '<path d="M12 3l2.500 5.500L20 9.500l-4 4 1 6-5-3-5 3 1-6-4-4 5.500-1z"/>', 'Chỉ tải tệp chữ .md, không chạy mã. Xem nội dung rồi mới bật được.']
+  ].forEach(([id, name, line, ic, desc]) => LIST.push({ id, name, g: 'ai', line, ic, desc, tool: id }));
   LIST.splice(2, 0, { id: 'phong-cach', name: 'Ý tưởng', g: 'dung', line: 'Lấy phong cách từ web, ảnh', ic: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6.500 6.500 0 0 0-4 11.600c.7.6 1 1.400 1 2.400h6c0-1 .3-1.800 1-2.400A6.500 6.500 0 0 0 12 3z"/>', desc: 'Các trang mẫu thiết kế và chuyển động để tìm ý. Thấy trang hoặc ảnh ưng ý thì dán vào đây, app rút ra bảng màu, phông và cách bày thành một phong cách dùng cho cảnh và video của bạn.', tool: 'lay-phong-cach' });
   const byId = new Map(LIST.map((x) => [x.id, x]));
   const MODELS = { tiny: 'Rất nhẹ', base: 'Nhẹ', small: 'Vừa', 'large-v3-turbo-q5_0': 'Lớn, nhanh', medium: 'Lớn' };
@@ -99,7 +109,7 @@
   }
   function detail(box, x) {
     box.innerHTML = `<header class="tool-head"><button type="button" data-back title="Quay lại"><em class="ic ic-back"></em></button><strong>${esc(x.name)}</strong>${x.repo ? `<button type="button" class="btn-secondary" data-repo title="${esc(GH + x.repo)}">GitHub</button>` : ''}</header>
-      <p class="ext-desc">${esc(x.desc)}</p>${x.by ? `<div class="tool-hint">Giấy phép ${esc(x.by)}</div>` : ''}
+      ${x.desc ? `<p class="ext-desc">${esc(x.desc)}</p>` : ''}${x.by ? `<div class="tool-hint">Giấy phép ${esc(x.by)}</div>` : ''}
       ${x.dl ? download(x) : ''}
       ${x.go ? `<div class="tool-go"><button type="button" class="btn-primary" data-go>${esc(x.go[0])}</button></div>` : ''}
       ${x.tool && usable(x) ? '<div class="ext-form"></div>' : ''}${madeHtml(x)}`;

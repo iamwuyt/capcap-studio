@@ -89,12 +89,15 @@ const cleanName = (n) => baseOf(n).normalize('NFC').replace(/[\\/:*?"<>|\u0000-\
 const shortName = (n) => { const { name, ext } = path.parse(cleanName(n)); return name.slice(0, 80) + ext.slice(0, 12); };
 const halt = (stopped) => { if (stopped()) throw Object.assign(new Error('Đã dừng'), { stopped: true }); };
 
+// Clip của các bản dựng khác nằm trong project.variants
+const sides = (d) => (((d && d.project) || {}).variants || []).map((v) => (v && v.clips) || []);
 function usedOnly(data) {
   const ids = new Set();
   const files = new Set();
   const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if (v.mediaId) ids.add(v.mediaId); Object.values(v).forEach(walk); } };
-  walk(data.clips || []);
-  eachPath(data.clips || [], (p) => files.add(p));
+  const all = [data.clips || [], sides(data)];
+  walk(all);
+  eachPath(all, (p) => files.add(p));
   return { ...data, mediaLibrary: (data.mediaLibrary || []).filter((m) => ids.has(m.id) || files.has(m.filePath)) };
 }
 async function copy(from, to, opt, onBytes, stopped) {
@@ -116,17 +119,17 @@ async function pack({ data, out, fonts = [], version = '' }, onProgress = () => 
   const names = new Map();
   let gone = 0;
   const seen = new Set();
-  eachPath([src.mediaLibrary, src.clips], (p, k) => {
+  eachPath([src.mediaLibrary, src.clips, sides(src)], (p, k) => {
     if (seen.has(p)) return;
     seen.add(p);
     if (sizeOf(p) >= 0) names.set(p, `tep/${String(names.size + 1).padStart(4, '0')} ${shortName(p)}`); else if (!/^proxy/i.test(k)) gone += 1;
   });
-  const text = JSON.stringify([src.clips, src.mediaLibrary]);
+  const text = JSON.stringify([src.clips, src.mediaLibrary, sides(src)]);
   const mine = fonts.filter((f) => f.path && sizeOf(f.path) > 0 && [f.name, f.face].some((n) => n && text.includes(JSON.stringify(n))));
   const list = [...[...names].map(([from, name]) => ({ from, name })), ...mine.map((f) => ({ from: f.path, name: `phong/${path.basename(f.file)}` }))].map((x) => ({ ...x, size: sizeOf(x.from) }));
   const total = list.reduce((s, x) => s + x.size, 0) || 1;
   const swap = (s) => (names.has(s) ? `@${names.get(s)}` : /^file:/i.test(s) || /^blob:/i.test(s) ? '' : s);
-  const project = { ...src, project: { ...(src.project || {}), path: '' }, clips: mapText(src.clips, swap), mediaLibrary: mapText(src.mediaLibrary, swap) };
+  const project = { ...src, project: { ...(src.project || {}), ...((src.project || {}).variants ? { variants: mapText(src.project.variants, swap) } : {}), path: '' }, clips: mapText(src.clips, swap), mediaLibrary: mapText(src.mediaLibrary, swap) };
   const tmp = `${out}.part`;
   const w = fs.createWriteStream(tmp);
   try {
@@ -210,7 +213,7 @@ async function unpack({ file, projects, addFont = () => {} }, onProgress = () =>
     const dir = path.join(projects, name);
     const has = new Set(ix.files.map((f) => f.name));
     const swap = (s) => (s.startsWith('@tep/') && has.has(s.slice(1)) ? path.join(dir, 'Tep', s.slice(5)) : s);
-    const data = { ...ix.project, project: { ...(ix.project.project || {}), name, path: dir }, clips: mapText(ix.project.clips || [], swap), mediaLibrary: mapText(ix.project.mediaLibrary || [], swap), updatedAt: Date.now() };
+    const data = { ...ix.project, project: { ...(ix.project.project || {}), ...((ix.project.project || {}).variants ? { variants: mapText(ix.project.project.variants, swap) } : {}), name, path: dir }, clips: mapText(ix.project.clips || [], swap), mediaLibrary: mapText(ix.project.mediaLibrary || [], swap), updatedAt: Date.now() };
     for (const f of ix.fonts) {
       if (!f || !/^CapSub U[0-9a-f]{8}$/.test(f.face) || !/^[0-9a-f]{8}\.(ttf|otf)$/.test(f.file) || !has.has(`phong/${f.file}`)) continue;
       try { addFont(path.join(tmp, '_phong', f.file), { name: String(f.name || '').slice(0, 60), face: f.face, file: f.file, ratio: Number(f.ratio) || 1.2, ...(f.cat ? { cat: String(f.cat).slice(0, 40) } : {}) }); } catch (_) { /* thiếu một phông vẫn mở được dự án */ }

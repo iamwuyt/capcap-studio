@@ -4,6 +4,7 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 const color709 = require('./color709');
+const lab = require('./ai-lab');
 
 const APP = path.join(__dirname, '..');
 const PART = 'xuong-canh';
@@ -114,10 +115,7 @@ function attach(electron) {
   session.defaultSession.protocol.handle('canh', serve);
   const own = session.fromPartition(PART);
   own.protocol.handle('canh', serve);
-  own.webRequest.onBeforeRequest((d, cb) => cb({ cancel: !/^(canh|data|blob|devtools):/.test(d.url) }));
-  own.setPermissionRequestHandler((_w, _p, cb) => cb(false));
-  own.setPermissionCheckHandler(() => false);
-  own.on('will-download', (e) => e.preventDefault());
+  lab.seal(own, /^(canh|data|blob|devtools):/);
 }
 
 // Một cửa sổ chụp dùng lại cho nhiều cảnh, tự đóng khi rảnh
@@ -127,9 +125,7 @@ async function getStage(electron) {
   clearTimeout(idle);
   if (stage && !stage.isDestroyed() && !stage.webContents.isCrashed()) return stage;
   const win = new electron.BrowserWindow({ show: false, width: 1080, height: 1080, frame: false, transparent: true, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, partition: PART, backgroundThrottling: false, disableDialogs: true, spellcheck: false } });
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  win.webContents.on('will-navigate', (e) => e.preventDefault());
-  win.webContents.setAudioMuted(true);
+  lab.sealWindow(win);
   win.webContents.setFrameRate(120);
   win.webContents.debugger.attach('1.3');
   stage = win;

@@ -18,6 +18,9 @@
     put('scale', c.scale, 100); put('posX', c.posX, 0); put('posY', c.posY, 0); put('rotation', c.rotation, 0); put('opacity', c.opacity, 100);
     put('blendMode', c.blendMode, 'normal'); put('strength', c.strength, 100); put('lut', c.lutName); put('motion', c.mg && c.mg.tpl); put('fadeIn', c.fadeIn, 0); put('fadeOut', c.fadeOut, 0);
     if (c.keyframes && c.keyframes.length) o.keyframes = c.keyframes.length;
+    if (c.behindPerson) o.behindPerson = true;
+    if (c.cutMask) o.cutMask = { kind: c.cutMask.kind, feather: c.cutMask.feather, invert: c.cutMask.invert, moc: (c.cutMask.kf || c.cutMask.p || []).length };
+    if (c.art) o.art = { kind: c.art.kind, style: c.art.style };
     if (c.stabilize) o.stabilize = (c.stab && c.stab.mode) || 'mid';
     return o;
   }
@@ -126,6 +129,19 @@
       review_scene: 'Xem thử cảnh',
       make_video: 'Dựng cả video',
       list_extras: 'Tra tab Mở rộng',
+      lab: { js: 'Chạy mã trong phòng AI', ffmpeg: 'Chạy FFmpeg trong phòng AI', import: 'Đưa tệp vào dự án' }[act.op] || 'Làm trong phòng AI',
+      view_media: 'Xem tư liệu',
+      review_draft: 'Xem bản nháp có tiếng',
+      job: 'Việc chạy nền',
+      reserve: 'Giữ chỗ trên dòng thời gian',
+      release: 'Thôi giữ chỗ',
+      variant: 'Đổi bản dựng',
+      compare_variants: 'So các bản dựng',
+      channel: 'Chọn kênh',
+      save_recipe: 'Lưu công thức',
+      apply_recipe: 'Dựng theo công thức',
+      learn_sample: 'Học video mẫu',
+      apply_sample: 'Dựng theo video mẫu',
       run_tool: `Chạy công cụ ${act.tool || ''}`
     };
     return map[t] || `Thực thi ${t}`;
@@ -344,6 +360,7 @@
     try {
     for (let i = 0; i < list.length; i++) {
       if (!list[i] || !list[i].type) continue;
+      if (typeof options.halted === 'function' && options.halted()) { logs.push('Đã dừng'); break; }
       const act = { ...list[i], ...(ready[i] || {}).set };
       const t = String(act.type).toLowerCase();
       unref(act);
@@ -515,7 +532,7 @@
       } else if (global.FrameLabBridgeScene && global.FrameLabBridgeScene.TYPES.has(t)) {
         // Tab Mở rộng: cảnh, dựng cả video, công cụ. Báo tiến độ lên thanh của Agent
         try {
-          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act) });
+          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act), who: options.agent, session: options.session || options.agent || 'Gemini', jobId: list.length === 1 ? options.jobId : '' });
         } catch (err) { fail(String((err && err.message) || err)); }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
@@ -655,7 +672,9 @@
               ...ctx.collectExportClips()
             };
             if (ctx.renderMotionClips) job.motionClips = await ctx.renderMotionClips(job);
-            const expRes = await api.exportTimeline(job);
+            // Xuất cũng là một việc nền: có phần trăm và nút dừng ở thanh tiêu đề
+            const expRes = ctx.jobs ? await ctx.jobs.start('Xuất video', (j) => { ctx.exporting = j; j.onStop(() => api.cancelExport()); return api.exportTimeline(job); }, { id: options.jobId || '', who: options.agent || 'Gemini' }).done.catch((err) => ({ ok: false, error: err.message })) : await api.exportTimeline(job);
+            ctx.exporting = null;
             if (expRes && expRes.ok) {
               artifacts.exports.push(expRes.outputPath);
               logs.push(`Đã xuất video thành công: ${expRes.outputPath}`);
@@ -695,8 +714,16 @@
       if (quiet) refreshAll();
     }
 
+    // AI khác đang giữ chỗ vừa bị sửa: trả lại cả loạt
+    const clash = ctx.room && options.session ? ctx.room.touching(beforeClipsSnapshot, state.clips || [], options.session) : null;
+    if (clash) {
+      state.clips = JSON.parse(JSON.stringify(beforeClipsSnapshot));
+      logs.push(`Đã trả lại như trước: ${clash.agent} đang giữ ${clash.what}. Sửa phần khác hoặc chờ`);
+      results.forEach((r) => { if (r.created || !r.ok || !r.items) { r.ok = false; delete r.created; r.msg = logs[logs.length - 1]; } });
+      refreshAll();
+    }
     const AiAuto = global.FrameLabAiAutomation || null;
-    const switchedProject = list.some((a) => a && /^(create|open)_project$/i.test(String(a.type || '')));
+    const switchedProject = list.some((a) => a && (/^(create|open)_project$/i.test(String(a.type || '')) || (a.type === 'variant' && a.op !== 'list')));
     const diff = AiAuto && !switchedProject ? AiAuto.computeTimelineDiff(beforeClipsSnapshot, state.clips || []) : { changed: false, summary: '' };
     if (diff.changed && typeof ctx.onGeminiDiffReady === 'function') {
       ctx.onGeminiDiffReady(beforeClipsSnapshot, diff, options.agent || 'Gemini');
@@ -1001,6 +1028,9 @@
       snap.agentVisual = status === 'paused_timeline' ? 'idle' : agentCtrl.getVisualState();
       snap.agentNote = agentNote(status, snap.resumeInSec);
       snap.guide = agentGuide(ctx.Catalog);
+      if (ctx.room) { snap.rev = ctx.room.sync(ctx.state); snap.reserved = ctx.room.held(); snap.sessions = ctx.room.sessions(); }
+      if (ctx.jobs) snap.jobs = ctx.jobs.list().slice(-12);
+      if (global.FrameLabLab) Object.assign(snap, global.FrameLabLab.stateOf());
       return snap;
     }
 
@@ -1012,6 +1042,36 @@
     function scheduleStatePublish(delay = 320) {
       clearTimeout(publishTimer);
       publishTimer = setTimeout(publishStateNow, delay);
+    }
+
+    // Phiên của AI gửi lệnh: Claude, Antigravity có mã riêng; Gemini Task ghi tệp thì chung một phiên theo tên
+    function whoOf(payload) {
+      const clean = global.FrameLabRoom ? global.FrameLabRoom.nameOf : (v, d) => v || d;
+      const agent = clean(payload && payload.agent, 'Gemini');
+      const session = String((payload && payload.session) || agent).replace(/[^\w .-]/g, '').slice(0, 40) || agent;
+      if (ctx.room) ctx.room.meet(session, agent);
+      return { agent, session };
+    }
+    const BACK = new Set(['lab', 'view_media', 'review_draft', 'gen_media', 'learn_sample']);
+    // Việc không đụng dòng thời gian thì chạy ngoài hàng đợi; trả true nếu đã nhận
+    function runAside({ id, payload }) {
+      const actions = Array.isArray(payload && payload.actions) ? payload.actions : (payload && payload.type ? [payload] : []);
+      const first = actions[0] || {};
+      const who = whoOf(payload);
+      const write = (result, extra = {}) => api.bridgeWriteResult(id, { ok: true, failed: result.ok ? 0 : 1, results: [result], logs: [result.msg || ''], look: payload && payload.look ? true : undefined, artifacts: { snapshots: [], exports: [] }, ...extra }).then(() => scheduleStatePublish(60));
+      if (actions.length !== 1) return false;
+      if (first.type === 'job' && ctx.jobs) {
+        const list = ctx.jobs.list();
+        const j = first.id ? list.find((x) => x.id === first.id) : null;
+        const done = first.op === 'stop' ? ctx.jobs.stop(first.id) : null;
+        write(first.id && !j ? { type: 'job', ok: false, msg: `Không có việc ${first.id}` } : { type: 'job', ok: true, msg: done === null ? '' : done ? 'Đã dừng' : 'Việc này đã xong từ trước', jobs: j ? [ctx.jobs.row(ctx.jobs.get(j.id))] : list });
+        return true;
+      }
+      if (!payload || !payload.background || !ctx.jobs || !BACK.has(first.type) || (first.type === 'lab' && first.op === 'import')) return false;
+      const job = ctx.jobs.start(describeAction(first), (j) => global.FrameLabLab.aside({ ...first }, { job: j, who: who.agent, ctx }), { id, who: who.agent });
+      scheduleStatePublish(30);
+      job.done.then((r) => write({ type: first.type, ok: true, ...r }), (err) => write({ type: first.type, ok: false, msg: err.message, ...(job.extra || {}) }));
+      return true;
     }
 
     async function processQueue() {
@@ -1032,13 +1092,19 @@
         showLiveBanner(lastStepText, false);
 
         const from = Date.now();
-        try {
+        const who = whoOf(payload);
+        const room = ctx.room;
+        const runIt = async () => {
+          // Dựa trên bản cũ thì trả bản mới cho AI tự làm lại, không sửa chồng lên việc của người khác
+          const no = room ? room.refuse(ctx.state, { session: who.session, rev: payload && payload.rev, actions }) : '';
+          if (no) { await api.bridgeWriteResult(id, { ok: false, stale: true, error: no, stateSummary: { ...fullState(), guide: undefined } }); return; }
           const res = await executeBridgeActions(ctx, actions, {
             stepDelayMs: payload && payload.stepDelayMs,
             atomic: Boolean(payload && payload.atomic),
             jobId: id,
             bridgeDir: job.bridgeDir || bridgeDir,
-            agent: payload && payload.agent === 'Claude' ? 'Claude' : 'Gemini',
+            agent: who.agent,
+            session: who.session,
             beforeStep: async (_idx, _total, act, ms) => {
               // Người dùng chen vào giữa chừng thì trả lại giao diện và mốc hoàn tác riêng cho họ
               if (agentCtrl.isPaused()) { if (ctx.batch) ctx.batch.end(); if (typeof ctx.renderTimeline === 'function') ctx.renderTimeline(); await agentCtrl.waitIfPaused(); if (ctx.batch) ctx.batch.begin('Agent'); }
@@ -1050,10 +1116,12 @@
               if (!agentCtrl.isPaused()) showLiveBanner(lastStepText, false);
             }
           });
+          if (room) room.sync(ctx.state, who.session);
           const stateSummary = fullState();
           await api.bridgePublishState(stateSummary);
           await api.bridgeWriteResult(id, {
             ok: true,
+            look: payload && payload.look ? true : undefined,
             failed: res.results.filter((r) => !r.ok).length,
             logs: res.logs,
             results: res.results,
@@ -1064,6 +1132,9 @@
             stateSummary: { ...stateSummary, guide: undefined }
           });
           publishAssets();
+        };
+        try {
+          if (room) await room.enter(who.session, runIt); else await runIt();
         } catch (err) {
           await api.bridgeWriteResult(id, {
             ok: false,
@@ -1113,6 +1184,7 @@
     }
 
     api.onBridgeCommand((cmdJob) => {
+      if (runAside(cmdJob)) return;
       queue.push(cmdJob);
       if (agentCtrl.isPaused()) {
         if (agentCtrl.getStatus() === 'paused_timeline') {

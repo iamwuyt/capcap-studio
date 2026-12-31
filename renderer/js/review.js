@@ -107,7 +107,7 @@
     for (const f of frames) {
       if (f.grid.top < 26 && f.grid.avg < 9) add('loi', 'khung_den', f.t, 'Khung hình đen');
       const boxes = f.layers.map((l) => ({ c: byId.get(l.clipId), b: boxOf({ cx: l.cx / f.W, cy: l.cy / f.H, w: l.w / f.W, h: l.h / f.H }) })).filter((x) => x.c);
-      const T = boxes.filter((x) => x.c.type === 'text');
+      const T = boxes.filter((x) => x.c.type === 'text' && !(x.c.art && x.c.art.kind === 'orbit'));
       T.forEach(({ c, b }, i) => {
         const name = `"${short(c.text)}"`;
         const h = b.y1 - b.y0;
@@ -130,7 +130,7 @@
           for (let y = 0.1 + h / 2; y <= 0.84 - h / 2; y += 0.03) { const d = f.grid.detail({ x0: b.x0, x1: b.x1, y0: y - h / 2, y1: y + h / 2 }); if (!best || d < best[1]) best = [y, d]; }
           note('chu_de_hinh', c, f, `Chữ ${name} nằm trên vùng nhiều chi tiết, có thể che chủ thể`, best && best[1] < f.grid.detail(b) * 0.6 ? moveTo(best[0]) : null);
         }
-        const ink = !c.mg && !c.bgColor && !(Number(c.strokeWidth) > 0.5) && !c.shadow && ['none', 'karaoke', undefined, ''].includes(c.captionAnim) ? colorOf(c.color) : null;
+        const ink = !c.mg && !c.art && !c.bgColor && !(Number(c.strokeWidth) > 0.5) && !c.shadow && ['none', 'karaoke', undefined, ''].includes(c.captionAnim) ? colorOf(c.color) : null;
         if (ink !== null && ratioOf(ink, f.grid.light(b)) < 2.4) note('kho_doc', c, f, `Chữ ${name} gần trùng màu nền, khó đọc`, { strokeWidth: 4, strokeColor: ink > 0.4 ? '#000000' : '#ffffff' });
         if (h / Math.max(1, String(c.text).split('\n').length) < 0.022) note('chu_nho', c, f, `Chữ ${name} quá nhỏ trên điện thoại`, { fontSize: Math.round((Number(c.fontSize) || 24) * 1.5) });
       });

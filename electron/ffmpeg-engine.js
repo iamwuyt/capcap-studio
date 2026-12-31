@@ -337,6 +337,7 @@ function getClipMotion(clip, T, view, isOverlay) {
   const kx = view.width / view.previewWidth;
   const ky = view.height / view.previewHeight;
   const blendOn = clip.blendEnabled !== false;
+  if (Number(clip.t0)) T = `(${T}+${num(clip.t0, 3)})`; // lớp người chỉ lấy một đoạn của clip gốc
   let x = keyframeExpr(clip, 'posX', T, (v) => v * kx);
   let y = keyframeExpr(clip, 'posY', T, (v) => v * ky);
   let scale = keyframeExpr(clip, 'scale', T, (v) => Math.max(1, v || 100) / 100);
@@ -397,7 +398,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const mask = motionFx.buildMaskFfmpegFilter(clip.mask, lw, lh);
   const rot = ((Number(clip.rotation) || 0) % 360 + 360) % 360;
   const freeRot = rot % 90 !== 0;
-  const needAlpha = Boolean(clip.hasAlpha || chroma || mask || freeRot || motion.spin || motion.opacity !== '1');
+  const needAlpha = Boolean(clip.hasAlpha || chroma || mask || clip.maskFile || freeRot || motion.spin || motion.opacity !== '1');
 
   const steadyFf = view.stab && view.stab[clip.id];
   const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
@@ -425,6 +426,12 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
       parts.push(`color=c=black:s=${lw}x${lh}:r=${fps}:d=1,format=gray,${mask},trim=end_frame=1,loop=loop=-1:size=1:start=0,setpts=N/${fps}/TB,trim=duration=${dur.toFixed(3)}[${key}m]`);
       parts.push(`[${al}][${key}m]blend=all_mode=multiply:eof_action=repeat[${key}k2]`);
       al = `${key}k2`;
+    }
+    if (clip.maskFile && view.addInput) {
+      // Mặt nạ vẽ tay: tệp trắng trong suốt, mỗi khung một hình; chỉ một khung thì đứng yên
+      parts.push(`[${view.addInput(['-i', clip.maskFile])}:v]format=rgba,alphaextract,format=gray,fps=${fps},scale=${lw}:${lh},setsar=1,tpad=stop_mode=clone:stop=-1,trim=duration=${dur.toFixed(3)},setpts=PTS-STARTPTS[${key}mf]`);
+      parts.push(`[${al}][${key}mf]blend=all_mode=multiply:eof_action=repeat[${key}k3]`);
+      al = `${key}k3`;
     }
     if (color.length) { parts.push(`[${cur}]${color.join(',')}[${key}c1]`); cur = `${key}c1`; }
     if (clip.lutPath) { pushLut(parts, cur, `${key}c2`, key, clip.lutPath, clip.lutIntensity); cur = `${key}c2`; }
@@ -486,7 +493,7 @@ function compositeLayer(parts, base, layer, clip, key, out, opts) {
 }
 
 // Lớp phủ (hạt rơi, khung, ánh sáng) dựng sẵn thành đoạn lặp, nằm trên toàn khung hình
-const loopsFor = (clip) => { const gr = adjust.grainOf(clip); return [...fxPack.loopsOf(clip.effect), ...(gr ? [fxPack.grainLoop(gr)] : [])]; };
+const loopsFor = (clip) => { if (clip.person) return []; const gr = adjust.grainOf(clip); return [...fxPack.loopsOf(clip.effect), ...(gr ? [fxPack.grainLoop(gr)] : [])]; };
 function pushOverlayLoop(parts, inLabel, clip, key, dur, startSec, view, out) {
   if (!view.addInput) return inLabel;
   const list = loopsFor(clip).map((x) => ({ ...x, file: view.fxFiles && view.fxFiles[x.key] })).filter((x) => x.file);
@@ -610,7 +617,8 @@ function buildExportCommand(job, srtPath = '') {
     if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', pic ? 'libvpx-vp9' : clip.alphaDecoder);
     if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', pic ? pic.filePath : clip.filePath);
     else if (pic) args.push('-ss', num(Math.max(0, pic.trimStart - 0.0005), 5), '-t', String(getSourceDuration(clip, dur)), '-i', pic.filePath);
-    else args.push('-ss', String(Math.max(0, Number(clip.trimStart) || 0)), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
+    // Lùi nửa mili giây: mốc cắt đã làm tròn không được bỏ mất đúng khung đang thấy ở bản xem trước
+    else args.push('-ss', num(Math.max(0, (Number(clip.trimStart) || 0) - (clip.type === 'audio' ? 0 : 0.0005)), 5), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
   const silence = (sec, label) => filterParts.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${sec.toFixed(3)},aformat=sample_fmts=fltp[${label}]`);
   const black = (sec, label) => filterParts.push(`color=c=black:s=${width}x${height}:r=${fps}:d=${sec.toFixed(3)},setsar=1,format=yuv420p,fps=${fps}[${label}]`);
