@@ -88,6 +88,15 @@ module.exports = ({ js, cmd, until, sleep, anh, openTab, openProject, makeProjec
       // Dời lớp ra ngoài phần đã tách rồi xuất: app tự tách nốt
       await cmd([{ type: 'update_clip', clipId: 'b1', start: 0, duration: 4 }]);
       await same('lop-sau-nguoi-keo-dai', [0.3, 3.6]);
+      // Đang phát: lớp người và hình gốc là hai trình phát, lệch nhau thì khối cam rộng ra
+      if (!that) {
+        await js(`(() => { const x = FrameLabTools.context(); x.select(null); x.seek(0.2); document.getElementById('btnPlayPause').click(); })();0`);
+        await sleep(900);
+        const wide = await js(`(async () => { const k = document.getElementById('previewCanvas'); const out = []; for (let n = 0; n < 12; n++) { await new Promise((r) => setTimeout(r, 90)); const st = FrameLabTools.context().state; const d = k.getContext('2d').getImageData(0, Math.round(k.height * 0.9), k.width, 1).data; let c = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 165 && d[i] > d[i + 2] + 60) c++; const e = FrameLabTools.context().evalKeys(st.clips.find((q) => q.id === 'v1'), st.currentTime); out.push(c - (150 / 360) * k.width * e.scale / 100); } return [FrameLabTools.context().state.isPlaying, out.map((v) => Math.round(v))]; })()`);
+        await js(`FrameLabTools.context().pause();0`);
+        console.log(`    khi phát: khối người rộng thêm (px trên khung 540): lệch ${wide[1].join(' ')}`);
+        assert(wide[0], 'Phải đang phát');
+      }
       const cut = (await clips()).find((x) => x.id === 'v1').matte;
       assert(cut.length > 1 && cut.slice(1).reduce((n, q) => n + q.dur, 0) < 3.4, `Chỉ tách phần còn thiếu: ${JSON.stringify(cut)}`);
       await js(`(() => { const c = FrameLabTools.context(); c.select('b1'); c.refresh(); })();0`);
