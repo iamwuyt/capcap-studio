@@ -52,6 +52,13 @@
     return exact.length ? exact : run(plain, want.map(plain));
   }
 
+  // Bài nằm trên kho GitHub mà chưa có trong thư mục Kho chung; Windows không phân biệt hoa thường
+  const relOf = (a) => `${a.folder ? `${a.folder.split(' · ').join('/')}/` : ''}${a.name}`.normalize('NFC').toLowerCase();
+  function farSongs(songs, assets) {
+    const here = new Set((assets || []).filter((a) => a.category === 'audio').map(relOf));
+    return (songs || []).filter((s) => !here.has(String(s.rel).normalize('NFC').toLowerCase()));
+  }
+
   const view = { q: '', shown: PAGE, cat: '' };
   let typing = 0;
 
@@ -65,7 +72,7 @@
       return `<div class="bgm-row ${on ? 'playing' : ''}" ${id}>
         <button type="button" class="bgm-play-btn" data-shared-play title="Nghe thử"><em class="ic ic-${on ? 'stop' : 'play'}"></em></button>
         <div class="bgm-meta"><div class="bgm-title" title="${title}">${title}</div>${a.folder ? `<div class="bgm-sub">${esc(a.folder)}</div>` : ''}</div>
-        ${del}<button type="button" class="bgm-add-btn" data-shared-use title="Thêm tại kim phát"><em class="ic ic-plus"></em></button></div>`;
+        ${a.far ? `<i class="far-get" title="Tải về">${o.busy(a.key) || '<em class="ic ic-bb"></em>'}</i>` : del}<button type="button" class="bgm-add-btn" data-shared-use title="Thêm tại kim phát"><em class="ic ic-plus"></em></button></div>`;
     }
     if (a.type === 'font') return `<div role="button" tabindex="0" class="font-card" ${id}><span class="font-sample-pill" ${a.face ? `data-lazy-font="${esc(a.name)}" style="font-family:'${esc(a.face)}',sans-serif;"` : ''}>${a.face ? esc(a.name) : title}</span>${a.far ? `<i class="far-get">${o.busy(a.key) || '<em class="ic ic-bb"></em>'}</i>` : del}</div>`;
     const pic = a.thumb ? `<img class="motion-demo" loading="lazy" draggable="false" alt="" src="${esc(a.thumb)}" />`
@@ -100,7 +107,7 @@
         <button type="button" class="btn-secondary" id="btnSharedOpenDir" title="Mở thư mục kho chung trên máy">Thư mục</button>
       </div>
       <div class="shared-cats">${CATEGORIES.map((c) => `<button type="button" class="shared-cat-chip ${cat === c.id ? 'active' : ''} ${c.id === 'all' || has.has(c.id) ? '' : 'none'}" data-scat="${c.id}">${c.label}</button>`).join('')}</div>
-      ${o.bulk || (far && ['font', 'motion'].includes(cat)) ? `<button type="button" class="btn-secondary" id="btnSharedBulk">${o.bulk ? `Dừng ${o.bulk.done}/${o.bulk.total}` : `Tải hết ${far} mục về máy`}</button>` : ''}
+      ${o.bulk || (far && ['font', 'motion', 'audio'].includes(cat)) ? `<button type="button" class="btn-secondary" id="btnSharedBulk">${o.bulk ? `Dừng ${o.bulk.done}/${o.bulk.total}` : `Tải hết ${far} mục về máy`}</button>` : ''}
       <div class="shared-list">${body}</div>`;
     if (keep) keep.scrollTop = top;
 
@@ -132,6 +139,7 @@
       }
       card.addEventListener('click', (e) => {
         if (e.target.closest('[data-shared-del]')) return o.onRemove(a);
+        if (a.song && !e.target.closest('[data-shared-use]')) return o.onFarSong(a, Boolean(e.target.closest('[data-shared-play]')));
         if (e.target.closest('[data-shared-play]')) return o.onPlay(a.key, fileUrl(a.filePath));
         if (a.type !== 'audio' || e.target.closest('[data-shared-use]')) o.onImportAsset(a);
       });
@@ -142,7 +150,7 @@
     el.querySelectorAll('video:not([poster])').forEach((v) => look.observe(v));
   }
 
-  const exported = { CATEGORIES, classifyAsset, filterAssets, searchAssets, titleOf, renderSharedPanel, view };
+  const exported = { CATEGORIES, classifyAsset, filterAssets, searchAssets, titleOf, farSongs, fileUrl, renderSharedPanel, view };
   if (typeof module !== 'undefined' && module.exports) module.exports = exported;
   else root.FrameLabSharedAssets = exported;
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -5153,3 +5153,4 @@ img.motion-demo { object-fit: contain; display: block; }
 .ai-ed-q button:hover { border-color: var(--cyan); }
 .ai-ed-q button.active { border-color: var(--cyan); background: var(--cyan-soft); color: var(--cyan); }
 .ai-ed-ask button:disabled { opacity: 0.6; cursor: default; }
+.bgm-row .far-get { position: static; flex: none; cursor: pointer; }

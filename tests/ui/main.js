@@ -1416,8 +1416,8 @@ const tests = [
     assert(ids.length >= 14, String(ids.length));
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
-      const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (/^(film|xuong|phong-cach|may-chu|threads|anh-tinh-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/capcap-studio'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page], .ext-form [data-copy]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
+      if (/^(film|xuong|phong-cach|may-chu|threads|anh-tinh-nang|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/capcap-studio'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
     }
@@ -1742,7 +1742,7 @@ const tests = [
       await until(() => js(`FrameLabLibraryPanel.mine.items.length === 2`), 'danh sách nhạc');
       await openTab('audio');
       await js(`FrameLabLibraryPanel.view.audioTab = 'music'; document.querySelector('[data-audiosub="music"]').click();0`);
-      await until(() => js(`[...document.querySelectorAll('.lib-group h4')].some((h) => h.textContent === 'Của bạn')`), 'nhóm Của bạn');
+      await until(() => js(`[...document.querySelectorAll('.lib-group h4')].some((h) => h.textContent === 'Kho chung')`), 'nhóm Kho chung');
       await anh('nhac-cua-ban');
       const r = await cmd([{ type: 'search_assets', query: 'xuan ve', kind: 'music' }, { type: 'add_clip', asset: 'Xuân về bản làng', kind: 'music', start: 0 }]);
       assert(r.ok && r.results[0].items[0].id === 'nhac:Tết/Xuân về bản làng.mp3' && r.results[1].ok, JSON.stringify(r.results).slice(0, 400));
@@ -1750,13 +1750,29 @@ const tests = [
       assert(c.type === 'audio' && c.filePath === path.join(DRAFT, 'Kho-chung', 'audio', 'Tết', 'Xuân về bản làng.mp3') && gets === 1, JSON.stringify(c));
       await js(`document.querySelector('[data-add="nhac:Lofi/Mưa đêm.mp3"]').click();0`);
       await until(() => js(`FrameLabTools.context().state.clips.length === 2`), 'bấm thêm bài');
+      // Tệp phương tiện > Kho chung: bài chưa tải có dấu tải về, tải rồi chỉ hiện một lần
+      songs = [...songs, row('Lofi/Nắng sớm.mp3')];
+      await js(`document.getElementById('btnTestKhoRieng').click();0`);
+      await until(() => js(`FrameLabLibraryPanel.mine.items.length === 3`), 'thêm bài trên kho');
+      await openTab('media');
+      await js(`document.querySelector('[data-msub="shared"]').click();0`);
+      await until(() => js(`Boolean(document.querySelector('[data-scat="audio"]'))`), 'mở Kho chung');
+      await js(`document.querySelector('[data-scat="audio"]').click();0`);
+      const list = () => js(`[...document.querySelectorAll('.shared-list .bgm-row')].map((x) => [x.querySelector('.bgm-title').textContent, Boolean(x.querySelector('.far-get'))])`);
+      const seen = await until(async () => { const l = await list(); return l.some((x) => x[1]) && l; }, 'bài còn trên kho');
+      assert.deepStrictEqual(seen.filter((x) => /Nắng sớm|Mưa đêm|Xuân về/.test(x[0])).map((x) => x.join()).sort(), ['Mưa đêm,false', 'Nắng sớm,true', 'Xuân về bản làng,false'], JSON.stringify(seen));
+      await anh('kho-chung-nhac');
+      await js(`document.querySelector('.shared-list .far-get').click();0`);
+      await until(async () => { const l = (await list()).filter((x) => x[0] === 'Nắng sớm'); return l.length === 1 && !l[0][1]; }, 'tải xong chỉ hiện một lần');
+      assert(gets === 3 && await js(`FrameLabTools.context().state.clips.length === 2`), 'Bấm dấu tải chỉ tải về');
+      await openTab('audio');
       nextOpen = path.join(TMP, 'Nhac moi');
       fs.mkdirSync(nextOpen, { recursive: true });
       fs.copyFileSync(file('tone.wav'), path.join(nextOpen, 'tone.wav'));
       await js(`document.querySelector('[data-nhac="folder"]').click();0`);
       await until(() => js(`(document.querySelector('[data-nhac="stop"]') || {}).textContent === 'Đang đưa lên 40%'`), 'tiến độ');
       await anh('nhac-dang-dua-len');
-      await until(() => js(`document.querySelector('.mine-dir span').textContent === 'Nhạc của bạn · 3 bài'`), 'đưa xong');
+      await until(() => js(`document.querySelector('.mine-dir span').textContent === 'Kho chung · 4 bài'`), 'đưa xong');
       assert(sent.length === 1 && sent[0].rel === 'Nhac moi/tone.wav' && sent[0].duration > 0.9, JSON.stringify(sent));
     } finally { Object.assign(Cloud, keep); nextOpen = null; await js(`framelabAPI.saveConfig({ khoRepo: '', githubToken: '' }); FrameLabLibraryPanel.setMine([]);0`); }
   }],

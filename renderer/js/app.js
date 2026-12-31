@@ -1325,7 +1325,7 @@
     if (!res || (fresh && LibraryPanel.mine.sync)) return;
     LibraryPanel.setMine(res);
     if (geminiBridgeCtrl) geminiBridgeCtrl.publishAssets();
-    if (state.activeTab === 'audio') renderMediaPanel();
+    if (['audio', 'media'].includes(state.activeTab)) renderMediaPanel();
   }
   // Bài còn trên kho thì tải về Kho chung rồi mới nghe hoặc thêm
   async function mineFile(item) {
@@ -7039,7 +7039,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const fonts = Fonts.shown().filter((f) => f.cat === MINE).map((f) => ({ key: `font:${f.id}`, name: f.id, category: 'font', type: 'font', fontId: f.id, face: f.face || '', far: Boolean(f.remote), remote: f.remote }));
     const motions = localMotions.map((m) => ({ key: `motion:${m.id}`, name: m.name, category: 'motion', type: 'video', motionId: m.id, poster: m.thumb, preview: m.preview }));
     const far = remoteMotions.filter((x) => !localMotions.some((m) => m.id === x.id)).map((x) => ({ key: `motion:${x.id}`, name: x.name, category: 'motion', type: 'video', motionId: x.id, thumb: x.thumb, far: true }));
-    return [...files, ...fonts, ...motions, ...far];
+    const songs = SharedAssetsMod.farSongs(LibraryPanel.mine.items, state.sharedAssets).map((x) => ({ key: x.id, name: x.name, folder: x.by, category: 'audio', type: 'audio', song: x, far: true }));
+    return [...files, ...songs, ...fonts, ...motions, ...far];
   }
   function renderSharedAssets() {
     const box = $('sharedAssetsMount');
@@ -7048,7 +7049,12 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       assets: sharedItems(),
       activeCat: state.sharedAssetCat,
       bulk: sharedBulk,
-      busy: (key) => (remoteBusy.has(key.slice(7)) ? `${remoteBusy.get(key.slice(7))}%` : ''),
+      // Bấm vào bài còn trên kho: tải về; bấm nút nghe thì tải xong phát luôn
+      onFarSong: async (a, play) => {
+        const file = await takeSong(a.song);
+        if (file && play) LibraryPanel.togglePreview(file, SharedAssetsMod.fileUrl(file), renderSharedAssets);
+      },
+      busy: (key) => (key.startsWith('nhac:') ? (remoteBusy.has(key) ? '...' : '') : remoteBusy.has(key.slice(7)) ? `${remoteBusy.get(key.slice(7))}%` : ''),
       playing: LibraryPanel.playingId,
       onPlay: (key, url) => LibraryPanel.togglePreview(key, url, renderSharedAssets),
       onFonts: (el) => el.querySelectorAll('[data-lazy-font]').forEach((x) => lazyFonts.observe(x)),
@@ -7080,8 +7086,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         for (const a of list) {
           renderSharedAssets();
           if (job.stop) break;
-          const res = await (a.fontId ? api.privateKho.font(a.remote) : api.privateKho.motion(a.motionId)).catch((err) => ({ ok: false, error: err.message }));
-          if (res.ok) { if (a.fontId) Fonts.setMine(res.fonts); else localMotions = res.items; job.done += 1; } else { bad = res.error; if (!navigator.onLine || /Mã truy cập|kết nối/.test(bad)) break; }
+          const res = await (a.song ? api.music.get(a.song.rel) : a.fontId ? api.privateKho.font(a.remote) : api.privateKho.motion(a.motionId)).catch((err) => ({ ok: false, error: err.message }));
+          if (res.ok) { if (a.song) await refreshSharedAssetsList(); else if (a.fontId) Fonts.setMine(res.fonts); else localMotions = res.items; job.done += 1; } else { bad = res.error; if (!navigator.onLine || /Mã truy cập|kết nối/.test(bad)) break; }
         }
         sharedBulk = null;
         renderMediaPanel();
@@ -7090,7 +7096,15 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
   }
 
+  // Tải một bài từ kho GitHub về Kho chung, bấm dồn dập cũng chỉ tải một lần
+  async function takeSong(song) {
+    if (remoteBusy.has(song.id)) return '';
+    remoteBusy.set(song.id, 0);
+    renderSharedAssets();
+    try { return await mineFile(song); } finally { remoteBusy.delete(song.id); await refreshSharedAssetsList(); }
+  }
   async function useSharedAsset(a) {
+    if (a.song) { const filePath = await takeSong(a.song); if (filePath) await useSharedAsset({ name: filePath.split(/[\\/]/).pop(), filePath, type: 'audio', category: 'audio' }); return; }
     if (a.fontId) return pickFont(a.fontId, document.querySelector(`[data-shared="${CSS.escape(a.key)}"]`));
     if (a.motionId) return a.far ? takeRemoteMotion(a.motionId) : placeLocalMotion(a.motionId);
     if (a.type === 'font') {

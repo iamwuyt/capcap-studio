@@ -10,7 +10,7 @@
   const thumbUrl = (item) => assetUrl(item).replace(/\.webm$/, '.webp');
   const LISTS = { music: [...Library.MUSIC, ...Kho.MUSIC], sfx: [...Library.SFX, ...Kho.SFX], sticker: [...Library.STICKERS, ...Kho.STICKERS], animated: Kho.ANIMATED };
   // Nhạc trong kho riêng của người dùng: { items, sync }
-  const MINE = 'Của bạn';
+  const MINE = 'Kho chung';
   const mine = { items: [], sync: null };
   function setMine(songs) {
     mine.items = songs.map((s) => { const parts = s.rel.split('/'); const last = parts.pop(); return { id: `nhac:${s.rel}`, rel: s.rel, name: s.name || last.replace(/\.[^.]+$/, '').replace(/[_\s]+/g, ' ').trim() || last, cat: MINE, by: s.cat || parts.join(' · ') || 'Kho riêng', duration: s.duration, size: s.size }; });
@@ -61,7 +61,7 @@
       <input type="text" class="text-input" data-lib-q="${key}" placeholder="Tìm..." value="${esc(view.q[key])}" />
       <select class="select-input" data-lib-cat>${[ALL, ...cats].map((c) => `<option ${c === cur ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select>
     </div>`;
-  const mineBar = () => `<div class="mine-dir"><span>Nhạc của bạn${mine.items.length ? ` · ${mine.items.length} bài` : ''}</span>${mine.sync ? `<button type="button" class="btn-secondary" data-nhac="stop" title="Bấm để dừng">Đang đưa lên ${mine.sync.percent}%</button>` : '<button type="button" class="btn-secondary" data-nhac="files" title="Đưa tệp nhạc lên kho riêng">+ Tệp</button><button type="button" class="btn-secondary" data-nhac="folder" title="Đưa cả thư mục nhạc lên kho riêng">+ Thư mục</button>'}</div>`;
+  const mineBar = () => `<div class="mine-dir"><span>Kho chung${mine.items.length ? ` · ${mine.items.length} bài` : ''}</span>${mine.sync ? `<button type="button" class="btn-secondary" data-nhac="stop" title="Bấm để dừng">Đang đưa lên ${mine.sync.percent}%</button>` : '<button type="button" class="btn-secondary" data-nhac="files" title="Đưa tệp nhạc lên kho riêng">+ Tệp</button><button type="button" class="btn-secondary" data-nhac="folder" title="Đưa cả thư mục nhạc lên kho riêng">+ Thư mục</button>'}</div>`;
   let typing = 0;
   function bindBar(box, ctx, setCat) {
     box.querySelector('[data-lib-cat]').addEventListener('change', (e) => { setCat(e.target.value); ctx.rerender(); });

@@ -355,6 +355,10 @@ module.exports = (T) => {
       assert(!(await one({ type: 'apply_sample', media: ['mv'] })).ok);
     }],
     ['Sổ tay, kỹ năng GitHub: chỉ hiện tên, xem rồi mới bật, AI nhận kèm lời cảnh báo', async () => {
+      await js(`FrameLabTools.context().openTab('ext'); FrameLabExt.open(''); FrameLabExt.view.g = 'ai'; FrameLabTools.context().rerender(); 0`);
+      assert.strictEqual(await js(`document.querySelectorAll('[data-ext]').length`), 7);
+      await anh('the-cho-ai');
+      await js(`FrameLabExt.view.g = ''; 0`);
       await card('so-tay');
       assert(await js(`document.querySelectorAll('.ai-rows [data-copy]').length`) >= 6 && !(await js(`document.querySelector('.ext-form').textContent`)).includes('MeshPhysical'));
       await anh('so-tay');
