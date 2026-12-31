@@ -221,7 +221,7 @@ module.exports = async function runRegression({ rootDir, ffmpegEngine, aiService
     console.log('  OK 17C: thoat HTML va lam sach du lieu du an');
 
     const pkg = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-    assert.strictEqual(pkg.updateRepo, 'iamwuyt/capcap-studio');
+    assert.strictEqual(pkg.updateRepo, 'iamwuyt/framelab');
     assert.strictEqual(pkg.devDependencies.electron, '^32.2.5');
     assert.strictEqual(pkg.devDependencies['electron-builder'], '^25.1.8');
     assert.strictEqual(pkg.build.win.signAndEditExecutable, true, 'Tắt cờ này thì .exe mất logo FrameLab');

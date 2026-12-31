@@ -142,7 +142,7 @@ function createWindow() {
     minHeight: 680,
     frame: false,
     backgroundColor: '#121214',
-    title: 'FrameLab',
+    title: 'FrameLab Studio',
     icon: fs.existsSync(iconPath) ? iconPath : pngIconPath,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
@@ -279,7 +279,7 @@ ipcMain.handle('screen:list-sources', async () => {
     name: s.name,
     isScreen: s.id.startsWith('screen:'),
     thumbnail: s.thumbnail ? s.thumbnail.toDataURL() : ''
-  })).filter((s) => s.isScreen || !/^(FrameLab|Đang ghi|Chọn vùng)$/.test(s.name));
+  })).filter((s) => s.isScreen || !/^(FrameLab( Studio)?|Đang ghi|Chọn vùng)$/.test(s.name));
 });
 
 const mediaCacheDir = () => homeDirs().cache;

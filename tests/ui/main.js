@@ -1417,7 +1417,7 @@ const tests = [
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
       const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (/^(film|xuong|phong-cach|may-chu|threads|anh-tinh-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/capcap-studio'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      if (/^(film|xuong|phong-cach|may-chu|threads|anh-tinh-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
     }
