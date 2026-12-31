@@ -1483,7 +1483,9 @@
     if (!m) return;
     if (state.isPlaying) togglePlay();
     stopSourcePreviewPlayback();
+    if (state.previewMediaId && state.previewMediaId !== m.id) closeElement(state.previewMediaId);
     state.previewMediaId = m.id;
+    openElement(m.id);
     state.selectedMediaId = m.id;
     state.lastFocusZone = 'media';
     const typeLabel = m.type === 'image' ? 'Hình ảnh' : m.type === 'video' ? 'Video' : 'Âm thanh';
@@ -1498,6 +1500,7 @@
   function exitSourcePreview(silent = false) {
     if (!state.previewMediaId) return;
     stopSourcePreviewPlayback();
+    closeElement(state.previewMediaId);
     state.previewMediaId = null;
     const hdr = $('playerHeaderTitle');
     if (hdr) hdr.textContent = 'Trình phát';
@@ -1600,27 +1603,64 @@
       const img = new Image();
       img.onload = () => renderPreview();
       img.onerror = () => { if (state.mediaElements.get(item.id) === img) checkLost(item); };
-      img.src = url;
       state.mediaElements.set(item.id, img);
-    } else if (item.type === 'video') {
-      const vid = document.createElement('video');
-      vid.preload = 'auto';
-      vid.muted = false;
-      vid.playsInline = true;
-      vid.addEventListener('loadeddata', () => { if (!state.isPlaying) renderPreview(); });
-      vid.addEventListener('seeked', () => { if (!state.isPlaying) renderPreview(); });
-      const live = () => state.mediaElements.get(item.id) === vid;
-      vid.addEventListener('error', () => { if (live()) mediaUnplayable(item); });
-      vid.addEventListener('loadedmetadata', () => { if (live() && !vid.videoWidth) mediaUnplayable(item); });
-      vid.src = url;
-      state.mediaElements.set(item.id, vid);
-    } else if (item.type === 'audio') {
-      const aud = document.createElement('audio');
-      aud.preload = 'auto';
-      aud.addEventListener('error', () => { if (state.mediaElements.get(item.id) === aud) mediaUnplayable(item); });
-      aud.src = url;
-      state.mediaElements.set(item.id, aud);
+      // Khung xem cao nhất 1920 điểm: ảnh máy ảnh vài chục triệu điểm chỉ làm khựng lúc giải mã. Xuất vẫn lấy ảnh gốc
+      const px = (Number(item.width) || 0) * (Number(item.height) || 0);
+      if ((!px || px > 8e6) && item.filePath && !/\.(gif|svg|apng)$/i.test(item.filePath || item.name || '')) {
+        Pro.smallImage(url, 2880, 0.94).then((b) => {
+          if (state.mediaElements.get(item.id) !== img) return;
+          if (!b) { img.src = url; return; }
+          const u = URL.createObjectURL(b);
+          img.addEventListener('load', () => URL.revokeObjectURL(u), { once: true });
+          img.src = u;
+        });
+      } else img.src = url;
+    } else if (item.type === 'video' || item.type === 'audio') {
+      const el = document.createElement(item.type);
+      const live = () => state.mediaElements.get(item.id) === el;
+      el.preload = 'metadata';
+      el.playsInline = true;
+      if (item.type === 'video') {
+        el.addEventListener('loadeddata', () => { if (!state.isPlaying) renderPreview(); });
+        el.addEventListener('seeked', () => { if (!state.isPlaying) renderPreview(); });
+        el.addEventListener('loadedmetadata', () => { if (live() && !el.videoWidth) mediaUnplayable(item); });
+      }
+      el.addEventListener('error', () => { if (live() && el.getAttribute('src')) mediaUnplayable(item); });
+      state.mediaElements.set(item.id, el);
+      tryLine.push({ item, el, url });
+      tryNext();
     }
+  }
+
+  // Mỗi trình phát đang mở giữ hẳn một bộ giải mã và vùng nhớ khung hình, nên tệp trong kho chỉ được mở lần lượt
+  // để biết có đọc được không rồi đóng ngay; chỉ tệp đang xem trước mới được mở lâu
+  const tryLine = [];
+  let trying = 0;
+  async function tryNext() {
+    if (trying >= 2 || !tryLine.length) return;
+    const { item, el, url } = tryLine.shift();
+    trying++;
+    if (state.mediaElements.get(item.id) === el && !el.getAttribute('src')) {
+      await new Promise((done) => {
+        const timer = setTimeout(done, 5000);
+        for (const ev of ['loadeddata', 'error']) el.addEventListener(ev, () => { clearTimeout(timer); done(); }, { once: true });
+        el.src = url;
+      });
+      if (state.previewMediaId !== item.id) releaseElement(el);
+    }
+    trying--;
+    tryNext();
+  }
+  function openElement(id) {
+    const el = state.mediaElements.get(id);
+    const m = state.mediaLibrary.find((x) => x.id === id);
+    if (!(el instanceof HTMLMediaElement) || !m) return;
+    el.preload = 'auto';
+    if (!el.getAttribute('src')) el.src = m.filePath ? toFileUrl(m.proxyPath || m.filePath) : m.objectUrl;
+  }
+  function closeElement(id) {
+    const el = state.mediaElements.get(id);
+    if (el instanceof HTMLMediaElement) { el.preload = 'metadata'; releaseElement(el); }
   }
 
   let activeInternalDragMediaId = null;
@@ -1848,6 +1888,7 @@
     proxyTried.add(item.id);
     // Làm lần lượt từng tệp để không chiếm hết máy
     proxyLine = proxyLine.then(async () => {
+      await whenStopped();
       if (!state.mediaLibrary.includes(item)) return;
       const pr = await api.generateProxy({ sourcePath: item.filePath, force: true });
       if (!pr || !pr.ok || !pr.created || !pr.proxyPath || !state.mediaLibrary.includes(item)) return;
@@ -2184,11 +2225,9 @@
               const isUsed = state.clips.some((c) => c.mediaId === m.id);
               const isSel = state.previewMediaId === m.id || state.mediaPicked.includes(m.id);
               const srcUrl = getMediaSrc(m);
-              const cachedFrames = m.type === 'video' ? Pro.getThumbnailStrip(m.id, { ...m, url: srcUrl }, state.mediaElements.get(m.id), () => { if (state.activeTab === 'media') renderMediaPanel(); }) : null;
-              const thumbInner = m.type === 'image'
-                ? `<img draggable="false" src="${escapeHtml(srcUrl)}" />`
-                : (cachedFrames && cachedFrames.length > 0
-                  ? `<img draggable="false" src="${cachedFrames[0]}" />`
+              const cachedFrames = m.type !== 'audio' ? Pro.getThumbnailStrip(m.id, { ...m, url: srcUrl }, state.mediaElements.get(m.id), () => { if (state.activeTab === 'media') renderMediaPanel(); }) : null;
+              const thumbInner = (cachedFrames && cachedFrames.length > 0
+                  ? `<img draggable="false" src="${escapeHtml(cachedFrames[0])}" />`
                   : `<span style="color:var(--cyan);font-weight:600;font-size:11px;">${escapeHtml(String(m.type).toUpperCase())}</span>`);
               return `
               <div class="media-card ${isSel ? 'selected' : ''}" data-mid="${escapeHtml(m.id)}" draggable="true" title="Bấm để xem trước · Giữ Shift hoặc quét chuột để chọn nhiều">
@@ -5259,7 +5298,7 @@
     if (clip._frame) return clip._frame;
     if (clip.person && clip.type !== 'video') return Lop.img(clip.filePath);
     if (clip.type !== 'video') { const job = clip.type === 'image' ? picJob(clip) : null; return (job && job.img) || state.mediaElements.get(clip.mediaId); }
-    return getPlayback().get(clip.id) || getPlayback().ensure(playVideo(clip)) || state.mediaElements.get(clip.mediaId);
+    return getPlayback().get(clip.id) || getPlayback().ensure(playVideo(clip));
   }
 
   // Clip V1 có chuyển tiếp thuộc gói mở rộng và nối liền clip trước: trả về clip trước cùng số khung chuyển
@@ -5775,6 +5814,22 @@
     }
   }
 
+  // Ảnh sắp tới lượt thì giải mã trước, không để dồn vào đúng khung hình đầu tiên của nó
+  let warmAt = 0;
+  const warmed = new Map();
+  function warmImages() {
+    const now = performance.now();
+    if (now - warmAt < 250) return;
+    warmAt = now;
+    for (const c of getFlatClips()) {
+      if (c.type !== 'image' || c.disabled || c.start < state.currentTime || c.start > state.currentTime + 1.5) continue;
+      const el = state.mediaElements.get(c.mediaId);
+      if (!(el instanceof HTMLImageElement) || !el.naturalWidth || now - (warmed.get(c.mediaId) || -9999) < 4000) continue;
+      warmed.set(c.mediaId, now);
+      el.decode().catch(() => {});
+    }
+  }
+
   async function startPlaybackLoop() {
     const total = getTotalDuration();
     if (state.currentTime >= total) state.currentTime = 0;
@@ -5806,6 +5861,7 @@
         return;
       }
       engine.syncPlaying(state.currentTime);
+      warmImages();
       updatePlayheadUI();
       // Máy yếu thì vẽ cách một nhịp, kim phát và tiếng vẫn chạy đều
       skip = cost > 14 && !skip;
@@ -7954,6 +8010,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       selectedAll: getSelectedClips,
       select: (id) => { state.selectedClipId = id; },
       seek: (t) => { state.currentTime = Math.max(0, t); updatePlayheadUI(); renderPreview(); },
+      players: () => getPlayback().size(),
       total: getTotalDuration,
       clock: formatMmSs,
       hasAi: () => getAiCandidates('script').length > 0,
@@ -7968,7 +8025,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       freeOverlay: freeOverlayTrack,
       captionsFrom: async (clip, segments) => { const n = await placeCaptions(clip, segments); refreshAll(); return n; },
       openTab: (tab) => setActiveTab(tab),
-      mediaThumb: (m, redo) => (m.type === 'image' ? getMediaSrc(m) : ((m.type === 'video' && Pro.getThumbnailStrip(m.id, { ...m, url: getMediaSrc(m) }, state.mediaElements.get(m.id), redo)) || [])[0] || ''),
+      mediaThumb: (m, redo) => (((m.type !== 'audio' && Pro.getThumbnailStrip(m.id, { ...m, url: getMediaSrc(m) }, state.mediaElements.get(m.id), redo)) || [])[0] || ''),
       addAtPlayhead: (m) => { const clip = placeClip(m, state.currentTime, m.duration, m.type === 'audio' ? null : freeOverlayTrack(state.currentTime, m.duration)); state.selectedClipId = clip.id; refreshAll(); },
       setSetting: (k, val) => { state.settings[k] = val; api.saveConfig({ settings: state.settings }).catch(() => {}); },
       showList: (key, view) => { Object.assign(listView[key], view); },

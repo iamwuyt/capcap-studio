@@ -127,6 +127,23 @@ const media = [
 ];
 
 const tests = [
+  ['Kho nhiều video: mở dự án xong không giữ trình phát nào của kho, xem trước vẫn chạy rồi đóng lại, timeline chỉ giữ vài trình phát', async () => {
+    const lib = Array.from({ length: 12 }, (_, i) => ({ ...media[0], id: `kv${i}` }));
+    const line = lib.map((m, i) => ({ ...video, id: `kc${i}`, mediaId: m.id, start: i * 2 }));
+    await openProject(makeProject('RAM', line, lib));
+    const open = () => js(`[...FrameLabTools.context().state.mediaElements.values()].filter((e) => e.getAttribute('src')).length`);
+    for (let i = 0; i < 40 && await open(); i++) await sleep(250);
+    assert.strictEqual(await open(), 0, 'Tệp trong kho phải đóng sau khi thử');
+    await js(`document.querySelector('[data-mid="kv3"]').click();0`);
+    await sleep(900);
+    assert.strictEqual(await open(), 1);
+    assert(await js(`FrameLabTools.context().state.mediaElements.get('kv3').readyState >= 2`), 'Xem trước phải có hình');
+    await js(`document.getElementById('btnExitSourcePreview').click();0`);
+    assert.strictEqual(await open(), 0, 'Thoát xem trước thì đóng');
+    for (let i = 0; i < 12; i++) { await js(`FrameLabTools.context().seek(${i * 2 + 0.5});0`); await sleep(120); }
+    const n = await js(`FrameLabTools.context().players()`);
+    assert(n <= 4, `Đang giữ ${n} trình phát`);
+  }],
   ['Thư mục kiểu cũ được xếp lại khi mở app, dự án cũ mở ra đủ tệp, lệnh dùng đường dẫn cũ vẫn chạy', async () => {
     const names = fs.readdirSync(DRAFT);
     for (const n of ['_library', '_shared_assets', '_media_cache', 'DU_AN_CU']) assert(!names.includes(n), `Còn thư mục cũ ${n}`);
@@ -1062,7 +1079,7 @@ const tests = [
     await until(async () => await high('cg', 0, 0.4) > 0.5 && await high('co', 0, 0.4) > 0.5, 'sóng thật', 15000);
     assert(await high('cg', 0.6, 0.95) < 0.2, 'Đoạn nhỏ tiếng phải có sóng thấp');
     await until(() => js(`document.querySelector('[data-clip-id="cx"]').classList.contains('lost')`), 'báo mất tệp', 8000);
-    await until(() => js(`(() => { const s = FrameLabTools.context().state; const e = s.mediaElements.get('o'); return /_nghe\\.m4a$/.test(s.mediaLibrary.find((m) => m.id === 'o').proxyPath || '') && e.readyState >= 1 && !e.error; })()`), 'chuyển tệp AC3 để nghe', 15000);
+    await until(() => js(`(() => { const s = FrameLabTools.context().state; const p = s.mediaLibrary.find((m) => m.id === 'o').proxyPath || ''; if (!/_nghe\\.m4a$/.test(p)) return false; const e = window.thuNghe || (window.thuNghe = new Audio('file://' + p)); e.load && !e.src && e.load(); return e.readyState >= 1 && !e.error; })()`), 'chuyển tệp AC3 để nghe', 15000);
     const before = await high('cg', 0, 0.4);
     await js(`(() => { const e = document.querySelector('[data-clip-id="cg"]'); e.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 })); window.dispatchEvent(new PointerEvent('pointerup')); const v = document.getElementById('inspVolDb'); v.value = '-12'; v.dispatchEvent(new Event('input')); })();0`);
     const after = await high('cg', 0, 0.4);

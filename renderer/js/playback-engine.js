@@ -4,8 +4,9 @@
   else root.FrameLabPlayback = factory(root.FrameLabToolsCore, root.FrameLabDungCore);
 })(typeof self !== 'undefined' ? self : this, function (Core, Dung) {
   const PRELOAD_SEC = 2.5;
-  const KEEP_SEC = 4;
-  const MAX_PLAYERS = 14;
+  const KEEP_SEC = 1;
+  // Số trình phát được giữ sẵn ngoài các clip đang trên hình; mỗi trình phát video tốn hàng trăm MB
+  const SPARE = { video: 2, audio: 4 };
   const HARD_SEEK_SEC = 0.35;
   const HOLD_MS = 600;
 
@@ -86,11 +87,12 @@
     function sweep(clips, t) {
       const alive = new Map(clips.map((c) => [c.id, c]));
       for (const id of [...players.keys()]) if (!alive.has(id)) drop(id);
-      if (players.size <= MAX_PLAYERS) return;
-      const far = [...players.entries()]
-        .filter(([id]) => { const c = alive.get(id); return t < c.start - PRELOAD_SEC - 1 || t > c.start + c.duration + KEEP_SEC; })
-        .sort((a, b) => a[1].usedAt - b[1].usedAt);
-      while (players.size > MAX_PLAYERS && far.length) drop(far.shift()[0]);
+      const far = { video: [], audio: [] };
+      for (const [id, p] of players) {
+        const c = alive.get(id);
+        if (t < c.start - PRELOAD_SEC - 0.5 || t > c.start + c.duration + KEEP_SEC) far[c.type === 'audio' ? 'audio' : 'video'].push([id, p.usedAt]);
+      }
+      for (const k of ['video', 'audio']) far[k].sort((x, y) => y[1] - x[1]).slice(SPARE[k]).forEach(([id]) => drop(id));
     }
 
     function volumeOf(clip, t) {

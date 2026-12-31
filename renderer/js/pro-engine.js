@@ -335,27 +335,57 @@
   const thumbStripCache = new Map();
   const thumbPending = new Set();
 
+  // Bản thu nhỏ của một ảnh, cạnh dài tối đa side; không làm được thì trả về null
+  let shrinkLine = Promise.resolve();
+  function smallImage(src, side, quality) { // lần lượt từng ảnh, không giải mã cả kho cùng lúc
+    const job = shrinkLine.then(() => shrinkOne(src, side, quality));
+    shrinkLine = job;
+    return job;
+  }
+  async function shrinkOne(src, side, quality) {
+    try {
+      const blob = await (await fetch(src)).blob();
+      const full = await createImageBitmap(blob);
+      const k = side / Math.max(full.width, full.height);
+      if (k >= 1) { full.close(); return null; }
+      const c = new OffscreenCanvas(Math.max(1, Math.round(full.width * k)), Math.max(1, Math.round(full.height * k)));
+      const x = c.getContext('2d');
+      x.imageSmoothingQuality = 'high';
+      x.drawImage(full, 0, 0, c.width, c.height);
+      full.close();
+      return await c.convertToBlob({ type: 'image/webp', quality });
+    } catch (_) { return null; }
+  }
+
   function getThumbnailStrip(mediaId, item, el, onReady) {
     if (thumbStripCache.has(mediaId)) return thumbStripCache.get(mediaId);
     if (!item) return null;
     if (item.type === 'image') {
       const src = item.url || (el && el.src) || '';
-      if (src) {
-        const arr = [src];
-        thumbStripCache.set(mediaId, arr);
-        return arr;
+      if (!src) return null;
+      // Ảnh lớn làm ảnh thu nhỏ riêng: để nguyên thì mỗi ô nhỏ bắt trình duyệt giữ cả ảnh gốc trong RAM
+      const big = (Number(item.width) || 0) * (Number(item.height) || 0);
+      if (/\.(gif|svg|webp|apng)$/i.test(item.filePath || item.name || '') || (big && big < 1e6)) { thumbStripCache.set(mediaId, [src]); return [src]; }
+      if (!thumbPending.has(mediaId)) {
+        thumbPending.add(mediaId);
+        const lane = thumbTurn++ % thumbLines.length;
+        thumbLines[lane] = thumbLines[lane].then(() => smallImage(src, 512, 0.86)).then((b) => (b ? new Promise((ok) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => ok(src); r.readAsDataURL(b); }) : src)).then((x) => {
+          thumbPending.delete(mediaId);
+          thumbStripCache.set(mediaId, [x]);
+          if (typeof onReady === 'function') onReady([x]);
+        });
       }
       return null;
     }
     const tries = thumbTries.get(item.url) || 0;
     if (item.type !== 'video' || !item.url || thumbPending.has(mediaId) || tries >= 3) return null;
-    thumbTries.set(item.url, tries + 1);
     thumbPending.add(mediaId);
     const show = (frames) => { thumbStripCache.set(mediaId, frames.slice()); if (typeof onReady === 'function') onReady(frames); };
     const lane = thumbTurn++ % thumbLines.length;
     thumbLines[lane] = thumbLines[lane].then(() => grabFrames(item, show)).catch(() => []).then((frames) => {
       thumbPending.delete(mediaId);
-      if (frames.length) thumbStripCache.set(mediaId, frames);
+      // Chỉ đếm lần hỏng: nhiều mục trỏ chung một tệp vẫn lấy được ảnh
+      if (frames.length) { thumbStripCache.set(mediaId, frames); thumbTries.delete(item.url); } else thumbTries.set(item.url, (thumbTries.get(item.url) || 0) + 1);
       if (typeof onReady === 'function') onReady(frames);
     });
     return null;
@@ -425,6 +455,7 @@
     acousticStats,
     encodeWavFromFloat32,
     decodeUrlToMonoPCM,
-    getThumbnailStrip
+    getThumbnailStrip,
+    smallImage
   };
 })(typeof window !== 'undefined' ? window : globalThis);

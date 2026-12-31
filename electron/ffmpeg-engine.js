@@ -82,12 +82,14 @@ function resolveBinary(name) {
   return exe;
 }
 
-function execText(bin, args, timeoutMs = 8000) {
+function execText(bin, args, timeoutMs = 8000, quiet = false) {
   return new Promise((resolve, reject) => {
-    execFile(bin, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
+    const p = execFile(bin, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout, stderr) => {
       if (err) return reject(err);
       resolve({ stdout: String(stdout || ''), stderr: String(stderr || '') });
     });
+    // Việc chạy nền nhường máy cho khung xem
+    if (quiet && p.pid) try { os.setPriority(p.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (_) { /* tiến trình đã xong */ }
   });
 }
 
@@ -407,7 +409,7 @@ function buildClipLayer(parts, inLabel, clip, key, dur, view, isOverlay) {
   const needAlpha = Boolean(clip.hasAlpha || chroma || mask || cut || clip.maskFile || freeRot || motion.spin || motion.opacity !== '1');
 
   const steadyFf = view.stab && view.stab[clip.id];
-  const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...buildTimeFilters(clip, dur, fps)];
+  const head = [...(steadyFf ? [steadyFf] : []), ...(crop ? [`crop=iw*${num(crop.w, 5)}:ih*${num(crop.h, 5)}`] : []), `scale=${lw}:${lh}`, 'setsar=1', ...(clip.type === 'image' && clip.filePath ? ['loop=loop=-1:size=1:start=0', `setpts=N/${fps}/TB`] : []), ...buildTimeFilters(clip, dur, fps)];
   const color = buildColorFilters(clip, srcW * fit * pre, srcH * fit * pre, W / view.previewWidth);
   const vig = adjust.vignetteFf(clip);
   const applyVig = () => { if (vig) { parts.push(`[${cur}]${vig}[${key}vg]`); cur = `${key}vg`; } };
@@ -603,6 +605,17 @@ function buildAudioFilterForClip(clip, clipDur, targetLoudness = -16) {
   return aChain.join(',');
 }
 
+// Clip V1 chồng nhau: clip sau thay clip trước từ mốc bắt đầu của nó
+function lineDurs(clips) {
+  return clips.map((clip, i) => {
+    if (clip.ready) return clip.duration;
+    const own = Math.max(0.1, Number(clip.duration) || 3);
+    const next = clips[i + 1];
+    const room = next ? Number(next.start) - Number(clip.start) : NaN;
+    return room >= 0.1 ? Math.min(own, room) : own;
+  });
+}
+
 function buildExportCommand(job, srtPath = '') {
   const width = even(Number(job.width) || 1080);
   const height = even(Number(job.height) || 1920);
@@ -624,13 +637,17 @@ function buildExportCommand(job, srtPath = '') {
 
   const args = ['-y'];
   const filterParts = [];
-  // Nhiều video 4K mở cùng lúc rất tốn RAM vì mỗi bộ giải mã giữ khung cho từng luồng
-  const manyVideos = [...clips, ...overlayClips].filter((c) => c.type !== 'image').length > 6;
+  // Mỗi tệp đang mở giữ khung hình cho từng luồng giải mã: càng nhiều tệp thì mỗi tệp càng ít luồng
+  const videoCount = [...clips, ...overlayClips].filter((c) => c.type !== 'image').length;
+  const decoders = videoCount <= 2 ? 6 : videoCount <= 6 ? 3 : videoCount <= 16 ? 2 : 1;
   const pushInput = (clip, dur) => {
-    if (manyVideos && clip.type !== 'image' && clip.type !== 'audio') args.push('-threads', '2');
+    // Đoạn đã dựng sẵn; đoạn dẫn chỉ cần khung cuối làm cảnh cũ cho chuyển cảnh
+    if (clip.ready) { args.push('-threads', '1', ...(clip.lead ? ['-sseof', '-0.5'] : []), '-i', clip.filePath); return; }
+    if (clip.type !== 'audio') args.push('-threads', clip.type === 'image' ? '1' : String(Math.min(decoders, os.cpus().length)));
     const pic = clip.type !== 'audio' && clip.fxVideo;
     if (clip.alphaDecoder && clip.type !== 'audio') args.push('-c:v', pic ? 'libvpx-vp9' : clip.alphaDecoder);
-    if (clip.type === 'image') args.push('-loop', '1', '-framerate', String(fps), '-t', String(dur), '-i', pic ? pic.filePath : clip.filePath);
+    // Ảnh chỉ đọc một lần rồi lặp lại sau khi đã thu về cỡ dùng (xem buildClipLayer)
+    if (clip.type === 'image') args.push('-framerate', String(fps), '-i', pic ? pic.filePath : clip.filePath);
     else if (pic) args.push('-ss', num(Math.max(0, pic.trimStart - 0.0005), 5), '-t', String(getSourceDuration(clip, dur)), '-i', pic.filePath);
     // Lùi nửa mili giây: mốc cắt đã làm tròn không được bỏ mất đúng khung đang thấy ở bản xem trước
     else args.push('-ss', num(Math.max(0, (Number(clip.trimStart) || 0) - (clip.type === 'audio' ? 0 : 0.0005)), 5), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
@@ -638,13 +655,7 @@ function buildExportCommand(job, srtPath = '') {
   const silence = (sec, label) => filterParts.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${sec.toFixed(3)},aformat=sample_fmts=fltp[${label}]`);
   const black = (sec, label) => filterParts.push(`color=c=black:s=${width}x${height}:r=${fps}:d=${sec.toFixed(3)},setsar=1,format=yuv420p,fps=${fps}[${label}]`);
 
-  // Clip V1 chồng nhau: clip sau thay clip trước từ mốc bắt đầu của nó
-  const durs = clips.map((clip, i) => {
-    const own = clipDurOf(clip);
-    const next = clips[i + 1];
-    const room = next ? Number(next.start) - Number(clip.start) : NaN;
-    return room >= 0.1 ? Math.min(own, room) : own;
-  });
+  const durs = lineDurs(clips);
 
   // Đưa mọi nguồn về BT.709 trước khi dựng, để hình xuất ra đúng màu như xem trước
   const kindOf = (clip) => (clip.type === 'image' ? (clip.fxVideo ? '601' : clip.color || '601') : (clip.fxVideo ? '709' : clip.color || '709'));
@@ -657,6 +668,14 @@ function buildExportCommand(job, srtPath = '') {
   const rawSound = (clip, dur) => { pushInput({ ...clip, type: 'audio' }, dur); return nextInputIdx++; };
   const soundOf = (clip, i, dur) => (clip.fxAudio ? view.addInput(['-i', clip.fxAudio]) : clip.fxVideo ? rawSound(clip, dur) : i);
   clips.forEach((clip, idx) => {
+    if (clip.ready) {
+      // Khóa số khung theo mốc timeline để các đoạn nối nhau không trôi
+      const n = clip.lead ? 1 : Math.round((Number(clip.start) + durs[idx]) * fps) - Math.round(Number(clip.start) * fps);
+      filterParts.push(`[${idx}:v]${clip.lead ? 'reverse,trim=end_frame=1,setpts=PTS-STARTPTS,' : ''}setsar=1,format=yuv420p,fps=${fps},tpad=stop_mode=clone:stop=4,trim=end_frame=${n},fps=${fps}[v${idx}]`);
+      if (clip.lead) silence(durs[idx], `a${idx}`);
+      else filterParts.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${num(n / fps, 6)}[a${idx}]`);
+      return;
+    }
     buildV1Segment(filterParts, srcV(clip, idx), clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
       filterParts.push(`[${soundOf(clip, idx, durs[idx])}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
@@ -682,7 +701,7 @@ function buildExportCommand(job, srtPath = '') {
     }
     curDur += gap;
   };
-  const trFrames = fxPack.planTransitions(clips, fps);
+  const trFrames = job.trFrames || fxPack.planTransitions(clips, fps);
   clips.forEach((clip, i) => {
     const gap = Number.isFinite(Number(clip.start)) ? Number(clip.start) - curDur : 0;
     if (gap > 0.02) appendGap(gap, String(i));
@@ -719,11 +738,11 @@ function buildExportCommand(job, srtPath = '') {
       filterParts.push(`[ta${i}]${norm},${same}[ti${i}]`, `[th${i}]${same},tpad=stop_mode=clone:stop=2,trim=end_frame=${n},${same}[tj${i}]`, `[ti${i}][tj${i}][tg${i}]concat=n=3:v=1:a=0,fps=${fps}[vx${i}]`);
       filterParts.push(`[${curA}]apad=pad_dur=${td}[ap${i}]`, `[ap${i}][a${i}]acrossfade=d=${td}:c1=tri:c2=tri[ay${i}]`);
     } else if (i > 0 && gap <= 0.02 && foundTr && foundTr.id !== 'none') {
-      const td = Math.min(0.6, curDur * 0.4, durs[i] * 0.4).toFixed(3);
+      const td = Math.min(0.6, (curDur + (job.before || 0)) * 0.4, durs[i] * 0.4).toFixed(3);
       filterParts.push(`[${curV}]tpad=stop_mode=clone:stop_duration=${td},fps=${fps},settb=1/${fps}[vp${i}]`);
       // Sau concat mốc thời gian là 1/1000000, xfade đòi hai đầu vào cùng mốc và cùng fps
       filterParts.push(`[v${i}]fps=${fps},settb=1/${fps}[vq${i}]`);
-      filterParts.push(`[vp${i}][vq${i}]xfade=transition=${foundTr.xfade || 'fade'}:duration=${td}:offset=${curDur.toFixed(3)}[vx${i}]`);
+      filterParts.push(`[vp${i}][vq${i}]xfade=transition=${foundTr.xfade || 'fade'}:duration=${td}:offset=${curDur.toFixed(5)}[vx${i}]`);
       filterParts.push(`[${curA}]apad=pad_dur=${td}[ap${i}]`);
       filterParts.push(`[ap${i}][a${i}]acrossfade=d=${td}:c1=tri:c2=tri[ay${i}]`);
     } else {
@@ -744,6 +763,12 @@ function buildExportCommand(job, srtPath = '') {
     args.push('-filter_complex', color709.graph(filterParts.join(';')), '-map', '[vjoin]', '-frames:v', String(n + 1), '-c:v', 'ffv1', '-level', '3', out);
     return args;
   }
+  if (job.part) {
+    const { out, skip, lossless } = job.part;
+    filterParts.push(`[${curV}]${skip ? `fps=${fps},trim=start_frame=1,setpts=PTS-STARTPTS,` : ''}format=yuv420p,${color709.MARK}[vpart]`, `[${curA}]${skip ? `atrim=start=${num(1 / fps, 6)},asetpts=PTS-STARTPTS` : 'anull'}[apart]`);
+    args.push('-filter_complex', color709.graph(filterParts.join(';')), '-map', '[vpart]', '-map', '[apart]', '-c:v', 'libx264', '-preset', 'ultrafast', ...(lossless ? ['-qp', '0'] : ['-crf', '6']), '-g', String(Math.max(1, Math.round(fps / 2))), '-pix_fmt', 'yuv420p', ...color709.TAGS, '-c:a', 'pcm_f32le', out);
+    return args;
+  }
   filterParts.push(`[${curV}]null[vbase]`, `[${curA}]anull[abase]`);
 
   let finalVideoLabel = 'vbase';
@@ -757,8 +782,11 @@ function buildExportCommand(job, srtPath = '') {
   // Motion graphics và chữ vẽ sẵn: đúng cỡ khung xuất, nền trong suốt
   const pushPainted = (mc, i) => {
     const start = Math.max(0, Number(mc.start) || 0);
-    args.push('-i', mc.filePath);
-    filterParts.push(`[${nextInputIdx++}:v]format=rgba,setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[mg${i}]`);
+    // Nhiều lớp chữ: đọc bằng bộ lọc movie, tới lượt mới giải mã nên không giữ sẵn khung của mọi lớp
+    let from = '';
+    if (job.motionClips.length > 4) from = `movie=filename='${colorVoiceTts.escapeFfmpegPath(mc.filePath)}',`;
+    else { args.push('-i', mc.filePath); from = `[${nextInputIdx++}:v]`; }
+    filterParts.push(`${from}format=rgba,setpts=PTS-STARTPTS+${start.toFixed(3)}/TB[mg${i}]`);
     filterParts.push(`[${finalVideoLabel}][mg${i}]overlay=0:0:eof_action=pass:enable='between(t,${num(start, 3)},${num(start + clipDurOf(mc) - 0.5 / fps, 3)})',format=yuv420p[vmg${i}]`);
     finalVideoLabel = `vmg${i}`;
   };
@@ -893,6 +921,8 @@ function runFfmpegOnce(ffmpegBin, args, totalDuration, onProgress) {
   return new Promise((resolve, reject) => {
     const proc = spawn(ffmpegBin, args, { windowsHide: true });
     activeExportProcess = proc;
+    // Xuất nhường máy cho các việc khác để app và máy không khựng
+    if (proc.pid) try { os.setPriority(proc.pid, os.constants.priority.PRIORITY_BELOW_NORMAL); } catch (_) { /* đã xong */ }
     let errTail = '';
 
     proc.stderr.on('data', (chunk) => {
@@ -941,10 +971,12 @@ async function exportTimeline(job, onProgress) {
 // Đọc kích thước hiển thị và luồng tiếng thật của từng tệp nguồn trước khi dựng filtergraph
 async function attachMediaInfo(job) {
   const cache = new Map();
+  // Đọc thông tin bốn tệp một lúc, không mở cả trăm tiến trình
+  const files = [...new Set([...(job.videoClips || []), ...(job.overlayClips || []), ...(job.audioClips || [])].filter((c) => c && c.filePath && !c.disabled).map((c) => c.filePath))];
+  await Promise.all([0, 1, 2, 3].map(async () => { while (files.length) { const f = files.shift(); cache.set(f, await probeMedia(f).catch(() => null)); } }));
   const fill = async (list) => Promise.all((list || []).map(async (c) => {
     if (!c || !c.filePath || c.disabled) return c;
-    if (!cache.has(c.filePath)) cache.set(c.filePath, probeMedia(c.filePath).catch(() => null));
-    const info = await cache.get(c.filePath);
+    const info = cache.get(c.filePath);
     if (!info) return c;
     return { ...c, srcWidth: info.width || undefined, srcHeight: info.height || undefined, hasAudio: info.hasAudio, mono: info.mono, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder, color: info.color };
   }));
@@ -977,6 +1009,90 @@ function hueFiles(job) {
   return { job: { ...job, videoClips: fill(job.videoClips), overlayClips: fill(job.overlayClips), adjustmentClips: fill(job.adjustmentClips) }, clean: () => made.forEach((f) => fs.rmSync(f, { force: true })) };
 }
 
+// FFmpeg mở mọi tệp của một lượt cùng lúc, nên timeline nhiều clip được dựng từng đoạn ngắn trước rồi mới ghép:
+// RAM giữ ở mức vài clip dù timeline dài bao nhiêu
+const PART_MIN = 8;
+const PART_DIR = '.framelab_tam_';
+function planParts(job) {
+  const clips = (job.videoClips || []).filter((c) => c.filePath && !c.disabled);
+  if (clips.length <= PART_MIN) return null;
+  const fps = Number(job.fps) || 30;
+  const durs = lineDurs(clips);
+  const frames = fxPack.planTransitions(clips, fps);
+  const size = Math.max(6, Math.min(12, Math.ceil(Math.sqrt(clips.length))));
+  const parts = [];
+  let end = 0; // mốc đã dựng tới, tính như lúc ghép
+  for (let from = 0; from < clips.length; from += size) {
+    const list = clips.slice(from, from + size);
+    const at = (c) => (Number.isFinite(Number(c.start)) ? Number(c.start) : end);
+    const gap = at(list[0]) - end;
+    const lead = from > 0 && gap <= 0.02 && list[0].transition && list[0].transition !== 'none';
+    const head = gap > 0.02 ? at(list[0]) : end;
+    const pad = lead ? 1 / fps : 0;
+    let cur = head;
+    list.forEach((c, i) => { const g = at(c) - cur; if (i && g > 0.02) cur += g; cur += durs[from + i]; });
+    parts.push({ from, lead, before: end, start: head, duration: cur - head, clips: list.map((c, i) => ({ ...c, start: at(c) - head + pad, duration: durs[from + i] })), frames: [...(lead ? [0] : []), ...frames.slice(from, from + size)] });
+    end = cur;
+  }
+  return parts;
+}
+async function bakeParts(ffmpegBin, job, dir, onPart) {
+  const parts = planParts(job);
+  if (!parts) return job;
+  const fps = Number(job.fps) || 30;
+  const sum = parts.reduce((n, p) => n + p.duration, 0);
+  const lossless = (Number(job.width) || 1080) * (Number(job.height) || 1920) * sum * fps < 1.2e10;
+  fs.mkdirSync(dir, { recursive: true });
+  const ready = [];
+  let done = 0;
+  for (const [k, p] of parts.entries()) {
+    const out = path.join(dir, `doan_${k}.mov`);
+    const shift = p.lead ? 1 : 0;
+    const fxFiles = {};
+    for (const [key, file] of Object.entries(job.fxFiles || {})) {
+      const m = /^gl:(\d+)$/.exec(key);
+      if (!m) fxFiles[key] = file;
+      else if (m[1] >= p.from && m[1] < p.from + p.clips.length) fxFiles[`gl:${m[1] - p.from + shift}`] = file;
+    }
+    const lead = p.lead ? [{ ready: true, lead: true, type: 'video', filePath: ready[k - 1].filePath, start: 0, duration: 1 / fps }] : [];
+    const one = { ...job, videoClips: [...lead, ...p.clips], overlayClips: [], audioClips: [], captions: [], motionClips: [], adjustmentClips: [], inPoint: null, outPoint: null, fxFiles, trFrames: p.frames, before: p.lead ? p.before : 0, part: { out, skip: p.lead, lossless } };
+    const script = path.join(dir, `doan_${k}.txt`);
+    await runFfmpegOnce(ffmpegBin, moveFilterToFile(buildExportCommand(one), script), p.duration, (x) => onPart((done + Math.min(p.duration, Number(x.currentSec) || 0)) / sum));
+    if (exportCanceled) throw new Error('Đã hủy xuất');
+    done += p.duration;
+    onPart(done / sum);
+    ready.push({ ready: true, type: 'video', filePath: out, start: p.start, duration: p.duration, transition: 'none' });
+  }
+  return { ...job, videoClips: ready, fxFiles: Object.fromEntries(Object.entries(job.fxFiles || {}).filter(([k]) => !/^gl:/.test(k))) };
+}
+
+// Ảnh lớn hơn cỡ dùng nhiều lần thì thu nhỏ trước: một ảnh 12 triệu điểm mở thẳng trong lượt xuất tốn gần 200 MB
+async function shrinkPics(ffmpegBin, job, dir) {
+  const W = Number(job.width) || 1080;
+  const H = Number(job.height) || 1920;
+  const live = [...(job.videoClips || []), ...(job.overlayClips || [])].filter((c) => c && c.type === 'image' && c.filePath && !c.disabled);
+  if (live.length <= 4) return job;
+  const want = new Map();
+  for (const c of live) {
+    if (c.fxVideo || !(c.srcWidth * c.srcHeight > 2.5e6)) continue;
+    const k = Math.min(W / c.srcWidth, H / c.srcHeight) * Math.max(1, getMaxScale(c)) * 1.35;
+    const w = want.get(c.filePath);
+    want.set(c.filePath, { w: c.srcWidth, h: c.srcHeight, alpha: c.hasAlpha || !/\.jpe?g$/i.test(c.filePath), k: Math.max(k, w ? w.k : 0) });
+  }
+  const got = new Map();
+  let n = 0;
+  for (const [file, o] of want) {
+    if (o.k > 0.8 || exportCanceled) continue;
+    const out = path.join(dir, `anh_${n++}.${o.alpha ? 'png' : 'jpg'}`);
+    fs.mkdirSync(dir, { recursive: true });
+    const ok = await execText(ffmpegBin, ['-v', 'error', '-y', '-threads', '1', '-i', file, '-vf', `scale=${even(o.w * o.k)}:${even(o.h * o.k)}:flags=lanczos+accurate_rnd`, '-frames:v', '1', ...(o.alpha ? [] : ['-q:v', '1', '-qmin', '1']), out], 60000, true).then(() => true, () => false);
+    const info = ok ? await probeMedia(out).catch(() => null) : null;
+    if (info) got.set(file, { filePath: out, color: info.color, hasAlpha: info.hasAlpha, alphaDecoder: info.alphaDecoder });
+  }
+  const swap = (list) => (list || []).map((c) => (c && c.type === 'image' && !c.fxVideo && got.has(c.filePath) ? { ...c, ...got.get(c.filePath) } : c));
+  return { ...job, videoClips: swap(job.videoClips), overlayClips: swap(job.overlayClips) };
+}
+
 async function exportTimelineInner(job, onProgress) {
   const ffmpegBin = resolveBinary('ffmpeg');
   checkExportFiles(job);
@@ -1001,7 +1117,19 @@ async function exportTimelineInner(job, onProgress) {
   const totalDuration = Math.max(0.5, Number(job.totalDuration) || 1);
   const isHwCodec = /amf|nvenc|qsv/i.test(job.codec || '');
 
+  const home = path.dirname(path.resolve(job.outputPath));
+  const partDir = path.join(home, `${PART_DIR}${process.pid}`);
   try {
+    // Lần trước bị tắt ngang thì dọn phần dở
+    for (const n of fs.readdirSync(home)) if (n.startsWith(PART_DIR)) fs.rmSync(path.join(home, n), { recursive: true, force: true });
+    const tell = onProgress;
+    const many = Boolean(planParts(job));
+    const show = (part) => { if (typeof tell === 'function') tell({ percent: Math.min(99, Math.round(part * 100)), currentSec: part * totalDuration, totalDuration }); };
+    job = await shrinkPics(ffmpegBin, job, partDir);
+    if (many) {
+      job = await bakeParts(ffmpegBin, job, partDir, (p) => show(p * 0.6));
+      onProgress = (x) => show(0.6 + 0.4 * Math.min(1, (Number(x.currentSec) || 0) / totalDuration));
+    }
     const args = moveFilterToFile(buildExportCommand(job, srtPath), scriptPath);
     try {
       await runFfmpegOnce(ffmpegBin, args, totalDuration, onProgress);
@@ -1015,9 +1143,10 @@ async function exportTimelineInner(job, onProgress) {
         throw hwErr;
       }
     }
-    if (typeof onProgress === 'function') onProgress({ percent: 100, currentSec: totalDuration, totalDuration });
+    if (typeof tell === 'function') tell({ percent: 100, currentSec: totalDuration, totalDuration });
     return { ok: true, outputPath: job.outputPath };
   } finally {
+    fs.rmSync(partDir, { recursive: true, force: true, maxRetries: 3 });
     try { fs.unlinkSync(scriptPath); } catch (_) {}
     hue.clean();
     if (srtPath && fs.existsSync(srtPath)) {
@@ -1156,12 +1285,12 @@ async function generateProxyVideo(sourcePath, proxyDir, opts = {}) {
   await execText(ffmpegBin, [
     '-y', '-hide_banner', '-loglevel', 'error',
     ...(probe && probe.alphaDecoder ? ['-c:v', probe.alphaDecoder] : []),
-    '-i', sourcePath,
+    '-threads', '2', '-i', sourcePath, '-threads', '3', '-filter_threads', '1',
     ...(ext === 'webm'
       ? [...vfOf("scale='min(720,iw)':-2"), '-c:v', 'libvpx-vp9', '-pix_fmt', 'yuva420p', '-deadline', 'realtime', '-cpu-used', '8', '-row-mt', '1', '-b:v', '0', '-crf', '24', '-auto-alt-ref', '0', '-c:a', 'libopus', '-b:a', '96k']
       : [...vfOf(`scale=${w > h ? `-2:'min(${side},ih)'` : `'min(${side},iw)':-2`},crop=trunc(iw/2)*2:trunc(ih/2)*2`), '-c:v', 'libx264', '-preset', opts.lite ? 'ultrafast' : 'veryfast', '-crf', '22', '-g', opts.lite ? '15' : '30', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart']),
     partPath
-  ], 3600000).catch((err) => {
+  ], 3600000, true).catch((err) => {
     try { fs.unlinkSync(partPath); } catch (_) {}
     throw err;
   });
@@ -1215,6 +1344,7 @@ module.exports = {
   buildVideoFilterForClip,
   buildAudioFilterForClip,
   buildExportCommand,
+  planParts,
   getFontsDir,
   exportTimeline,
   cancelCurrentExport

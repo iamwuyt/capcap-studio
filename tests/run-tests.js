@@ -502,8 +502,7 @@ console.log(`  OK Static Audit: 0 duplicate IDs, 0 missing DOM refs (${new Set(r
 
 console.log('--- 8. Kiem thu tinh huong ngoai le & mo phong doi khang (v1.7.1) ---');
 // 8A. Kiem tra ma nguon bao ve keo the noi bo & chong nhan ban download.jpg
-assert(appJs.includes('<img draggable="false" src="${escapeHtml(srcUrl)}" />'), 'Anh thumbnail image phai co draggable="false"');
-assert(appJs.includes('<img draggable="false" src="${cachedFrames[0]}" />'), 'Anh thumbnail video phai co draggable="false"');
+assert(appJs.includes('<img draggable="false" src="${escapeHtml(cachedFrames[0])}" />'), 'Anh thumbnail phai co draggable="false"');
 assert(appJs.includes('function extractInternalMediaId(e)'), 'Phai co ham extractInternalMediaId(e)');
 assert(appJs.includes('function normalizeMediaPath(fp)'), 'Phai co ham normalizeMediaPath(fp)');
 
@@ -1299,6 +1298,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./lop-unit')();
   await require('./gen-unit')();
   await require('./dung-unit')();
+  await require('./ram-unit')();
   await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');
