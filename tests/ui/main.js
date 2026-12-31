@@ -1765,6 +1765,7 @@ const tests = [
       await js(`document.querySelector('.shared-list .far-get').click();0`);
       await until(async () => { const l = (await list()).filter((x) => x[0] === 'Nắng sớm'); return l.length === 1 && !l[0][1]; }, 'tải xong chỉ hiện một lần');
       assert(gets === 3 && await js(`FrameLabTools.context().state.clips.length === 2`), 'Bấm dấu tải chỉ tải về');
+      await js(`document.querySelector('[data-scat="all"]').click(); document.querySelector('[data-msub="project"]').click();0`);
       await openTab('audio');
       nextOpen = path.join(TMP, 'Nhac moi');
       fs.mkdirSync(nextOpen, { recursive: true });
