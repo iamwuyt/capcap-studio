@@ -1,6 +1,6 @@
 {
   "name": "capcap-studio",
-  "version": "1.40.0",
+  "version": "1.41.0",
   "description": "FrameLab Studio",
   "main": "electron/boot.js",
   "updateRepo": "iamwuyt/framelab",

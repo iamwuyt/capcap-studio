@@ -625,6 +625,45 @@ async function run(p, { key = '', custom = null, dir, onProgress = () => {} }) {
     throw hide(err, secret);
   } finally { jobs.delete(token); }
 }
+// ===== Khớp môi: gửi video và giọng mới lên nền tảng, nhận video miệng khớp lời =====
+async function sendFile(id, file, type, { key, signal }) {
+  const bytes = fs.readFileSync(file);
+  const name = `framelab${path.extname(file)}`;
+  if (id === 'fal') {
+    const q = await call('fal.ai', 'https://rest.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3', { method: 'POST', headers: { Authorization: `Key ${key}` }, body: { content_type: type, file_name: name }, signal });
+    for (const u of [q.upload_url, q.file_url]) if (!/^https:\/\//.test(String(u))) throw new Error('fal.ai không nhận tệp, thử lại sau');
+    // Địa chỉ tải lên đã ký sẵn, không gửi kèm key
+    await call('fal.ai', q.upload_url, { method: 'PUT', headers: { 'Content-Type': type }, body: bytes, signal, timeout: 900000, raw: true });
+    return q.file_url;
+  }
+  const mark = `----framelab${Date.now()}`;
+  const body = Buffer.concat([Buffer.from(`--${mark}\r\nContent-Disposition: form-data; name="content"; filename="${name}"\r\nContent-Type: ${type}\r\n\r\n`), bytes, Buffer.from(`\r\n--${mark}--\r\n`)]);
+  const r = await call('Replicate', 'https://api.replicate.com/v1/files', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': `multipart/form-data; boundary=${mark}` }, body, signal, timeout: 900000 });
+  if (!r.urls || !/^https:\/\//.test(String(r.urls.get))) throw new Error('Replicate không nhận tệp, thử lại sau');
+  return r.urls.get;
+}
+const LIPS = { fal: ['video_url', 'audio_url'], replicate: ['video', 'audio'] };
+async function lipSync(p, { key = '', dir, onProgress = () => {} }) {
+  const names = LIPS[p.provider];
+  if (!names) throw new Error('Khớp môi dùng fal.ai hoặc Replicate');
+  const who = PROVIDERS[p.provider].name;
+  const secret = String(key || '').trim();
+  if (!secret) throw new Error(`Chưa có key ${who}`);
+  const stop = new AbortController();
+  const r = { kind: 'video', model: String(p.model || '').trim(), prompt: '', images: [], ratio: '', secs: 0, name: p.name || 'Khớp môi', extra: {} };
+  jobs.set(String(p.token || `m${Date.now()}`), { stop, r });
+  try {
+    const kit = { key: secret, signal: stop.signal, onProgress, dir };
+    onProgress('Đang gửi video', null);
+    r.extra[names[0]] = await sendFile(p.provider, p.video, 'video/mp4', kit);
+    onProgress('Đang gửi giọng', null);
+    r.extra[names[1]] = await sendFile(p.provider, p.audio, 'audio/wav', kit);
+    const files = await PROVIDERS[p.provider].run(r, kit);
+    const v = files.find((f) => f.kind === 'video');
+    if (!v) throw new Error(`${who} không trả về video`);
+    return { ok: true, filePath: v.filePath };
+  } catch (err) { throw hide(err, secret); } finally { for (const [k, j] of jobs) if (j.r === r) jobs.delete(k); }
+}
 function cancel(token) {
   const j = token ? jobs.get(String(token)) : null;
   for (const x of j ? [j] : token ? [] : jobs.values()) { if (x.r.onCancel) x.r.onCancel(); x.stop.abort(); }
@@ -639,4 +678,4 @@ async function test(id, key) {
 const voices = async (id, key) => ({ ok: true, voices: await kept(key, (k) => PROVIDERS[id].voices(k)) });
 const params = async (id, model, key) => { const s = await kept(key, (k) => schemaOf(id, modelPath(model, PROVIDERS[id].name), k)); return { ok: true, params: s ? Object.entries(s.props).map(([k, f]) => ({ key: k, type: f.type, enum: f.enum, min: f.min, max: f.max, def: f.def, note: f.note, need: s.required.includes(k) })) : [] }; };
 
-module.exports = { setup, run, cancel, test, voices, params, recipe, PROVIDERS, _test: { call, findMedia, fill, fieldsOf, parseCurl, grab, saveBytes, sniff, modelPath, schemas, runCustom, jobs } };
+module.exports = { lipSync, setup, run, cancel, test, voices, params, recipe, PROVIDERS, _test: { call, findMedia, fill, fieldsOf, parseCurl, grab, saveBytes, sniff, modelPath, schemas, runCustom, jobs } };

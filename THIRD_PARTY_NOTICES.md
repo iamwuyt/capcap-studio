@@ -36,6 +36,7 @@ Tệp mẫu nằm ở nhánh `kho-tai-nguyen`, thư mục `canh`, app chỉ tả
 | claude-animation-skills (cảnh 3D, khung xương người que) | MIT, © Artem Novitckii | https://github.com/artemnovitckii/claude-animation-skills |
 | lottie-web 5.13.0 trong `renderer/vendor/lottie.js` | MIT, © Bodymovin, Airbnb | https://github.com/airbnb/lottie-web |
 | PDF.js 4.10.38 trong `renderer/vendor/pdf.js`, `pdf.worker.js` | Apache-2.0, © Mozilla Foundation | https://github.com/mozilla/pdf.js |
+| edge-tts 7.4.3, tải khi người dùng bấm | LGPL-3.0, © rany2 | https://github.com/rany2/edge-tts |
 | Sucrase 3.35.1 trong `electron/vendor/sucrase.js` | MIT | https://github.com/alangpierce/sucrase |
 | ui-ux-pro-max (bảng màu, cặp phông theo ngành) | MIT, © Next Level Builder | https://github.com/nextlevelbuilder/ui-ux-pro-max-skill |
 

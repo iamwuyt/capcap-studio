@@ -1457,7 +1457,7 @@ const tests = [
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
       const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page], .ext-form [data-copy], .ext-form [data-form]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (/^(film|xuong|remotion|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|web-video|slide-video|xuat-slide|tro-ly-viet|anh-bia|minh-hoa|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      if (/^(film|xuong|remotion|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|long-tieng|khop-moi|web-video|slide-video|xuat-slide|tro-ly-viet|anh-bia|minh-hoa|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
       if (id === 'kho-prompt') r.nut = 1; // danh sách tải từ mạng
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
@@ -1551,6 +1551,165 @@ const tests = [
     await js(`FrameLabExt.open('xuat-slide');0`);
     await openTab('ext');
     await anh('xuat-slide');
+  }],
+  ['Xuất: chỉ tiếng, GIF, nền trong suốt, hàng đợi chạy lần lượt, việc lỗi ở lại để xem', async () => {
+    const FFm = require(path.join(APP, 'electron', 'ffmpeg-engine.js'));
+    const awake = [];
+    const P = require('electron').powerSaveBlocker;
+    const startWas = P.start;
+    P.start = (k) => { awake.push(k); return startWas.call(P, k); };
+    const set = (id, v) => js(`(() => { const x = document.getElementById('${id}'); if (x.type === 'checkbox') x.checked = ${JSON.stringify(v)}; else x.value = ${JSON.stringify(v)}; x.dispatchEvent(new Event('change')); })();0`);
+    const shown = (id) => js(`!document.getElementById('${id}').closest('.cc-row').hidden`);
+    try {
+      await openProject(makeProject('kieuxuat', [{ ...video, duration: 2 }, { ...text('t1', 'Chữ'), duration: 2 }], media));
+      await js(`document.getElementById('btnExportTop').click();0`);
+      await until(() => js(`document.getElementById('exportPathInput').value.length > 5`), 'đường dẫn');
+      await set('exportResSelect', '480');
+      await set('exportFormatSelect', 'mp3');
+      assert(!await shown('exportResSelect') && !await shown('exportCodecSelect'));
+      await until(() => js(`/\\.mp3$/.test(document.getElementById('exportPathInput').value)`), 'đuôi mp3');
+      await anh('xuat-tieng');
+      const run = async () => { await js(`document.getElementById('btnStartExport').click();0`); await until(() => js(`['done', 'error'].includes(document.getElementById('exportProgressBox').dataset.state)`), 'xuất xong', 40000); const r = await js(`({ s: document.getElementById('exportProgressBox').dataset.state, t: document.getElementById('exportProgressLabel').textContent })`); assert.strictEqual(r.s, 'done', r.t); };
+      const at = () => js(`document.getElementById('exportPathInput').value`);
+      let f = await at();
+      await run();
+      let p = await FFm.probeMedia(f);
+      assert(p.hasAudio && !p.hasVideo && Math.abs(p.duration - 2) < 0.1, JSON.stringify(p));
+      await set('exportFormatSelect', 'gif'); await sleep(150); f = await at();
+      await js(`document.getElementById('exportProgressBox').dataset.state = '';0`);
+      await run();
+      assert(/^GIF89a/.test(fs.readFileSync(f).subarray(0, 6).toString()));
+      await set('exportFormatSelect', 'mov-trong'); await sleep(150); f = await at();
+      assert(await js(`!document.getElementById('expBaseRow').hidden`));
+      await anh('xuat-trong-suot');
+      await js(`document.getElementById('exportProgressBox').dataset.state = '';0`);
+      await run();
+      p = await FFm.probeMedia(f);
+      assert(p.hasAlpha, JSON.stringify(p));
+      assert(awake.length >= 3 && awake.every((k) => k === 'prevent-app-suspension'));
+      // Hàng đợi: ba việc, việc giữa mất tệp nguồn
+      await set('exportFormatSelect', 'mp4'); await sleep(150);
+      const q = () => js(`[...document.querySelectorAll('#exportQueue > div')].map((d) => [d.className, d.querySelector('span').textContent])`);
+      const add = async (n) => { await js(`document.getElementById('exportNameInput').value = 'hang ${n}'; document.getElementById('btnAddBatchQueue').click();0`); await until(async () => (await q()).length === n, `việc ${n}`, 20000); await until(() => js(`!document.getElementById('btnAddBatchQueue').disabled`), 'nút'); };
+      await add(1); await add(2); await add(3);
+      const dir = path.join(userData, 'hang-doi');
+      const second = fs.readdirSync(dir).sort()[1];
+      const j = JSON.parse(fs.readFileSync(path.join(dir, second), 'utf8')); j.job.videoClips[0].filePath = file('khong-co.mp4'); fs.writeFileSync(path.join(dir, second), JSON.stringify(j));
+      await anh('hang-doi');
+      await js(`document.getElementById('exportProgressBox').dataset.state = ''; document.getElementById('btnRunBatchQueue').click();0`);
+      await until(() => js(`document.getElementById('exportProgressBox').dataset.state === 'done'`), 'hàng đợi xong', 60000);
+      assert(/2\/3/.test(await js(`document.getElementById('exportProgressLabel').textContent`)));
+      const left = await q();
+      assert(left.length === 1 && left[0][0] === 'error', JSON.stringify(left));
+      assert(/Không tìm thấy tệp nguồn/.test(await js(`document.querySelector('#exportQueue > div').title`)));
+      await js(`document.querySelector('[data-queue-del]').click();0`);
+      await until(async () => (await q()).length === 0, 'bỏ việc lỗi');
+      // Hủy giữa chừng: việc còn nguyên trong hàng
+      await add(1);
+      const one = fs.readdirSync(dir)[0];
+      const k = JSON.parse(fs.readFileSync(path.join(dir, one), 'utf8')); Object.assign(k.job, { width: 2160, height: 3840, preset: 'veryslow' }); fs.writeFileSync(path.join(dir, one), JSON.stringify(k));
+      await js(`document.getElementById('exportProgressBox').dataset.state = ''; document.getElementById('btnRunBatchQueue').click();0`);
+      await until(async () => ((await q())[0] || [])[0] === 'run', 'đang chạy');
+      await sleep(400);
+      await js(`document.getElementById('btnCancelExport').click();0`);
+      await until(() => js(`!document.getElementById('btnStartExport').disabled`), 'dừng', 15000);
+      assert.deepStrictEqual((await q()).map((x) => x[0]), ['pending']);
+      await js(`document.querySelector('[data-queue-del]').click();0`);
+    } finally { P.start = startWas; await set('exportFormatSelect', 'mp4'); await js(`document.querySelector('#exportModal [data-close-modal]').click();0`); }
+  }],
+  ['Kiểu đọc review nhanh và lồng tiếng: dịch, khớp thời gian, đổi phụ đề, lỗi thì không mất tiếng gốc', async () => {
+    const Ai = require(path.join(APP, 'electron', 'ai-service.js'));
+    const was = Ai.freeTextToSpeech;
+    const sound = file('doc_gia.mp3');
+    require('child_process').execFileSync(require(path.join(APP, 'electron', 'ffmpeg-engine.js')).resolveBinary('ffmpeg'), ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'sine=300:d=1', '-f', 'lavfi', '-i', 'anullsrc=d=1', '-f', 'lavfi', '-i', 'sine=300:d=1', '-filter_complex', '[0][1][2]concat=n=3:v=0:a=1', sound]);
+    const asked = [];
+    let broken = 99;
+    Ai.freeTextToSpeech = async (p) => { asked.push(p); if (asked.length > broken) throw new Error('Mất mạng'); return { ok: true, mimeType: 'audio/mpeg', base64: fs.readFileSync(sound).toString('base64'), rated: false }; };
+    try {
+      await openProject(makeProject('longtieng', [{ ...video, duration: 3 }, { ...text('t1', 'Xin chào các bạn.'), duration: 1.4, caption: true }, { ...text('t2', 'Đây là xe 500 kg.', 1.5), duration: 1.4, caption: true }], media));
+      await openTab('audio');
+      await js(`document.querySelector('[data-audiosub="voice"]').click();0`);
+      await js(`document.querySelector('[data-vk="review"]').click();0`);
+      assert.strictEqual(await js(`document.getElementById('rngVoiceSpeed').value`), '125');
+      await anh('kieu-doc');
+      await js(`(() => { const t = document.getElementById('ttsTextInput'); t.value = 'Xe này chạy khỏe'; t.dispatchEvent(new Event('input')); document.getElementById('btnRunFreeTts').click(); })();0`);
+      await until(() => js(`FrameLabTools.context().state.clips.some((c) => c.type === 'audio')`), 'giọng đọc', 15000);
+      const d = await js(`FrameLabTools.context().state.clips.find((c) => c.type === 'audio').duration`);
+      assert(Math.abs(d - 2.11 / 1.25) < 0.2, `quãng nghỉ 1 giây phải bị cắt, tốc độ 125%: ${d}`);
+      assert(asked[0].pitch === 12 && asked[0].rate === 1.25);
+      await js(`document.querySelector('[data-vk="thuong"]').click(); FrameLabTools.context().state.clips = FrameLabTools.context().state.clips.filter((c) => c.type !== 'audio');0`);
+      await js(`(() => { const x = FrameLabTools.context(); window.__ai = x.callAi; x.callAi = async (f, call) => ({ ok: true, text: window.__say }); window.__say = '["Hello everyone.","This carries 500 kg."]'; })();0`);
+      await js(`FrameLabExt.open('long-tieng');0`);
+      await openTab('ext');
+      assert(/en-US-AriaNeural/.test(await js(`document.querySelector('[data-dub-voice]').innerHTML`)));
+      await anh('long-tieng');
+      const run = (o) => js(`FrameLabTools.call('long-tieng', ${JSON.stringify(o)}).then((m) => m, (e) => 'LOI ' + e.message)`);
+      // Lỗi giữa chừng: tiếng gốc còn nguyên
+      broken = asked.length + 1;
+      assert(/^LOI Mới đọc được 1\/2/.test(await run({ lang: 'en', bg: 'tat' })));
+      assert.strictEqual(await js(`FrameLabTools.context().state.clips.find((c) => c.id === 'v1').volumeDb ?? 0`), 0);
+      broken = 999;
+      const msg = await run({ lang: 'ja', bg: 'nho', subs: 'thay' });
+      assert(/Đã lồng 2 câu/.test(msg), msg);
+      assert(asked[asked.length - 1].voice === 'ja-JP-NanamiNeural' && asked[asked.length - 1].text === 'This carries 500 kg.');
+      const c = await js(`FrameLabTools.context().state.clips.map((c) => ({ id: c.id, t: c.type, s: c.start, d: c.duration, v: c.volumeDb, off: c.disabled, x: c.text, dub: c.dub }))`);
+      assert(c.find((x) => x.id === 'v1').v === -20 && c.find((x) => x.id === 't1').off && c.find((x) => x.id === 't2').off, JSON.stringify(c));
+      const dub = c.filter((x) => x.dub);
+      assert(dub.length === 2 && dub[0].s === 0 && dub[1].s === 1.5 && dub[0].d <= dub[1].s + 0.6, JSON.stringify(dub));
+      assert(c.some((x) => /Hello/.test(x.x || '') && !x.off));
+      await js(`document.getElementById('btnUndo').click();0`);
+      assert.strictEqual(await js(`FrameLabTools.context().state.clips.filter((c) => c.dub).length`), 0, 'một lần hoàn tác là về như cũ');
+      assert(/doc-loi/.test(await js(`JSON.stringify(FrameLabTools.describe('review nhanh'))`)));
+    } finally { Ai.freeTextToSpeech = was; await js(`(() => { FrameLabTools.context().callAi = window.__ai || FrameLabTools.context().callAi; FrameLabTools.context().state.settings.voiceStyle = null; })();0`); }
+  }],
+  ['Khớp môi: gửi đúng đoạn hình và đúng giọng, key không đi theo tệp, thay hình tại chỗ', async () => {
+    const hub = require(path.join(APP, 'electron', 'gen-hub.js'));
+    const FFm = require(path.join(APP, 'electron', 'ffmpeg-engine.js'));
+    const ff = FFm.resolveBinary('ffmpeg');
+    const out = file('moi_ra.mp4');
+    require('child_process').execFileSync(ff, ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=green:s=360x640:r=30:d=2', '-pix_fmt', 'yuv420p', out]);
+    const sent = [];
+    const json = (o) => new Response(JSON.stringify(o), { status: 200, headers: { 'content-type': 'application/json' } });
+    hub.setup({ fast: 5, fetch: async (url, o = {}) => {
+      const u = new URL(url);
+      sent.push({ url, method: o.method || 'GET', auth: (o.headers || {}).Authorization, body: o.body });
+      if (u.hostname === 'rest.fal.ai') return json({ upload_url: `https://up.fal.media/x${sent.length}?sig=1`, file_url: `https://v3.fal.media/f${sent.length}` });
+      if (u.hostname === 'up.fal.media') return new Response('', { status: 200 });
+      if (u.hostname === 'fal.ai') return json({ paths: { '/x': { post: { requestBody: { content: { 'application/json': { schema: { type: 'object', required: ['video_url', 'audio_url'], properties: { video_url: { type: 'string' }, audio_url: { type: 'string' } } } } } } } } } });
+      if (u.hostname === 'queue.fal.run') { const b = 'https://queue.fal.run/fal-ai/sync-lipsync/requests/r1'; if (o.method === 'POST') return json({ request_id: 'r1', status_url: `${b}/status`, response_url: b, cancel_url: `${b}/cancel` }); return json(/status$/.test(url) ? { status: 'COMPLETED' } : { video: { url: 'https://v3.fal.media/ra.mp4', content_type: 'video/mp4' } }); }
+      return new Response(fs.readFileSync(out), { status: 200, headers: { 'content-type': 'video/mp4' } });
+    } });
+    try {
+      await openProject(makeProject('khopmoi', [{ ...video, trimStart: 1, duration: 2 }], media));
+      await js(`(async () => { const x = FrameLabTools.context(); const a = x.addMediaItems([{ name: 'giong.wav', type: 'audio', filePath: ${JSON.stringify(file('tone.wav'))}, probe: { duration: 1, hasAudio: true } }])[0]; x.placeClip(a, 0.5, 1, null, { dub: true }); x.refresh(); })()`);
+      assert(/Chưa gắn key/.test(await js(`FrameLabTools.call('khop-moi', { platform: 'fal' }).then(() => '', (e) => e.message)`)));
+      await js(`FrameLabExt.open('gen-fal');0`);
+      await openTab('ext');
+      await js(`(() => { const k = document.querySelector('[data-key]'); k.value = 'GOODid:khoa-moi'; k.dispatchEvent(new Event('change')); })();0`);
+      await until(() => js(`FrameLabGen.has('fal')`), 'gắn key');
+      await js(`FrameLabExt.open('khop-moi');0`);
+      await openTab('ext');
+      await anh('khop-moi');
+      await js(`FrameLabTools.context().select('v1'); document.querySelector('.ext-form [data-act="run"]').click();0`);
+      await until(() => js(`FrameLabTools.context().state.clips.find((c) => c.id === 'v1').name.includes('khớp môi')`), 'thay hình', 30000);
+      const puts = sent.filter((x) => x.method === 'PUT');
+      assert(puts.length === 2 && puts.every((x) => !x.auth), 'địa chỉ đã ký không được kèm key');
+      const [v, a] = [file('gui.mp4'), file('gui.wav')];
+      fs.writeFileSync(v, puts[0].body); fs.writeFileSync(a, puts[1].body);
+      const [pv, pa] = [await FFm.probeMedia(v), await FFm.probeMedia(a)];
+      assert(Math.abs(pv.duration - 2) < 0.1 && !pv.hasAudio && Math.abs(pa.duration - 2) < 0.05, JSON.stringify([pv, pa]));
+      const post = sent.find((x) => x.method === 'POST' && /queue/.test(x.url));
+      const body = JSON.parse(post.body);
+      assert(/^https:\/\/v3/.test(body.video_url) && /^https:\/\/v3/.test(body.audio_url) && body.video_url !== body.audio_url && body.prompt === undefined, post.body);
+      const c = await js(`(() => { const c = FrameLabTools.context().state.clips.find((x) => x.id === 'v1'); return { t: c.trimStart, d: c.duration, v: c.volumeDb, s: c.start }; })()`);
+      assert(c.t === 0 && Math.abs(c.d - 2) < 0.1 && c.v === -60 && c.s === 0, JSON.stringify(c));
+    } finally {
+      hub.setup({ fast: 0, fetch: (u, o) => require('electron').net.fetch(u, o) });
+      await js(`FrameLabExt.open('gen-fal');0`);
+      await openTab('ext');
+      await js(`(() => { const k = document.querySelector('[data-key]'); k.value = ''; k.dispatchEvent(new Event('change')); })();0`);
+      await until(() => js(`!FrameLabGen.has('fal')`), 'bỏ key');
+    }
   }],
   ['Ảnh bìa: tự chọn khung nét, 8 bố cục, AI gợi ý chữ, đặt và xuất; Agent tạo được', async () => {
     await openProject(makeProject('bia', [{ ...video, duration: 3 }, { ...text('t1', 'Chữ trên video'), duration: 3, caption: true }], media));

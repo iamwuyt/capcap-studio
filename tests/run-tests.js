@@ -1301,6 +1301,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./ram-unit')();
   await require('./mimvox-unit')();
   await require('./slide-unit')();
+  await require('./voice-unit')();
   await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');

@@ -485,7 +485,7 @@ function pcm16ToWavBase64(b64, rate) {
   return Buffer.concat([h, pcm]).toString('base64');
 }
 
-async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn', geminiVoice = '' }) {
+async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn', geminiVoice = '', style = '' }) {
   if (!apiKey) throw new Error('Thiếu API Key cho tính năng đọc văn bản thành giọng nói.');
   if (provider === 'groq') {
     const selectedVoice = model.toLowerCase().includes('playai') ? 'Fritz-PlayAI' : voice;
@@ -517,7 +517,7 @@ async function textToSpeech({ provider, apiKey, model, text, voice = 'autumn', g
 
   // Gemini TTS models
   const body = Buffer.from(JSON.stringify({
-    contents: [{ role: 'user', parts: [{ text }] }],
+    contents: [{ role: 'user', parts: [{ text: style ? `${style}:\n${text}` : text }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       ...(geminiVoice ? { speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: geminiVoice } } } } : {})
@@ -615,33 +615,18 @@ async function fetchGoogleFreeTts(text, lang = 'vi') {
   return Buffer.concat(buffers);
 }
 
-async function freeTextToSpeech({ text, voice = 'vi-VN-HoaiMyNeural', rate = 1.0 }, { edge = tryEdgeTtsCli, google = fetchGoogleFreeTts } = {}) {
+async function freeTextToSpeech({ text, voice = 'vi-VN-HoaiMyNeural', rate = 1.0, pitch = 0, volume = 0 }, { edge = tryEdgeTtsCli, google = fetchGoogleFreeTts } = {}) {
   const clean = String(text || '').trim();
   if (!clean) throw new Error('Hãy nhập văn bản cần đọc');
   const isEdgeVoice = /Neural$/i.test(voice);
-  const lang = String(voice || '').toLowerCase().startsWith('en') || voice === 'gtts-en' ? 'en' : 'vi';
-
+  const lang = voice.startsWith('zh') ? 'zh-CN' : (/^gtts-(\w+)/.exec(voice) || /^([a-z]{2,3})-/.exec(voice) || [0, 'vi'])[1];
   if (isEdgeVoice) {
-    const edgeRes = await edge(clean, voice, rate);
-    if (edgeRes.ok && edgeRes.buffer) {
-      return {
-        ok: true,
-        mimeType: 'audio/mpeg',
-        base64: edgeRes.buffer.toString('base64'),
-        provider: 'edge-tts',
-        voice
-      };
-    }
+    const r = await edge(clean, voice, rate, { pitch, volume });
+    if (r.ok && r.buffer) return { ok: true, mimeType: 'audio/mpeg', base64: r.buffer.toString('base64'), provider: 'edge-tts', voice, rated: true };
   }
-
+  // Giọng Google không đổi được tốc độ: rated = false để nơi gọi tự chỉnh sau
   const gBuf = await google(clean, lang);
-  return {
-    ok: true,
-    mimeType: 'audio/mpeg',
-    base64: gBuf.toString('base64'),
-    provider: 'google-free-tts',
-    voice: isEdgeVoice ? `${voice} (fallback gTTS)` : voice
-  };
+  return { ok: true, mimeType: 'audio/mpeg', base64: gBuf.toString('base64'), provider: 'google-free-tts', voice, rated: false, instead: isEdgeVoice };
 }
 
 module.exports = {

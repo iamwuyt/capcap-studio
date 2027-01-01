@@ -32,6 +32,7 @@ const TOOLS = {
   },
   esrgan: { version: '0.2.5.0', bin: WIN ? 'realesrgan-ncnn-vulkan.exe' : 'realesrgan-ncnn-vulkan', files: { win32: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip`, size: 45474481, sha256: 'abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan\.exe|vcomp140\.dll|models\/[\w-]+\.(bin|param))$/i }], linux: [{ url: `${GH}xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip`, size: 46931474, sha256: 'e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96', unzip: true, keep: /(^|\/)(realesrgan-ncnn-vulkan|models\/[\w-]+\.(bin|param))$/i }] } },
   manim: { version: '0.22.1', python: 'manim.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 145, disk: 404, diskMb: 900 },
+  edge: { version: '7.4.3', python: 'edge.txt', bin: WIN ? 'env/Scripts/python.exe' : 'env/bin/python', files: { win32: [UV.win32], linux: [] }, mb: 50, disk: 190, diskMb: 400 },
   remotion: { version: '4.0.553', kit: true, bin: 'remotion.js', files: { win32: [], linux: [] }, mb: 3, disk: 3, diskMb: 30 },
   // Trình cài chính thức, vào thư mục riêng của người dùng nên không cần quyền quản trị
   mimvox: { version: '0.14.1', setup: true, bin: 'mimvox.exe', files: { win32: [{ url: `${GH}tarpetos/mimvox/releases/download/v0.14.1/mimvox_0.14.1_x64-setup.exe`, size: 52737589, sha256: 'fd481654969c1d59ea76b2ce93ee4a1e8ddaf7523de849e089d01f221f23375a' }] }, disk: 13000, diskMb: 500 },
@@ -273,6 +274,7 @@ async function check(id, job) {
   if (id === 'ytdlp') await exec(bin, ['--ignore-config', '--version'], { job });
   else if (id === 'whisper') await exec(bin, ['--help'], { job, cwd: dirOf(id) });
   else if (id === 'esrgan') await exec(bin, ['-h'], { job, cwd: dirOf(id) }).catch((err) => { if (err.message === STOPPED || !/Usage|usage/.test(err.log || '')) throw err; });
+  else if (id === 'edge') await exec(bin, ['-m', 'edge_tts', '--version'], { job, cwd: dirOf(id) });
   else if (id === 'manim') await exec(bin, ['-c', 'import manim'], { job, cwd: dirOf(id) });
   else if (id === 'whisperx') await exec(bin, ['-c', 'import faster_whisper, whisperx'], { job, cwd: dirOf(id) });
 }
@@ -293,6 +295,22 @@ async function remove(id, model) {
   if (model && !TOOLS.whisper.models[model]) throw new Error('Không có mô hình này');
   await fs.promises.rm(target, { recursive: true, force: true, maxRetries: 4, retryDelay: 300 });
   return { ok: true };
+}
+
+// ===== Giọng Edge =====
+const signed = (v) => `${v >= 0 ? '+' : ''}${Math.round(v)}`;
+// Trả về { ok, buffer }; chưa tải hoặc lỗi mạng thì ok: false để nơi gọi dùng giọng khác. Nhiều câu đọc cùng lúc được nên không giữ khóa như các công cụ khác
+async function edgeSpeak(text, voice, rate = 1, { pitch = 0, volume = 0 } = {}) {
+  if (!isReady('edge')) return { ok: false, missing: true };
+  if (!/^[a-z]{2,3}-[A-Z]{2}-\w+Neural$/.test(voice)) return { ok: false };
+  const tmp = fs.mkdtempSync(path.join(deps.tmp || os.tmpdir(), 'giong-'));
+  const [src, out] = [path.join(tmp, 'loi.txt'), path.join(tmp, 'giong.mp3')];
+  try {
+    fs.writeFileSync(src, text, 'utf8');
+    await new Promise((ok, no) => execFile(binOf('edge'), ['-m', 'edge_tts', '--no-progress', '-f', src, '-v', voice, `--rate=${signed((rate - 1) * 100)}%`, `--pitch=${signed(pitch)}Hz`, `--volume=${signed(volume)}%`, '--write-media', out], { timeout: 90000, windowsHide: true, cwd: dirOf('edge'), env: { ...process.env, PYTHONUTF8: '1', PYTHONHOME: '', PYTHONPATH: '' } }, (err) => (err ? no(err) : ok())));
+    const buffer = fs.readFileSync(out);
+    return buffer.length > 200 ? { ok: true, buffer } : { ok: false };
+  } catch (_) { return { ok: false }; } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 // ===== Mimvox =====
@@ -580,4 +598,4 @@ const installUv = (onProgress = () => {}) => withJob('uv', onProgress, async (jo
   return { ok: true };
 });
 
-module.exports = { voiceList, voiceAdd, voiceSpeak, mimvox, TOOLS, unzip, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
+module.exports = { edgeSpeak, voiceList, voiceAdd, voiceSpeak, mimvox, TOOLS, unzip, setup, status, uvPath, installUv, install, installModel, remove, cancel, isReady, bestModel, downloadVideo, transcribe, alignX, upscale, manimScene, _test: { levelOf, download, unzip, groupWords, fromWhisperX, ytArgs, ytError, cleanUrl, explain, manimError, GUARD, exec, folderSize } };
