@@ -671,12 +671,16 @@
         if (wait) fail(wait);
         else if (api && api.exportTimeline) {
           if (typeof ctx.ensureCaptionFonts === 'function') await ctx.ensureCaptionFonts();
-          if (ctx.collectExportClips().videoClips.length === 0) {
+          const EXT = { gif: 'gif', mp3: 'mp3', wav: 'wav', 'mov-trong': 'mov', 'webm-trong': 'webm' };
+          const kind = act.format && act.format !== 'mp4' ? String(act.format) : '';
+          if (kind && !EXT[kind]) fail(`format chỉ nhận mp4, ${Object.keys(EXT).join(', ')}`);
+          else if (!kind && ctx.collectExportClips().videoClips.length === 0) {
             fail('Không thể xuất video vì chưa có clip đang bật trên V1');
           } else {
             const dims = typeof getExportDimensions === 'function' ? getExportDimensions() : [1080, 1920];
             const baseName = String(act.filename || state.project.name || 'FrameLab-Export').replace(/[\\/:*?"<>|]/g, '_');
-            const outPath = `${options.bridgeDir || ''}/exports/${baseName.endsWith('.mp4') ? baseName : `${baseName}.mp4`}`;
+            const outPath = `${options.bridgeDir || ''}/exports/${baseName.replace(/\.(mp4|mov|webm|gif|mp3|wav)$/i, '')}.${EXT[kind] || 'mp4'}`;
+            const only = kind.endsWith('-trong') && act.onlyLayers !== false && act.onlyLayers !== 'false';
             const job = {
               outputPath: outPath,
               width: Number(act.width) || dims[0],
@@ -686,9 +690,11 @@
               crf: Number(act.crf) || 20,
               targetLoudness: Number((state.settings && state.settings.targetLoudness) || -16),
               totalDuration: typeof getTotalDuration === 'function' ? getTotalDuration() : 0,
-              ...ctx.collectExportClips()
+              kind, noBase: Boolean(kind),
+              ...ctx.collectExportClips(),
+              ...(only ? { videoClips: [] } : {})
             };
-            if (ctx.renderMotionClips) job.motionClips = await ctx.renderMotionClips(job);
+            if (kind === 'mp3' || kind === 'wav') { delete job.motionSource; job.motionClips = []; } else if (ctx.renderMotionClips) job.motionClips = await ctx.renderMotionClips(job);
             // Xuất cũng là một việc nền: có phần trăm và nút dừng ở thanh tiêu đề
             const expRes = ctx.jobs ? await ctx.jobs.start('Xuất video', (j) => { ctx.exporting = j; j.onStop(() => api.cancelExport()); return api.exportTimeline(job); }, { id: options.jobId || '', who: options.agent || 'Gemini' }).done.catch((err) => ({ ok: false, error: err.message })) : await api.exportTimeline(job);
             ctx.exporting = null;

@@ -78,6 +78,17 @@ const RUN = {
     await assert.rejects(T.manimScene({ code: scene(['self.play(Write(MathTex("x^2")))']), dir }), (e) => { console.log('  ', e.message, '\n', (e.log || '').slice(-900)); return /LaTeX/.test(e.message); });
     await assert.rejects(T.manimScene({ code: scene(['while True:', '    pass']), dir, limit: 25 }), /quá lâu/);
   },
+  async edge() {
+    for (const [voice, text, o] of [['vi-VN-HoaiMyNeural', 'Xin chào "các bạn", đây là giọng đọc thử & kiểm tra.', {}], ['vi-VN-NamMinhNeural', 'Xe này chạy rất khỏe.', { pitch: 12, volume: 8 }], ['en-US-GuyNeural', 'Hello everyone.', {}], ['ja-JP-NanamiNeural', 'こんにちは、皆さん。', {}], ['zh-CN-XiaoxiaoNeural', '大家好。', {}], ['th-TH-PremwadeeNeural', 'สวัสดีค่ะ', {}]]) {
+      await step(voice, async () => { const r = await T.edgeSpeak(text, voice, 1.2, o); assert(r.ok, voice); const f = path.join(dir, `${voice}.mp3`); fs.writeFileSync(f, r.buffer); const d = Number(probe(f).format.duration); assert(d > 0.5 && d < 12); return [d]; });
+    }
+    const V = require('../renderer/js/voice-kit');
+    for (const [id] of V.LANGS.flatMap((l) => l.voices)) { const r = await T.edgeSpeak('1 2 3', id); console.log(r.ok ? 'OK' : 'HONG', id); assert(r.ok, id); }
+    const a = await T.edgeSpeak('Xin chào các bạn. Đây là câu thứ hai. Còn đây là câu thứ ba.', 'vi-VN-HoaiMyNeural');
+    const out = await require('../electron/voice-style').finish(ffmpeg, { base64: a.buffer.toString('base64'), gap: 0.11, tempo: 1, clear: true }, path.join(dir, 'review.mp3'));
+    fs.writeFileSync(path.join(dir, 'goc.mp3'), a.buffer);
+    console.log('cắt quãng nghỉ:', probe(path.join(dir, 'goc.mp3')).format.duration, '→', probe(out.filePath).format.duration);
+  },
   async whisperx() {
     const audioPath = await jfk();
     const r = await step('nghe và khớp từ', () => T.alignX({ audioPath, language: 'en', model: 'tiny' }, pr));

@@ -62,7 +62,6 @@
     splitCompareX: 0.5,
     lutCache: new Map(),
     freeTtsVoice: 'vi-VN-HoaiMyNeural',
-    freeTtsRate: 1.0,
     apiTtsVoice: 'Kore',
     captionVoice: 'free:vi-VN-HoaiMyNeural',
     geminiDiffBase: null,
@@ -2630,14 +2629,16 @@
     if (tab === 'audio') {
       const audioTab = LibraryPanel.view.audioTab;
       const voiceOptions = (list, cur) => list.map((v) => `<option value="${v.id}" ${cur === v.id ? 'selected' : ''}>${v.label}</option>`).join('');
+      const gapName = (v) => (v >= Voice.KEEP ? 'Giữ' : `${(v / 1000).toFixed(2)}s`);
       const voiceHtml = () => `
           <textarea id="ttsTextInput" class="textarea-input" style="min-height:64px;" placeholder="Nhập lời thoại...">${escapeHtml(state.ttsDraft || '')}</textarea>
+          <div class="tool-seg">${Voice.KINDS.map((k) => `<button type="button" data-vk="${k.id}" class="${voiceStyle().kind === k.id ? 'active' : ''}">${k.name}</button>`).join('')}</div>
+          <div class="tool-field"><label>Cảm xúc</label><select id="selVoiceMood" class="select-input">${voiceOptions(Voice.MOODS.map((m) => ({ id: m.id, label: m.name })), voiceStyle().mood)}</select></div>
+          <div class="tool-field"><label>Tốc độ</label><input type="range" id="rngVoiceSpeed" min="60" max="180" step="1" value="${voiceStyle().speed}" /><b>${voiceStyle().speed}%</b></div>
+          <div class="tool-field"><label>Quãng nghỉ</label><input type="range" id="rngVoiceGap" min="30" max="${Voice.KEEP}" step="10" value="${voiceStyle().gap}" /><b>${gapName(voiceStyle().gap)}</b></div>
           <div class="tts-label">Miễn phí</div>
           <div class="cap-row">
             <select id="selFreeTtsVoice" class="select-input">${voiceOptions(ColorVoiceTts.FREE_TTS_VOICES, state.freeTtsVoice)}</select>
-            <select id="selFreeTtsRate" class="select-input tts-rate">
-              ${[0.9, 1, 1.15, 1.25].map((v) => `<option value="${v}" ${state.freeTtsRate === v ? 'selected' : ''}>${v}x</option>`).join('')}
-            </select>
             <button class="btn-primary" id="btnRunFreeTts">Tạo</button>
           </div>
           <div class="tts-label">Giọng của bạn</div>
@@ -2662,7 +2663,10 @@
       body.querySelectorAll('[data-audiosub]').forEach((b) => b.addEventListener('click', () => { LibraryPanel.stopPreview(); LibraryPanel.view.audioTab = b.dataset.audiosub; renderMediaPanel(); }));
       if (audioTab !== 'voice') return LibraryPanel.renderAudio($('libraryMount'), libraryContext());
       $('selFreeTtsVoice')?.addEventListener('change', (e) => { state.freeTtsVoice = e.target.value; });
-      $('selFreeTtsRate')?.addEventListener('change', (e) => { state.freeTtsRate = Number(e.target.value) || 1; });
+      const setStyle = (part) => { state.settings.voiceStyle = { ...voiceStyle(), ...part }; api.saveConfig({ settings: state.settings }).catch(() => {}); };
+      body.querySelectorAll('[data-vk]').forEach((b) => b.addEventListener('click', () => { state.settings.voiceStyle = null; setStyle(Voice.norm(b.dataset.vk)); renderMediaPanel(); }));
+      $('selVoiceMood').addEventListener('change', (e) => setStyle({ mood: e.target.value }));
+      [['rngVoiceSpeed', 'speed', (v) => `${v}%`], ['rngVoiceGap', 'gap', gapName]].forEach(([id, k, show]) => $(id).addEventListener('input', (e) => { setStyle({ [k]: Number(e.target.value) }); e.target.nextElementSibling.textContent = show(Number(e.target.value)); }));
       $('btnRunFreeTts')?.addEventListener('click', runFreeTts);
       $('btnOwnVoice').addEventListener('click', () => { ExtPanel.open('mimvox'); setActiveTab('ext'); });
       $('selOwnVoice')?.addEventListener('change', (e) => { state.ownVoice = e.target.value; });
@@ -7066,21 +7070,39 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   // Giọng người dùng tự thu, đọc bằng Mimvox trên máy
   const ownVoices = () => { const m = ExtPanel && ExtPanel.status().mimvox; return (m && m.ready && m.voices) || []; };
   // Một cửa cho mọi giọng đọc: "free:<giọng>", "api:<giọng>" hoặc "mimvox:<giọng>"
-  async function speak(source, text) {
+  const Voice = window.FrameLabVoice;
+  const voiceStyle = () => Voice.norm(state.settings.voiceStyle);
+  let toldEdge = false;
+  // style: kiểu đọc { kind, speed, gap, mood }, bỏ trống thì theo bảng Giọng đọc; fit: số giây phải vừa, most: nhanh tối đa khi ép vừa
+  async function speak(source, text, style) {
     const [kind, voice] = [source.slice(0, source.indexOf(':')), source.slice(source.indexOf(':') + 1)];
+    const st = style ? Voice.norm(style) : voiceStyle();
+    const mood = Voice.moodOf(st.mood);
+    const rate = st.speed / 100;
     let res;
+    let left = rate; // phần tốc độ giọng chưa tự đọc được, chỉnh sau
     if (kind === 'api') {
-      res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text, geminiVoice: voice }));
+      res = await callAi('tts', (cfg) => api.textToSpeech({ ...cfg, text, geminiVoice: voice, style: [mood.ask, rate > 1.12 ? 'nhịp nhanh, nghỉ rất ngắn' : rate < 0.95 ? 'chậm rãi' : ''].filter(Boolean).join(', ') }));
     } else if (kind === 'mimvox') {
-      res = await api.ext.mimvoxSpeak({ text, voice, rate: state.freeTtsRate || 1 });
+      const own = Math.max(0.8, Math.min(1.3, rate));
+      res = await api.ext.mimvoxSpeak({ text, voice, rate: own });
       if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
+      left = rate / own;
     } else {
-      res = await api.freeTextToSpeech({ text, voice, rate: state.freeTtsRate || 1 });
+      res = await api.freeTextToSpeech({ text, voice, rate, pitch: mood.pitch, volume: mood.volume });
       if (!res || !res.ok) throw new Error((res && res.error) || 'Không tạo được giọng đọc');
+      if (res.rated) left = 1;
+      if (res.instead && !toldEdge) { toldEdge = true; showToast('Chưa có giọng Edge nên đọc bằng giọng Google. Tải Giọng Edge trong Mở rộng'); }
     }
     const mimeType = res.mimeType || 'audio/mpeg';
+    let saved;
+    if (!Voice.isPlain(st) || (style && style.fit)) {
+      saved = await api.finishSpeech({ base64: res.base64, gap: st.gap < Voice.KEEP ? st.gap / 1000 : null, tempo: left, fit: style && style.fit, most: style && style.most, clear: ['review', 'ban', 'tin'].includes(st.kind), level: Boolean(style && style.fit) });
+      if (!saved || !saved.ok) throw new Error((saved && saved.error) || 'Không hoàn thiện được giọng đọc');
+      return addMediaItems([{ name: saved.filePath.split(/[\\/]/).pop(), type: 'audio', filePath: saved.filePath, probe: saved.probe }])[0];
+    }
     const name = `GiongDoc_${Date.now()}.${/wav/i.test(mimeType) ? 'wav' : 'mp3'}`;
-    const saved = await api.saveMediaBuffer({ filename: name, base64: res.base64 });
+    saved = await api.saveMediaBuffer({ filename: name, base64: res.base64 });
     const [item] = addMediaItems([{ name, type: 'audio', filePath: saved.filePath, objectUrl: `data:${mimeType};base64,${res.base64}`, probe: saved.probe }]);
     return item;
   }
@@ -7108,6 +7130,18 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     return Ratios.exportSize(state.project.ratio, $('exportResSelect')?.value);
   }
 
+  // Ẩn các dòng không dùng tới của kiểu xuất đang chọn
+  function onExportKind() {
+    const kind = $('exportFormatSelect').value;
+    const row = (id, on) => { $(id).closest('.cc-row').hidden = !on; };
+    const sound = SOUND_KINDS.includes(kind);
+    const video = ['mp4', 'mov'].includes(kind);
+    row('exportResSelect', !sound); row('exportFpsSelect', !sound); row('exportBitrateSelect', video); row('exportCodecSelect', video);
+    $('expBaseRow').hidden = !CLEAR_KINDS.includes(kind);
+    if (kind === 'gif' && Number($('exportResSelect').value) > 480) $('exportResSelect').value = '480';
+    refreshExportTarget(); updateExportEstimate();
+  }
+
   function updateExportEstimate() {
     const dur = Math.max(0, withExportOnly(getTotalDuration));
     const min = Math.floor(dur / 60);
@@ -7116,7 +7150,10 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     const brMode = $('exportBitrateSelect')?.value || 'recommended';
     const baseMbps = resP >= 2160 ? 24 : (resP >= 1440 ? 14 : (resP >= 1080 ? 8 : (resP >= 720 ? 4.5 : 2.2)));
     const mult = brMode === 'high' ? 1.5 : (brMode === 'low' ? 0.6 : 1.0);
-    const estMb = Math.max(1, Math.round(((baseMbps * mult) / 8) * dur));
+    const kind = $('exportFormatSelect').value;
+    const [ew, eh] = getExportDimensions();
+    const mbps = { mp3: 0.32, wav: 1.54, gif: (ew * eh * 20) / 1.6e6, 'mov-trong': (ew * eh * 30) / 7e5, 'webm-trong': 4 }[kind] || baseMbps * mult;
+    const estMb = Math.max(1, Math.round((mbps / 8) * dur));
     const timeStr = min > 0 ? `${min} phút ${sec} giây` : `${sec} giây`;
     if ($('exportEstimateText')) {
       $('exportEstimateText').textContent = `Khoảng thời gian: ${timeStr} | Kích thước: khoảng ${estMb} MB`;
@@ -7427,36 +7464,57 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     return (res && res.path) || '';
   }
 
-  async function startExportJob() {
-    if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng FrameLab Desktop');
-    try { await ensureCaptionFonts(); } catch (err) { return showToast(err.lop ? err.message : `${err.message}, kiểm tra mạng`); }
-    const [exportClips, total] = withExportOnly(() => [collectExportClips(), getTotalDuration()]);
-    if (exportClips.videoClips.length === 0) return showToast(exportOnly ? 'Hãy chọn ít nhất một video hoặc ảnh' : 'Chưa có clip đang bật nào trên track V1 để xuất');
-
-    const outPath = await refreshExportTarget();
-    if (!outPath) return showToast('Không mở được thư mục xuất');
-
-    const [w, h] = getExportDimensions();
+  const SOUND_KINDS = ['mp3', 'wav'];
+  const CLEAR_KINDS = ['mov-trong', 'webm-trong'];
+  // Gom thiết lập trong hộp xuất thành một việc; báo lỗi bằng lời và trả null nếu chưa xuất được
+  async function buildExportJob() {
+    const kind = $('exportFormatSelect').value;
+    const sound = SOUND_KINDS.includes(kind);
+    const noBase = CLEAR_KINDS.includes(kind) && $('chkExportNoBase').checked;
+    if (!sound) try { await ensureCaptionFonts(); } catch (err) { showToast(err.lop ? err.message : `${err.message}, kiểm tra mạng`); return null; }
+    const [clips, total] = withExportOnly(() => [collectExportClips(), getTotalDuration()]);
+    const above = clips.overlayClips.length + (clips.captions || []).length + (clips.motionSource || []).length;
+    if (noBase) { if (!above) { showToast('Chưa có chữ hay lớp nào nằm trên lớp chính'); return null; } clips.videoClips = []; } else if (sound ? !(clips.videoClips.length || clips.audioClips.length) : !clips.videoClips.length) { showToast(sound ? 'Chưa có tiếng nào để xuất' : exportOnly ? 'Hãy chọn ít nhất một video hoặc ảnh' : 'Chưa có clip đang bật nào trên track V1 để xuất'); return null; }
+    const outputPath = await refreshExportTarget();
+    if (!outputPath) { showToast('Không mở được thư mục xuất'); return null; }
+    const [width, height] = getExportDimensions();
     const brMode = $('exportBitrateSelect')?.value || 'recommended';
-    const crf = brMode === 'high' ? 18 : (brMode === 'low' ? 24 : 20);
     const useInOut = Boolean($('chkExportInOut')?.checked && state.inPoint != null && state.outPoint != null && state.outPoint > state.inPoint + 0.05);
-    const job = {
-      outputPath: outPath,
-      width: w,
-      height: h,
-      fps: Number($('exportFpsSelect').value),
-      codec: $('exportCodecSelect').value,
-      crf,
+    return {
+      outputPath, width, height,
+      kind: ['mp4', 'mov'].includes(kind) ? '' : kind,
+      noBase: noBase || sound,
+      fps: Number($('exportFpsSelect').value) || 30,
+      codec: $('exportCodecSelect').value || 'libx264',
+      crf: brMode === 'high' ? 18 : (brMode === 'low' ? 24 : 20),
       targetLoudness: Number(state.settings.targetLoudness) || -16,
       totalDuration: useInOut ? (state.outPoint - state.inPoint) : total,
       inPoint: useInOut ? state.inPoint : null,
       outPoint: useInOut ? state.outPoint : null,
-      ...exportClips
+      ...clips
     };
+  }
+  // Dựng sẵn chữ, mặt nạ, hiệu ứng thành tệp; chỉ xuất tiếng thì khỏi
+  const bakeJob = async (job, onStep, aborted) => { if (SOUND_KINDS.includes(job.kind)) { delete job.motionSource; job.motionClips = []; } else job.motionClips = await renderMotionClips(job, onStep, aborted); return job; };
+
+  function paintQueue(d) {
+    const box = $('exportQueue');
+    const items = (d && d.items) || [];
+    exportRun.queue = Boolean(d && d.running);
+    $('btnRunBatchQueue').hidden = !items.length || exportRun.queue;
+    $('btnRunBatchQueue').textContent = `Chạy hàng đợi (${items.length})`;
+    box.innerHTML = items.map((x) => `<div class="${x.status}" title="${escapeHtml(x.error || x.path)}"><span>${escapeHtml(x.name)}</span><small>${x.status === 'run' ? 'Đang xuất' : x.status === 'error' ? escapeHtml(x.error.slice(0, 60)) : formatMmSs(x.secs || 0)}</small>${x.status === 'run' ? '' : `<button type="button" class="tool-x" data-queue-del="${escapeHtml(x.id)}" title="Bỏ khỏi hàng đợi"><em class="ic ic-x"></em></button>`}</div>`).join('');
+    box.querySelectorAll('[data-queue-del]').forEach((b) => b.addEventListener('click', () => api.batch.remove(b.dataset.queueDel)));
+  }
+
+  async function startExportJob() {
+    if (!api) return showToast('Chức năng xuất FFmpeg hoạt động trong ứng dụng FrameLab Desktop');
+    const job = await buildExportJob();
+    if (!job || exportRun.active) return;
 
     beginExportRun();
     try {
-      job.motionClips = await renderMotionClips(job, (i, n, what = 'Motion Graphics') => { exportRun.note = `Dựng ${what} ${i + 1}/${n}`; paintExportRun(); }, () => exportRun.abort);
+      await bakeJob(job, (i, n, what = 'Motion Graphics') => { exportRun.note = `Dựng ${what} ${i + 1}/${n}`; paintExportRun(); }, () => exportRun.abort);
       if (exportRun.abort) throw new Error('Đã hủy xuất');
       Object.assign(exportRun, { note: '', startedAt: Date.now() });
       const res = await api.exportTimeline(job);
@@ -8038,6 +8096,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       speak,
       voices: () => ColorVoiceTts.FREE_TTS_VOICES,
       ownVoices,
+      apiVoices: () => ColorVoiceTts.API_TTS_VOICES,
       agent: (acts, o) => runAgent(acts, o),
       reviewWithUser: (ids, brief) => aiEditorCtrl && aiEditorCtrl.review(ids, brief),
       timedWords: CaptionAss.getTimedWords,
@@ -8651,7 +8710,6 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
     let nameTimer = null;
     $('exportNameInput').addEventListener('input', () => { clearTimeout(nameTimer); nameTimer = setTimeout(refreshExportTarget, 200); });
-    $('exportFormatSelect').addEventListener('change', refreshExportTarget);
     $('btnOpenExported').addEventListener('click', () => api.playExported());
     $('btnShowExported').addEventListener('click', () => api.openInExplorer(exportRun.outputPath));
     $('exportResSelect')?.addEventListener('change', updateExportEstimate);
@@ -8862,41 +8920,32 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
         showToast('Đã sao chép tiêu đề, mô tả và mốc chương');
       }
     });
-    $('btnAddBatchQueue')?.addEventListener('click', async () => {
-      if (!api || !api.enqueueBatchJob) return;
-      try { await ensureCaptionFonts(); } catch (err) { return showToast(err.lop ? err.message : `${err.message}, kiểm tra mạng`); }
-      const exportClips = collectExportClips();
-      if (exportClips.videoClips.length === 0) return showToast('Chưa có clip V1 để thêm vào hàng đợi');
-      const [w, h] = getExportDimensions();
-      const baseName = ($('exportNameInput')?.value.trim()) || state.project.name || 'FrameLab';
-      const target = await api.exportTarget({ name: `${baseName}_${Date.now()}`, ext: 'mp4' }).catch(() => null);
-      if (!target || !target.path) return showToast('Không mở được thư mục xuất');
-      const outPath = target.path;
-      const job = {
-        outputPath: outPath,
-        width: w, height: h,
-        fps: Number($('exportFpsSelect')?.value) || 30,
-        codec: $('exportCodecSelect')?.value || 'libx264',
-        crf: 20,
-        totalDuration: getTotalDuration(),
-        targetLoudness: Number(state.settings.targetLoudness) || -16,
-        ...exportClips
-      };
-      job.motionClips = await renderMotionClips(job);
-      const res = await api.enqueueBatchJob(job);
-      if (res && res.ok) showToast(`Đã thêm vào hàng đợi: ${res.id}`);
+    $('btnAddBatchQueue').addEventListener('click', async (e) => {
+      if (!api) return;
+      const b = e.currentTarget;
+      b.disabled = true;
+      try {
+        const job = await buildExportJob();
+        if (!job) return;
+        await bakeJob(job, (i, n) => { b.textContent = `Đang dựng ${i + 1}/${n}`; });
+        const res = await api.enqueueBatchJob(job);
+        showToast(res && res.ok ? 'Đã thêm vào hàng đợi' : (res && res.error) || 'Chưa thêm được vào hàng đợi');
+        await refreshExportTarget();
+      } catch (err) { showToast(err.message); } finally { b.disabled = false; b.textContent = '+ Hàng đợi'; }
     });
-    $('btnRunBatchQueue')?.addEventListener('click', async () => {
-      if (!api || !api.runBatchQueue) return;
-      if (exportRun.active) return;
+    $('btnRunBatchQueue').addEventListener('click', async () => {
+      if (!api || exportRun.active) return;
       beginExportRun();
-      const res = await api.runBatchQueue().catch(() => null);
-      endExportRun('');
-      if (res && res.ok) {
-        const okCount = (res.results || []).filter((x) => x.ok).length;
-        showToast(`Hoàn tất hàng đợi: ${okCount}/${res.processed} video`);
-      }
+      const res = await api.runBatchQueue().catch((err) => ({ ok: false, error: err.message }));
+      const good = ((res && res.results) || []).filter((x) => x.ok);
+      if (!res || !res.ok) return showExportError((res && res.error) || 'Không chạy được hàng đợi');
+      if (res.stopped) return showExportError('Đã hủy xuất');
+      if (!good.length) return showExportError(res.results[0] ? res.results[0].error : 'Hàng đợi đang trống');
+      finishExportRun(good[good.length - 1].outputPath);
+      $('exportProgressLabel').textContent = `Đã xuất ${good.length}/${res.processed} video`;
     });
+    if (api && api.batch) { api.batch.onChange(paintQueue); api.batch.list().then(paintQueue).catch(() => {}); }
+    $('exportFormatSelect').addEventListener('change', onExportKind);
     if (api && api.listJsonTemplates) {
       api.listJsonTemplates().then((r) => {
         if (r && r.ok && Array.isArray(r.items)) state.customJsonTemplates = r.items;
@@ -9395,7 +9444,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
     });
 
     $('btnStartExport').addEventListener('click', startExportJob);
-    $('btnCancelExport').addEventListener('click', () => { exportRun.abort = true; if (api) api.cancelExport(); closeModal('exportModal'); });
+    $('btnCancelExport').addEventListener('click', () => { exportRun.abort = true; if (api) { if (exportRun.queue) api.batch.stop(); else api.cancelExport(); } closeModal('exportModal'); });
 
     $('btnSaveProjectModal').addEventListener('click', async () => {
       state.project.name = $('pmName').value.trim() || 'FrameLab';

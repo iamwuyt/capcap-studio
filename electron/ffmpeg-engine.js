@@ -541,12 +541,12 @@ function buildV1Segment(parts, inLabel, clip, key, dur, view, out) {
   const { width: W, height: H, fps } = view;
   const layer = buildClipLayer(parts, inLabel, clip, key, dur, view, false);
   if (layer.plain && (clip.blendEnabled === false || !['multiply', 'overlay'].includes(clip.blendMode))) {
-    parts.push(`[${layer.label}]pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p,fps=${fps}[${out}]`);
+    parts.push(`[${layer.label}]pad=${W}:${H}:(ow-iw)/2:(oh-ih)/2:${view.ground || 'black'},setsar=1,format=yuv420p,fps=${fps}[${out}]`);
     finish();
     return;
   }
   const d = dur.toFixed(3);
-  parts.push(`color=c=black:s=${W}x${H}:r=${fps}:d=${d},setsar=1,format=yuv420p[${key}bg]`);
+  parts.push(`color=c=${view.ground || 'black'}:s=${W}x${H}:r=${fps}:d=${d},setsar=1,format=yuv420p[${key}bg]`);
   compositeLayer(parts, `${key}bg`, layer.label, clip, key, `${key}o`, { startSec: 0, dur, view, isOverlay: false });
   parts.push(`[${key}o]setsar=1,format=yuv420p[${out}]`);
   finish();
@@ -623,7 +623,9 @@ function buildExportCommand(job, srtPath = '') {
   const codec = job.codec || 'libx264';
   const crf = String(job.crf ?? 20);
   const [previewWidth, previewHeight] = getPreviewSize({ ...job, width, height });
-  const view = { width, height, fps, previewWidth, previewHeight, stab: job.stabFilters };
+  // Nền dưới cùng: đen; xuất nền trong suốt thì dựng hai lượt trên nền đen và trắng rồi tính ra phần trong
+  const ground = job.ground === 'white' ? 'white' : 'black';
+  const view = { width, height, fps, previewWidth, previewHeight, stab: job.stabFilters, ground };
   const clipDurOf = (c) => Math.max(0.1, Number(c.duration) || 3);
   const endOf = (c) => (Number(c.start) || 0) + clipDurOf(c);
   const usable = (list) => (list || []).filter((c) => c.filePath && !c.disabled);
@@ -631,7 +633,7 @@ function buildExportCommand(job, srtPath = '') {
   const overlayClips = usable(job.overlayClips);
   const audioClips = usable(job.audioClips);
 
-  if (clips.length === 0) {
+  if (clips.length === 0 && !job.noBase) {
     throw new Error('Không có clip video hoặc ảnh đang bật nào trên dòng thời gian để xuất.');
   }
 
@@ -653,7 +655,7 @@ function buildExportCommand(job, srtPath = '') {
     else args.push('-ss', num(Math.max(0, (Number(clip.trimStart) || 0) - (clip.type === 'audio' ? 0 : 0.0005)), 5), '-t', String(getSourceDuration(clip, dur)), '-i', clip.filePath);
   };
   const silence = (sec, label) => filterParts.push(`anullsrc=channel_layout=stereo:sample_rate=48000,atrim=duration=${sec.toFixed(3)},aformat=sample_fmts=fltp[${label}]`);
-  const black = (sec, label) => filterParts.push(`color=c=black:s=${width}x${height}:r=${fps}:d=${sec.toFixed(3)},setsar=1,format=yuv420p,fps=${fps}[${label}]`);
+  const black = (sec, label) => filterParts.push(`color=c=${ground}:s=${width}x${height}:r=${fps}:d=${sec.toFixed(3)},setsar=1,format=yuv420p,fps=${fps}[${label}]`);
 
   const durs = lineDurs(clips);
 
@@ -676,7 +678,8 @@ function buildExportCommand(job, srtPath = '') {
       else filterParts.push(`[${idx}:a]aresample=48000,aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,apad,atrim=duration=${num(n / fps, 6)}[a${idx}]`);
       return;
     }
-    buildV1Segment(filterParts, srcV(clip, idx), clip, `s${idx}`, durs[idx], view, `v${idx}`);
+    if (job.soundOnly) black(durs[idx], `v${idx}`);
+    else buildV1Segment(filterParts, srcV(clip, idx), clip, `s${idx}`, durs[idx], view, `v${idx}`);
     if (clip.type !== 'image' && clip.hasAudio !== false) {
       filterParts.push(`[${soundOf(clip, idx, durs[idx])}:a]${buildAudioFilterForClip(clip, durs[idx], job.targetLoudness)}[a${idx}]`);
     } else {
@@ -714,7 +717,7 @@ function buildExportCommand(job, srtPath = '') {
     const foundTr = catalog.VIDEO_TRANSITIONS.find((t) => t.id === clip.transition);
     const pack = fxPack.transitionFx(clip.transition);
     const glFile = pack && pack.gl && view.fxFiles[`gl:${i}`];
-    const files = pack && (pack.gl ? {} : view.fxFiles[`tr:${clip.transition}:${trFrames[i]}`]);
+    const files = pack && (pack.gl || job.soundOnly ? {} : view.fxFiles[`tr:${clip.transition}:${trFrames[i]}`]);
     if (pack && files && trFrames[i]) {
       // Khung cuối của phần trước đứng yên làm cảnh cũ, ghép với đoạn đầu của clip mới rồi nối lại
       const n = trFrames[i];
@@ -732,7 +735,7 @@ function buildExportCommand(job, srtPath = '') {
       filterParts.push(`[td${i}]trim=end_frame=${n},setpts=PTS-STARTPTS[tf${i}]`, `[te${i}]trim=start_frame=${n},setpts=PTS-STARTPTS,${norm},${same}[tg${i}]`);
       if (glFile) {
         filterParts.push(`[tc${i}]nullsink`, `[tf${i}]nullsink`, `[${view.addInput(['-i', glFile])}:v]${norm},setpts=PTS-STARTPTS[th${i}]`);
-      } else if (pack.gl) filterParts.push(`[tc${i}]${norm},${same}[tk${i}]`, `[tf${i}]${norm},${same}[tl${i}]`, `[tk${i}][tl${i}]xfade=transition=fade:duration=${td}:offset=0[th${i}]`);
+      } else if (pack.gl || job.soundOnly) filterParts.push(`[tc${i}]${norm},${same}[tk${i}]`, `[tf${i}]${norm},${same}[tl${i}]`, `[tk${i}][tl${i}]xfade=transition=fade:duration=${td}:offset=0[th${i}]`);
       else fxPack.transitionFf(pack, filterParts, `tc${i}`, `tf${i}`, `th${i}`, `t${i}x`, width, height, fps, n, inputs);
       // concat tính độ dài từng đoạn theo thời lượng khung cuối, nên mỗi đoạn phải đi qua fps sau cùng
       filterParts.push(`[ta${i}]${norm},${same}[ti${i}]`, `[th${i}]${same},tpad=stop_mode=clone:stop=2,trim=end_frame=${n},${same}[tj${i}]`, `[ti${i}][tj${i}][tg${i}]concat=n=3:v=1:a=0,fps=${fps}[vx${i}]`);
@@ -799,6 +802,7 @@ function buildExportCommand(job, srtPath = '') {
     const startSec = Math.max(0, Number(oc.start) || 0);
     pushInput(oc, dur);
     const key = `o${oIdx}`;
+    if (job.soundOnly) { if (oc.type !== 'image' && oc.hasAudio !== false) pushMixAudio(oc, inIdx, dur, `ao${oIdx}`); return; }
     const layer = buildClipLayer(filterParts, srcV(oc, inIdx), oc, key, dur, view, true);
     filterParts.push(`[${layer.label}]setpts=PTS-STARTPTS+${startSec.toFixed(3)}/TB[${key}s]`);
     compositeLayer(filterParts, finalVideoLabel, `${key}s`, oc, key, `vov${oIdx}`, { startSec, dur, view, isOverlay: true });
@@ -874,6 +878,12 @@ function buildExportCommand(job, srtPath = '') {
     finalAudioLabel = 'ainout';
   }
 
+  if (job.soundOnly) {
+    const secs = num(hasInOut ? job.outPoint - job.inPoint : curDur, 3);
+    filterParts.push(`[${finalVideoLabel}]nullsink`, `[${finalAudioLabel}]apad=whole_dur=${secs}[achot]`);
+    args.push('-filter_complex', filterParts.join(';'), '-map', '[achot]', '-vn', ...(job.soundOnly === 'wav' ? ['-c:a', 'pcm_s16le'] : ['-c:a', 'libmp3lame', '-b:a', '320k']), '-t', secs, job.outputPath);
+    return args;
+  }
   filterParts.push(`[${finalVideoLabel}]format=yuv420p,${color709.MARK}[vmau]`);
   args.push('-filter_complex', color709.graph(filterParts.join(';')));
   args.push('-map', '[vmau]', '-map', `[${finalAudioLabel}]`);
@@ -962,7 +972,7 @@ async function exportTimeline(job, onProgress) {
   exportBusy = true;
   exportCanceled = false;
   try {
-    return await exportTimelineInner(job, onProgress);
+    return await exportAs(job, onProgress);
   } finally {
     exportBusy = false;
   }
@@ -1093,6 +1103,40 @@ async function shrinkPics(ffmpegBin, job, dir) {
   return { ...job, videoClips: swap(job.videoClips), overlayClips: swap(job.overlayClips) };
 }
 
+// Các kiểu xuất ngoài video thường. kind: 'mp3' | 'wav' | 'gif' | 'mov-trong' | 'webm-trong'
+async function exportAs(job, onProgress) {
+  const kind = job.kind || '';
+  if (!['mp3', 'wav', 'gif', 'mov-trong', 'webm-trong'].includes(kind)) return exportTimelineInner(job, onProgress);
+  if (kind === 'mp3' || kind === 'wav') return exportTimelineInner({ ...job, soundOnly: kind, width: 64, height: 64, captions: [], motionClips: [], adjustmentClips: [], videoClips: (job.videoClips || []).map((c) => ({ ...c, stabilize: null })), overlayClips: (job.overlayClips || []).filter((c) => c.type !== 'image') }, onProgress);
+  const ffmpegBin = resolveBinary('ffmpeg');
+  const home = path.join(path.dirname(path.resolve(job.outputPath)), `.framelab_xuat_${process.pid}`);
+  const secs = Math.max(0.5, Number(job.totalDuration) || 1);
+  const tell = (v) => { if (typeof onProgress === 'function') onProgress({ percent: Math.min(99, Math.round(v * 100)), currentSec: v * secs, totalDuration: secs }); };
+  const at = (from, to) => (x) => tell(from + (to - from) * Math.min(1, (x.percent ?? ((Number(x.currentSec) || 0) / secs) * 100) / 100));
+  const finish = () => { if (typeof onProgress === 'function') onProgress({ percent: 100, currentSec: secs, totalDuration: secs }); return { ok: true, outputPath: job.outputPath }; };
+  const plain = { ...job, kind: '', codec: 'libx264', preset: 'ultrafast' };
+  const last = async (args, range) => { try { await runFfmpegOnce(ffmpegBin, ['-y', ...args, job.outputPath], secs, range); } catch (err) { fs.rmSync(job.outputPath, { force: true }); throw err; } if (exportCanceled) { fs.rmSync(job.outputPath, { force: true }); throw new Error('Đã hủy xuất'); } };
+  try {
+    if (kind === 'gif') {
+      const tmp = path.join(home, 'hinh.mkv');
+      const fps = Math.min(20, Number(job.fps) || 20); // GIF tính thời gian theo phần trăm giây, 20 hình một giây chia chẵn
+      await exportTimelineInner({ ...plain, fps, crf: 8, outputPath: tmp }, at(0, 0.6));
+      await last(['-i', tmp, '-filter_complex', '[0:v]split=2[a][b];[a]palettegen=stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle', '-an', '-loop', '0'], at(0.6, 1));
+      return finish();
+    }
+    const [dark, light] = [path.join(home, 'den.mkv'), path.join(home, 'trang.mkv')];
+    await exportTimelineInner({ ...plain, crf: 0, outputPath: dark }, at(0, 0.4));
+    await exportTimelineInner({ ...plain, crf: 0, ground: 'white', audioClips: [], outputPath: light }, at(0.4, 0.8));
+    // Chỗ nào hai lượt giống nhau là hình đặc, khác nhau bao nhiêu là trong bấy nhiêu
+    const rgb = 'scale=in_color_matrix=bt709:in_range=tv,format=gbrp,setparams=colorspace=gbr';
+    const graph = `sws_flags=bicubic+accurate_rnd+full_chroma_int;[0:v]${rgb},split=2[d1][d2];[1:v]${rgb}[l];[l][d1]blend=all_mode=subtract,extractplanes=g,negate,lut=c0='if(lt(val,5),0,if(gt(val,250),255,val))'[a];[a]split=2[a1][a2];[d2][a1]unpremultiply=inplace=0[c];[c][a2]alphamerge,scale=out_color_matrix=bt709:out_range=tv,format=${kind === 'mov-trong' ? 'yuva444p10le' : 'yuva420p'},${color709.MARK}[v]`;
+    await last(['-i', dark, '-i', light, '-filter_complex', graph, '-map', '[v]', '-map', '0:a', ...(kind === 'mov-trong'
+      ? ['-c:v', 'prores_ks', '-profile:v', '4444', '-vendor', 'apl0', '-alpha_bits', '16', ...color709.TAGS, '-c:a', 'pcm_s16le']
+      : ['-c:v', 'libvpx-vp9', '-auto-alt-ref', '0', '-b:v', '0', '-crf', '22', '-row-mt', '1', '-cpu-used', '4', ...color709.TAGS, '-c:a', 'libopus', '-b:a', '160k'])], at(0.8, 1));
+    return finish();
+  } finally { fs.rmSync(home, { recursive: true, force: true, maxRetries: 3 }); }
+}
+
 async function exportTimelineInner(job, onProgress) {
   const ffmpegBin = resolveBinary('ffmpeg');
   checkExportFiles(job);
@@ -1108,7 +1152,7 @@ async function exportTimelineInner(job, onProgress) {
   job = await attachMediaInfo(job);
   job.stabFilters = await stabilizer.prepareExport(ffmpegBin, job, job.stabDir || path.join(os.tmpdir(), 'framelab_chong_rung'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
-  job = await videoFx.prepareExport(ffmpegBin, job, job.videoFxDir || path.join(os.tmpdir(), 'framelab_hinh'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
+  if (!job.soundOnly) job = await videoFx.prepareExport(ffmpegBin, job, job.videoFxDir || path.join(os.tmpdir(), 'framelab_hinh'), probeMedia, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
   if (Object.keys(job.stabFilters).length) await stabilizer.refit(job, (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)));
   job = await audioFx.prepareExport(ffmpegBin, job, job.audioFxDir || path.join(os.tmpdir(), 'framelab_tieng'), (c) => getSourceDuration(c, Math.max(0.1, Number(c.duration) || 3)), () => exportCanceled);
 
@@ -1123,9 +1167,9 @@ async function exportTimelineInner(job, onProgress) {
     // Lần trước bị tắt ngang thì dọn phần dở
     for (const n of fs.readdirSync(home)) if (n.startsWith(PART_DIR)) fs.rmSync(path.join(home, n), { recursive: true, force: true });
     const tell = onProgress;
-    const many = Boolean(planParts(job));
+    const many = !job.soundOnly && Boolean(planParts(job));
     const show = (part) => { if (typeof tell === 'function') tell({ percent: Math.min(99, Math.round(part * 100)), currentSec: part * totalDuration, totalDuration }); };
-    job = await shrinkPics(ffmpegBin, job, partDir);
+    if (!job.soundOnly) job = await shrinkPics(ffmpegBin, job, partDir);
     if (many) {
       job = await bakeParts(ffmpegBin, job, partDir, (p) => show(p * 0.6));
       onProgress = (x) => show(0.6 + 0.4 * Math.min(1, (Number(x.currentSec) || 0) / totalDuration));

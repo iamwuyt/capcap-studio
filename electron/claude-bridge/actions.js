@@ -58,6 +58,11 @@ WEB, SLIDE, BÌA, CAPTION, gọi bằng run_tool:
 - xuat-slide {mode: "bang" | "day"}: phân cảnh trên V1 ra PowerPoint, trả đường dẫn tệp
 - anh-bia {title, sub, layout: "duoi" | "tren" | "giua" | "khoi" | "nghieng" | "trai" | "the" | "so", ratio, color, font, time}: ảnh bìa, bỏ time thì app tự chọn khung nét
 - tro-ly-viet {mode: "caption", sites: ["tiktok", "facebook", "instagram", "threads", "youtube"], info, tone} hoặc {mode: "kich-ban", brief, form, secs}: AI trong app viết, trả JSON. Bạn tự viết được thì không cần gọi
+GIỌNG ĐỌC, LỒNG TIẾNG, KHỚP MÔI, gọi bằng run_tool:
+- doc-loi {text, lang, voice: "free:vi-VN-NamMinhNeural" | "mimvox:<mã>", kind: "review" (đọc nhanh, cắt quãng nghỉ) | "ban" | "tin" | "ke" | "thuong", speed: 60-180, gap: 30-600 ms, mood}: đọc lời, đặt ở kim phát (time)
+- long-tieng {lang: "en" | "zh" | "ja" | "ko" | "th" | ... | "" giữ nguyên lời, voice, kind, bg: "nhac" giữ nhạc nền | "nho" | "tat", subs: "" | "thay" | "them"} (kèm clipId nếu chỉ một clip): dịch, đọc lại khớp thời gian
+- khop-moi {platform: "fal" | "replicate", model} (kèm clipId có mặt người, đã lồng tiếng): tốn tiền, app hỏi người dùng trước
+XUẤT KIỂU KHÁC: export_video {format: "gif" | "mp3" | "wav" | "mov-trong" | "webm-trong", onlyLayers: false để giữ cả lớp chính}; hai kiểu sau có nền trong suốt
 QUANH NGƯỜI NÓI, đều gọi bằng run_tool (lần đầu app tải mô hình nhỏ; phần nặng được cất lại nên chạy lại rất nhanh):
 - dung-reel {cut, subs, fill, zoom, pics, frame, dodge: true | false, music: nhóm nhạc | "khong"}: biến một video nói thô trên V1 thành reel (cắt lặng và ừm à, phụ đề, phóng vào mặt, thẻ ảnh, b-roll từ tệp trong dự án, nhạc tự nhỏ, khung kênh, chữ tránh mặt). Kết quả là clip thường, sửa tiếp được, một lần hoàn tác. Không tự xuất: vẫn phải review_video rồi hỏi người dùng
 - nhan-cau {lines: [số thứ tự câu] hoặc count, zoom: 100-160, images: [mediaId]}: phóng vào mặt và bật thẻ ảnh ở câu quan trọng

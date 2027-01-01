@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification, net, protocol } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification, net, protocol, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -473,7 +473,8 @@ ipcMain.handle('mt:sink-end', safely((id) => mediaTools.sinkEnd(id)));
 ipcMain.handle('mt:pcm', safely((p) => mediaTools.pcm(ffmpegBin(), p || {})));
 ipcMain.handle('mt:cancel', (_e, token) => mediaTools.cancel(token));
 ipcMain.handle('mt:run', safely(async (p) => {
-  const res = await mediaTools.run(ffmpegBin(), toolOutDir(), { ...p, color: await colorOf(p && p.file) }, (v) => sendTool({ token: p.token, value: v }));
+  const color = await colorOf(p && p.file);
+  const res = await awake(() => mediaTools.run(ffmpegBin(), toolOutDir(), { ...p, color }, (v) => sendTool({ token: p.token, value: v })));
   return res.ok ? { ...res, probe: await ffmpegEngine.probeMedia(res.filePath).catch(() => null) } : res;
 }));
 ipcMain.handle('mt:model', safely(async (name) => ({ ok: true, filePath: await mediaTools.model(name, khoCatalog.BASE, path.join(app.getPath('userData'), 'models'), (v) => sendTool({ model: name, value: v })) })));
@@ -568,9 +569,11 @@ ipcMain.handle('export:target', (_e, { name, ext } = {}) => {
   const dir = getExportDir();
   if (!dir) return { ok: false };
   const base = String(name || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').replace(/^[. ]+|[. ]+$/g, '').slice(0, 120) || 'FrameLab';
-  const kind = ext === 'mov' ? 'mov' : 'mp4';
+  const kind = { mov: 'mov', 'mov-trong': 'mov', 'webm-trong': 'webm', gif: 'gif', mp3: 'mp3', wav: 'wav' }[ext] || 'mp4';
+  // Việc đang chờ trong hàng đợi đã giữ tên nào thì không cấp lại tên đó
+  const held = new Set(queueItems().map((x) => path.resolve(x.job.outputPath).toLowerCase()));
   let file = path.join(dir, `${base}.${kind}`);
-  for (let i = 1; fs.existsSync(file); i++) file = path.join(dir, `${base} (${i}).${kind}`);
+  for (let i = 1; fs.existsSync(file) || held.has(path.resolve(file).toLowerCase()); i++) file = path.join(dir, `${base} (${i}).${kind}`);
   return { ok: true, dir, path: file };
 });
 
@@ -882,18 +885,29 @@ ipcMain.handle('stab:analyze', async (e, req) => {
 });
 ipcMain.handle('stab:cancel', (_e, filePath) => stabilizer.cancel(String(filePath || '')));
 
+// Đang xuất hay đang chạy việc nặng thì không cho máy ngủ giữa chừng; màn hình vẫn tắt được
+let awakeId = null;
+let awakeCount = 0;
+async function awake(fn) {
+  if (awakeCount++ === 0) awakeId = powerSaveBlocker.start('prevent-app-suspension');
+  try { return await fn(); } finally { if (--awakeCount === 0) powerSaveBlocker.stop(awakeId); }
+}
+const freeName = (file) => { const { dir, name, ext } = path.parse(file); let out = file; for (let i = 1; fs.existsSync(out); i++) out = path.join(dir, `${name} (${i})${ext}`); return out; };
+async function runExport(job, more = {}) {
+  // Cảnh chuyển tiếp vẽ sẵn đã bị dọn thì dùng kiểu mờ dần
+  const fxFiles = Object.fromEntries(Object.entries(job.fxFiles || {}).filter(([k, f]) => !k.startsWith('gl:') || fs.existsSync(f)));
+  const res = await awake(() => ffmpegEngine.exportTimeline({ ...job, fxFiles, stabDir: stabDir(), audioFxDir: audioFxDir(), videoFxDir: videoFxDir() }, (progress) => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    mainWindow.setProgressBar(progress.percent / 100);
+    mainWindow.webContents.send('ffmpeg:export-progress', { ...progress, ...more });
+  }));
+  Object.entries(job.fxFiles || {}).forEach(([k, f]) => { if (k.startsWith('gl:') && path.basename(f).startsWith('ct_')) fs.rm(f, { force: true }, () => {}); });
+  return res;
+}
 ipcMain.handle('ffmpeg:export', async (_e, job) => {
   try {
-    job.stabDir = stabDir();
-    job.audioFxDir = audioFxDir();
-    job.videoFxDir = videoFxDir();
-    const res = await ffmpegEngine.exportTimeline(job, (progress) => {
-      if (!mainWindow || mainWindow.isDestroyed()) return;
-      mainWindow.setProgressBar(progress.percent / 100);
-      mainWindow.webContents.send('ffmpeg:export-progress', progress);
-    });
+    const res = await runExport(job);
     notifyExportDone(res.outputPath);
-    Object.entries(job.fxFiles || {}).forEach(([k, f]) => { if (k.startsWith('gl:') && path.basename(f).startsWith('ct_')) fs.rm(f, { force: true }, () => {}); });
     return res;
   } catch (err) {
     let logPath = '';
@@ -912,7 +926,7 @@ const extTools = require('./ext-tools');
 extTools.setup({ root: path.join(app.getPath('userData'), 'mo-rong'), ffmpeg: ffmpegBin, colorOf, fetch: (u, o) => net.fetch(u, o), node: process.execPath });
 const extOutDir = () => homeDirs().ext;
 const sendExt = (d) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('ext:progress', d); };
-const extRun = (fn) => safely(async (p) => { const r = await fn({ ...(p || {}), dir: extOutDir() }, sendExt); return r.filePath ? { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) } : r; });
+const extRun = (fn) => safely(async (p) => { const r = await awake(() => fn({ ...(p || {}), dir: extOutDir() }, sendExt)); return r.filePath ? { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) } : r; });
 ipcMain.handle('ext:status', () => extTools.status());
 ipcMain.handle('ext:install', safely((id) => extTools.install(String(id), sendExt)));
 ipcMain.handle('ext:model', safely((name) => extTools.installModel(String(name), sendExt)));
@@ -1012,6 +1026,22 @@ ipcMain.handle('gen:run', safely(async (p) => {
   const custom = genHub.PROVIDERS[p && p.provider] ? null : genCustom(p && p.provider);
   const r = await genHub.run(p || {}, { key: keyFor(p && p.provider), custom, dir: extOutDir(), onProgress: genNote });
   return { ok: true, files: await withProbe(r.files) };
+}));
+// Khớp môi: cắt đúng đoạn hình của clip, trộn các câu đọc trong đoạn đó thành một tệp tiếng rồi mới gửi đi
+ipcMain.handle('gen:lips', safely(async (p) => {
+  const tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'framelab-moi-'));
+  const [video, audio] = [path.join(tmp, 'hinh.mp4'), path.join(tmp, 'tieng.wav')];
+  const secs = Math.max(0.5, Math.min(300, Number(p.duration) || 0));
+  const speed = Math.max(0.1, Number(p.speed) || 1);
+  try {
+    genNote('Đang chuẩn bị', null);
+    const cut = await mediaTools.run(ffmpegBin(), tmp, { kind: 'tu-do', file: String(p.file), start: Number(p.trimStart) || 0, dur: secs * speed, fps: 30, vf: `${speed === 1 ? '' : `setpts=PTS/${speed},`}scale='min(1920,iw)':'min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2`, af: '', hasAudio: false, name: 'hinh', token: p.token, color: await colorOf(p.file) }, () => {});
+    if (!cut.ok) throw new Error(cut.error);
+    fs.renameSync(cut.filePath, video);
+    await ffmpegEngine.exportTimeline({ kind: 'wav', noBase: true, videoClips: [], overlayClips: [], audioClips: p.voices, fps: 30, totalDuration: secs, inPoint: 0, outPoint: secs, outputPath: audio });
+    const r = await awake(() => genHub.lipSync({ ...p, video, audio }, { key: keyFor(p.provider), dir: extOutDir(), onProgress: genNote }));
+    return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) };
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }));
 ipcMain.handle('gen:cancel', (_e, token) => { genHub.cancel(token ? String(token) : ''); mcp.stop(); });
 ipcMain.handle('gen:test', safely((id, key) => genHub.test(String(id), key)));
@@ -1571,7 +1601,11 @@ ipcMain.handle('lut:read', async (_e, filePath) => {
 });
 
 ipcMain.handle('tts:free-speak', async (_e, payload) => {
-  return aiService.toResult(() => aiService.freeTextToSpeech(payload || {}));
+  return aiService.toResult(() => aiService.freeTextToSpeech(payload || {}, extTools.isReady('edge') ? { edge: extTools.edgeSpeak } : undefined));
+});
+ipcMain.handle('tts:finish', async (_e, p) => {
+  const file = path.join(toolOutDir(), `GiongDoc_${Date.now()}_${Math.random().toString(36).slice(2, 5)}.mp3`);
+  try { const r = await require('./voice-style').finish(ffmpegBin(), p || {}, file); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; } catch (err) { return { ok: false, error: err.message }; }
 });
 
 ipcMain.handle('cover:save-png', async (_e, { dataUrl, defaultName }) => {
@@ -1602,16 +1636,8 @@ function getMacrosDir() {
   return dir;
 }
 
-function getBatchQueueDirs() {
-  const root = getGeminiBridgeDir();
-  const queue = path.join(root, 'batch_queue');
-  const done = path.join(root, 'batch_done');
-  try {
-    fs.mkdirSync(queue, { recursive: true });
-    fs.mkdirSync(done, { recursive: true });
-  } catch (_) {}
-  return { queue, done };
-}
+// Hàng đợi nằm trong thư mục riêng của app, không để chỗ các AI khác ghi vào được
+const queueDir = () => { const d = path.join(app.getPath('userData'), 'hang-doi'); fs.mkdirSync(d, { recursive: true }); return d; };
 
 ipcMain.handle('templates:list', async () => {
   const dir = getTemplatesDir();
@@ -1644,52 +1670,51 @@ ipcMain.handle('macros:save', async (_e, macroObj) => {
   return { ok: true, filePath: outPath };
 });
 
-ipcMain.handle('batch:enqueue', async (_e, job) => {
-  const { queue } = getBatchQueueDirs();
-  const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
-  const filePath = path.join(queue, `${id}.json`);
-  writeJsonAtomic(filePath, { id, status: 'pending', createdAt: Date.now(), job });
-  return { ok: true, id, filePath };
-});
-
+const queueFile = (id) => { if (!/^job_[0-9a-z_]+$/.test(String(id))) throw new Error('Không hợp lệ'); return path.join(queueDir(), `${id}.json`); };
+const queueItems = () => fs.readdirSync(queueDir()).filter((f) => /^job_[0-9a-z_]+\.json$/.test(f)).sort().map((f) => { try { return JSON.parse(fs.readFileSync(path.join(queueDir(), f), 'utf8')); } catch (_) { return null; } }).filter((x) => x && x.id && x.job);
+const queueView = () => queueItems().map((x) => ({ id: x.id, name: path.basename(x.job.outputPath), path: x.job.outputPath, status: x.id === batchNow ? 'run' : x.status, error: x.error || '', secs: x.job.totalDuration }));
+const queueTell = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('batch:change', { items: queueView(), running: batchRunning }); };
 let batchRunning = false;
+let batchNow = '';
+let batchStop = false;
+ipcMain.handle('batch:list', () => ({ items: queueView(), running: batchRunning }));
+ipcMain.handle('batch:enqueue', safely(async (job) => {
+  const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
+  writeJsonAtomic(queueFile(id), { id, status: 'pending', createdAt: Date.now(), job });
+  queueTell();
+  return { ok: true, id };
+}));
+ipcMain.handle('batch:remove', safely((id) => { if (id === batchNow) throw new Error('Video này đang xuất'); fs.rmSync(queueFile(id), { force: true }); queueTell(); return { ok: true }; }));
+ipcMain.handle('batch:stop', () => { batchStop = true; if (batchNow) ffmpegEngine.cancelCurrentExport(); });
 ipcMain.handle('batch:run', async () => {
   if (batchRunning) return { ok: false, error: 'Hàng đợi đang chạy' };
   batchRunning = true;
-  try {
-    return await runBatchQueue();
-  } finally {
-    batchRunning = false;
-  }
-});
-
-async function runBatchQueue() {
-  const { queue, done } = getBatchQueueDirs();
-  const files = fs.readdirSync(queue).filter((f) => f.toLowerCase().endsWith('.json')).sort();
+  batchStop = false;
   const results = [];
-  for (const f of files) {
-    const srcPath = path.join(queue, f);
-    let item = null;
-    try {
-      item = JSON.parse(fs.readFileSync(srcPath, 'utf8'));
-      const res = await ffmpegEngine.exportTimeline(item.job || item, (prog) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
-          mainWindow.webContents.send('ffmpeg:export-progress', { ...prog, batchFile: f });
-        }
-      });
-      const doneObj = { ...item, status: 'done', completedAt: Date.now(), outputPath: res.outputPath };
-      writeJsonAtomic(path.join(done, f), doneObj);
-      try { fs.unlinkSync(srcPath); } catch (_) {}
-      results.push({ filename: f, ok: true, outputPath: res.outputPath });
-    } catch (err) {
-      const errObj = { ...(item || {}), status: 'error', error: err.message, failedAt: Date.now() };
-      writeJsonAtomic(path.join(done, `ERR_${f}`), errObj);
-      try { fs.unlinkSync(srcPath); } catch (_) {}
-      results.push({ filename: f, ok: false, error: err.message });
+  const tried = new Set();
+  try {
+    // Thêm việc trong lúc chạy thì chạy luôn; việc lỗi giữ lại trong danh sách để xem và thử lại
+    for (let x = queueItems()[0]; x && !batchStop; x = queueItems().find((q) => !tried.has(q.id))) {
+      tried.add(x.id);
+      batchNow = x.id;
+      queueTell();
+      try {
+        // Lúc thêm vào hàng chưa có tệp này nhưng nay đã có thì đổi tên, không ghi đè
+        if (fs.existsSync(x.job.outputPath)) x.job.outputPath = freeName(x.job.outputPath);
+        const res = await runExport(x.job, { batchFile: x.id });
+        fs.rmSync(queueFile(x.id), { force: true });
+        results.push({ id: x.id, ok: true, outputPath: res.outputPath });
+      } catch (err) {
+        if (batchStop) break;
+        writeJsonAtomic(queueFile(x.id), { ...x, status: 'error', error: err.message });
+        results.push({ id: x.id, ok: false, error: err.message });
+      }
     }
-  }
-  return { ok: true, processed: results.length, results };
-}
+  } finally { batchRunning = false; batchNow = ''; if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setProgressBar(-1); queueTell(); }
+  const good = results.filter((r) => r.ok);
+  if (good.length) notifyExportDone(good[good.length - 1].outputPath);
+  return { ok: true, stopped: batchStop, processed: results.length, results };
+});
 
 ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) => {
   const dirs = ensureGeminiBridgeDirs();

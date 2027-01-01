@@ -100,7 +100,8 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     voices: (id) => ipcRenderer.invoke('gen:voices', id),
     params: (id, model) => ipcRenderer.invoke('gen:params', id, model),
     recipe: (text) => ipcRenderer.invoke('gen:recipe', text),
-    look: (url) => ipcRenderer.invoke('gen:look', url)
+    look: (url) => ipcRenderer.invoke('gen:look', url),
+    lips: (p) => ipcRenderer.invoke('gen:lips', p)
   },
   mcp: {
     list: () => ipcRenderer.invoke('mcp:list'),
@@ -234,6 +235,7 @@ contextBridge.exposeInMainWorld('framelabAPI', {
   generateImage: (payload) => ipcRenderer.invoke('ai:generate-image', payload),
   generateMusic: (payload) => ipcRenderer.invoke('ai:generate-music', payload),
   textToSpeech: (payload) => ipcRenderer.invoke('ai:text-to-speech', payload),
+  finishSpeech: (p) => ipcRenderer.invoke('tts:finish', p),
   freeTextToSpeech: (payload) => ipcRenderer.invoke('tts:free-speak', payload),
   openLutDialog: () => ipcRenderer.invoke('dialog:open-lut'),
   readLut: (filePath) => ipcRenderer.invoke('lut:read', filePath),
@@ -257,6 +259,7 @@ contextBridge.exposeInMainWorld('framelabAPI', {
   saveMacro: (macroObj) => ipcRenderer.invoke('macros:save', macroObj),
   enqueueBatchJob: (job) => ipcRenderer.invoke('batch:enqueue', job),
   runBatchQueue: () => ipcRenderer.invoke('batch:run'),
+  batch: { list: () => ipcRenderer.invoke('batch:list'), remove: (id) => ipcRenderer.invoke('batch:remove', id), stop: () => ipcRenderer.invoke('batch:stop'), onChange: (cb) => ipcRenderer.on('batch:change', (_e, d) => cb(d)) },
 
   // Chặng 6: Local & GitHub Releases Auto-Updater
   checkForUpdates: () => ipcRenderer.invoke('app:check-updates'),

@@ -181,6 +181,28 @@
     return renderFile({ kind: 'cutout', ...span, w, h, mask, hasAudio: extra.audio !== false && c.hasAudio !== false, outline: extra.outline || 0, color: extra.color, name: c.name.replace(/\.\w+$/, '') }, 'Ghép video');
   }
 
+  // Tách giọng và nhạc của một clip thành tệp riêng. keep: '2' cả hai, 'voice', 'rest'
+  async function splitStems(c, keep, onPart = () => {}) {
+    const dur = sourceDur(c);
+    if (dur > 900) throw new Error('Tối đa 15 phút mỗi lần, hãy cắt ngắn trước');
+    await loadAi(['vocals', 'accompaniment']);
+    say('Đọc âm thanh', null);
+    const pcm = await ctx.api.tools.pcm({ file: c.filePath, start: Number(c.trimStart) || 0, dur, rate: 44100, ch: 2 });
+    if (!pcm.ok) throw new Error(pcm.error);
+    const out = await ML.separate(new Float32Array(pcm.data.buffer, pcm.data.byteOffset, pcm.data.byteLength >> 2), (p) => { if (!halted()) onPart(p); });
+    check();
+    const items = [];
+    const base = c.name.replace(/\.\w+$/, '');
+    for (const [k, name] of [['voice', 'giọng'], ['rest', 'nhạc']]) {
+      if (keep !== '2' && keep !== k) continue;
+      const file = await withSink({ pix: 'f32', rate: 44100, ch: 2 }, async (write) => { const b = new Uint8Array(out[k].buffer); for (let i = 0; i < b.length; i += 4194304) await write(b.slice(i, i + 4194304)); });
+      const res = await ctx.api.tools.save({ name: `${base} ${name}`, ext: 'wav', from: file });
+      if (!res.ok) throw new Error(res.error);
+      items.push(addFile(res, `${base} ${name}`, 'audio'));
+    }
+    return items;
+  }
+
   // ===== QUÉT CHỌN VÙNG TRÊN KHUNG XEM TRƯỚC =====
   function askRegion(c) {
     const canvas = document.getElementById('previewCanvas');
@@ -602,22 +624,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     { id: 'tach-giong', g: 1, name: 'Tách giọng và nhạc', icon: I.split, opts: [seg('keep', 'Giữ lại', [['2', 'Cả hai'], ['voice', 'Giọng'], ['rest', 'Nhạc']])], async run(v) {
       const c = pick(['audio', 'video'], 'Chọn một clip có tiếng');
       if (c.type === 'video' && c.hasAudio === false) throw new Error('Video này không có tiếng');
-      const dur = sourceDur(c);
-      if (dur > 900) throw new Error('Tối đa 15 phút mỗi lần, hãy cắt ngắn trước');
-      await loadAi(['vocals', 'accompaniment']);
-      say('Đọc âm thanh', null);
-      const pcm = await ctx.api.tools.pcm({ file: c.filePath, start: Number(c.trimStart) || 0, dur, rate: 44100, ch: 2 });
-      if (!pcm.ok) throw new Error(pcm.error);
-      const out = await ML.separate(new Float32Array(pcm.data.buffer, pcm.data.byteOffset, pcm.data.byteLength >> 2), (p) => { if (!halted()) say('Tách giọng', p); });
-      check();
-      const items = [];
-      for (const [k, name] of [['voice', 'giọng'], ['rest', 'nhạc']]) {
-        if (v.keep !== '2' && v.keep !== k) continue;
-        const file = await withSink({ pix: 'f32', rate: 44100, ch: 2 }, async (write) => { const b = new Uint8Array(out[k].buffer); for (let i = 0; i < b.length; i += 4194304) await write(b.slice(i, i + 4194304)); });
-        const res = await ctx.api.tools.save({ name: `${c.name.replace(/\.\w+$/, '')} ${name}`, ext: 'wav', from: file });
-        if (!res.ok) throw new Error(res.error);
-        items.push(addFile(res, `${c.name.replace(/\.\w+$/, '')} ${name}`, 'audio'));
-      }
+      const items = await splitStems(c, v.keep, (p) => say('Tách giọng', p));
       commit('Tách giọng và nhạc', () => {
         const src = ctx.state.clips.find((x) => x.id === c.id);
         items.forEach((m) => place(m, c.start, c.duration, null, { speed: c.speed || 1 }));
@@ -1181,7 +1188,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return res;
   }
   root.FrameLabTools = {
-    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, saveCanvas, pickFile, captions, needCaptions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
+    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, splitStems, saveCanvas, pickFile, captions, needCaptions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
     add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
     renderForm,
     onExt: (d) => { if (job && job.onExt) job.onExt(d); },
