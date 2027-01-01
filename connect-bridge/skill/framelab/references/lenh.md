@@ -7,7 +7,7 @@ GỘP LỆNH: gửi cả loạt thao tác trong một lần, app tải tài nguy
 - after: "$a" (ngay sau clip a), before: "$a", gap: giây cách ra, end: giây kết thúc hoặc "video" (tới hết phần hình)
 
 TÀI NGUYÊN: tìm chung trong dự án, kho có sẵn (nhạc, âm thanh, nhãn dán), Kho chung của người dùng, kho GitHub riêng, phông, motion; thiếu trên máy thì tự tải.
-search_assets {query, kind, limit, offset, minDuration, maxDuration}: kind là media, music, sfx, sticker, font, motion, text_motion, text_effect, effect, transition, filter, overlay, bg; gõ tiếng Việt có dấu hoặc không dấu, hay tiếng Anh. Thêm online: true để tìm trên mạng với kind music, sfx, photo, video
+search_assets {query, kind, limit, offset, minDuration, maxDuration}: kind là media, music, sfx, sticker, font, motion, text_motion, text_effect, effect, transition, filter, overlay, bg; gõ tiếng Việt có dấu hoặc không dấu, hay tiếng Anh. Thêm online: true để tìm trên mạng với kind music, sfx, photo, video. photo và video nhận thêm ratio: doc, ngang, 9:16, 16:9, 1:1, 4:5, 4:3; chọn theo khung của dự án
 add_clip {asset: "mã, tên hoặc từ khóa", kind, pick (lấy kết quả thứ mấy), start | after, duration | end, track, + mọi thuộc tính bên dưới}: tự chọn lớp trống; nhãn dán tự thu nhỏ, hiệu ứng dạng video tự phủ kín và lọc nền đen
 add_clip {mediaId | mediaName, ...} · add_clip {effect | filter, start, duration, strength}: một lớp hiệu ứng hoặc bộ lọc phủ lên mọi hình bên dưới, thêm nhiều lớp để kết hợp
 import_media {filePath: đường dẫn đầy đủ trên máy người dùng, addToTimeline, + thuộc tính}

@@ -77,6 +77,18 @@ module.exports = async () => {
     { id: 6, videos: { medium: { url: 'https://evil.example/x.mp4', width: 1920, height: 1080 } } }] }));
   assert(px.ok && px.more && px.items.length === 1 && px.items[0].url.endsWith('m.mp4') && px.items[0].thumb.endsWith('t.jpg'), 'Pixabay video');
   assert(/lang=vi/.test(body.last) && /safesearch=true/.test(body.last));
+  // Tỉ lệ khung: ảnh gửi kèm hướng, video tự lọc theo kích thước thật, còn ít thì xem tiếp trang sau
+  const vid = (id, width, height) => ({ id, videos: { medium: { url: 'https://cdn.pixabay.com/m.mp4', width, height } } });
+  const pages = []; const byPage = (list) => async (url) => { pages.push(url); return body(list[Number(new URL(url).searchParams.get('page')) - 1])(url); };
+  const tall = await online.searchPixabay({ key: 'K', q: 'phố', kind: 'video', ratio: '9:16' }, tmp, byPage([{ totalHits: 350, hits: [vid(1, 1920, 1080), vid(2, 1080, 1920), vid(3, 1080, 1350)] }, { totalHits: 350, hits: [vid(4, 720, 1280), vid(5, 0, 0)] }]));
+  assert.deepStrictEqual([tall.items.map((x) => x.id), tall.page, tall.more, pages.length], [['px_v2', 'px_v4'], 2, false, 2]);
+  assert(/per_page=200/.test(pages[0]) && !/orientation/.test(pages[0]));
+  const wide = await online.searchPixabay({ key: 'K', q: 'phố', kind: 'video', ratio: 'ngang' }, tmp, async () => { throw new Error('đổi tỉ lệ video không được tốn thêm lượt'); });
+  assert.deepStrictEqual(wide.items.map((x) => x.id), ['px_v1']);
+  const pic = (id, imageWidth, imageHeight) => ({ id, webformatURL: 'https://cdn.pixabay.com/a.jpg', largeImageURL: 'https://cdn.pixabay.com/b.jpg', imageWidth, imageHeight });
+  const pics = await online.searchPixabay({ key: 'K', q: 'hoa', ratio: '4:5' }, tmp, body({ totalHits: 3, hits: [pic(1, 4000, 5000), pic(2, 4000, 6000), pic(3, 5000, 4000)] }));
+  assert(/orientation=vertical/.test(body.last) && pics.items.length === 1);
+  assert((await online.searchPixabay({ key: 'K', q: 'hoa', ratio: 'constructor' }, tmp, body({ totalHits: 1, hits: [pic(1, 4, 5)] }))).items.length === 1 && /per_page=40/.test(body.last), 'Tỉ lệ lạ thì bỏ qua');
   let hits = 0;
   await online.searchPixabay({ key: 'K', q: 'biển', kind: 'video' }, tmp, async () => { hits++; throw new Error('không được gọi mạng'); });
   // Hết lượt: báo số giây phải chờ, không gọi thêm; ảnh bìa chạy ngầm nhường người đang tìm

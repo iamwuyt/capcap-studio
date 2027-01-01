@@ -109,7 +109,7 @@
       const list = listOf(kind);
       return list.find((r) => r.id === raw) || rank(list, raw, { ...opt, alias })[Math.max(0, (Number(opt.pick) || 1) - 1)] || null;
     }
-    const show = (r) => ({ id: r.id, kind: r.kind, name: r.name, group: r.group || undefined, duration: r.duration ? Math.round(r.duration * 10) / 10 : undefined, from: r.src, download: r.ready || r.src === 'app' ? undefined : true });
+    const show = (r) => ({ id: r.id, kind: r.kind, name: r.name, group: r.group || undefined, duration: r.duration ? Math.round(r.duration * 10) / 10 : undefined, from: r.src, size: r.size, download: r.ready || r.src === 'app' ? undefined : true });
 
     async function search(act) {
       const ks = kindsOf(act.kind);
@@ -117,9 +117,9 @@
       if (act.online || (ks && ks.some((k) => ['photo', 'video'].includes(k)))) {
         const k = ks ? ks[0] : 'photo';
         const q = { q: String(act.query || ''), page: Number(act.page) || 1 };
-        const res = await (k === 'music' ? api.searchFreeAudio({ ...q, kind: 'music' }) : k === 'sfx' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchOnline({ ...q, source: 'pixabay', kind: k })).catch((err) => ({ ok: false, error: err.message }));
+        const res = await (k === 'music' ? api.searchFreeAudio({ ...q, kind: 'music' }) : k === 'sfx' ? api.searchOnline({ ...q, source: 'freesound' }) : api.searchOnline({ ...q, source: 'pixabay', kind: k, ratio: String(act.ratio || '') })).catch((err) => ({ ok: false, error: err.message }));
         if (!res || !res.ok) return { error: res && res.needKey ? `Chưa gắn key ${k === 'sfx' ? 'Freesound' : 'Pixabay'} trong Cài đặt cấu hình` : (res && res.error) || 'Không tìm được trên mạng, kiểm tra mạng' };
-        const list = res.items.slice(0, limit).map((x) => ({ id: `mang:${x.id}`, kind: k, name: x.title || x.id, group: x.creator || '', duration: x.duration || 0, online: x, src: 'mạng' }));
+        const list = res.items.slice(0, limit).map((x) => ({ id: `mang:${x.id}`, kind: k, name: x.title || x.id, group: x.creator || '', duration: x.duration || 0, size: x.width && x.height ? `${x.width}x${x.height}` : undefined, online: x, src: 'mạng' }));
         list.forEach((r) => online.set(r.id, r));
         return { items: list.map(show), total: list.length };
       }

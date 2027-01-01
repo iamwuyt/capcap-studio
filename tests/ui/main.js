@@ -923,12 +923,18 @@ const tests = [
     const Online = require(path.join(APP, 'electron', 'online-assets.js'));
     const realPx = Online.searchPixabay;
     let asks = 0;
-    Online.searchPixabay = async () => (++asks === 1 ? { ok: false, status: 429, wait: 2 } : { ok: true, more: false, items: [{ id: 'px_i1', type: 'image', title: 'bien', creator: 'a', page: 'https://pixabay.com/', thumb: 'https://cdn.pixabay.com/x_640.jpg', url: 'https://cdn.pixabay.com/x.jpg', ext: 'jpg' }] });
+    let lastAsk; Online.searchPixabay = async (q) => ((lastAsk = q), ++asks === 1 ? { ok: false, status: 429, wait: 2 } : { ok: true, more: false, items: [{ id: 'px_i1', type: 'image', title: 'bien', creator: 'a', page: 'https://pixabay.com/', thumb: 'https://cdn.pixabay.com/x_640.jpg', url: 'https://cdn.pixabay.com/x.jpg', ext: 'jpg' }] });
     try {
       await js(`FrameLabTools.context();document.querySelectorAll('.modal-overlay.open,.modal.open').forEach((m) => m.classList.remove('open'));document.getElementById('aiModal').classList.remove('open');document.getElementById('pixabayQuery').value='núi';document.getElementById('btnPixabay').click();0`);
       await until(() => js(`/tự tìm lại sau \\d+ giây/.test((document.querySelector('[data-px-note]') || {}).textContent || '')`), 'đếm ngược', 5000);
       await until(() => js(`document.querySelectorAll('[data-px]').length === 1`), 'tự tìm lại', 6000);
       assert.strictEqual(asks, 2);
+      await js(`(() => { const r = document.getElementById('pixabayRatio'); r.value = '9:16'; r.dispatchEvent(new Event('change')); })();0`);
+      await until(async () => asks === 3, 'đổi tỉ lệ thì tìm lại');
+      assert.deepStrictEqual([lastAsk.ratio, lastAsk.q, lastAsk.page], ['9:16', 'núi', 1]);
+      await until(() => js(`document.querySelectorAll('[data-px]').length === 1`), 'có kết quả');
+      assert.strictEqual(await js(`document.getElementById('pixabayRatio').value`), '9:16');
+      await anh('pixabay');
     } finally { Online.searchPixabay = realPx; }
     await js(`document.querySelector('[data-close-modal="aiModal"]').click();document.querySelector('[data-msub="project"]').click();0`);
   }],

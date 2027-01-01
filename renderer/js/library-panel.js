@@ -21,7 +21,7 @@
   const durText = (s) => (s < 10 ? `${(Math.round(s * 10) / 10).toFixed(1)}s` : mmss(s));
 
   const ALL = 'Tất cả';
-  const view = { audioTab: 'music', musicCat: ALL, sfxCat: ALL, stickerCat: ALL, stickerKind: 'sticker', q: { music: '', sfx: '', sticker: '' }, pixabay: { kind: 'photo', q: '', items: [], page: 0, busy: false, note: '' }, online: { kind: 'music', q: '', items: [], page: 0, busy: false, note: '' } };
+  const view = { audioTab: 'music', musicCat: ALL, sfxCat: ALL, stickerCat: ALL, stickerKind: 'sticker', q: { music: '', sfx: '', sticker: '' }, pixabay: { kind: 'photo', ratio: '', q: '', items: [], page: 0, busy: false, note: '' }, online: { kind: 'music', q: '', items: [], page: 0, busy: false, note: '' } };
 
   // ===== Nghe thử: một trình phát dùng chung =====
   let player = null;
@@ -264,6 +264,7 @@
       <div class="lib-bar">
         <input type="text" class="text-input" id="pixabayQuery" placeholder="Tìm trên Pixabay" value="${esc(o.q)}" />
         <select class="select-input" id="pixabayKind">${[['photo', 'Ảnh'], ['video', 'Video'], ['illustration', 'Minh họa']].map(([id, n]) => `<option value="${id}" ${o.kind === id ? 'selected' : ''}>${n}</option>`).join('')}</select>
+        <select class="select-input" id="pixabayRatio" title="Tỉ lệ khung hình">${[['', 'Mọi tỉ lệ'], ['doc', 'Dọc'], ['ngang', 'Ngang'], ...['9:16', '16:9', '1:1', '4:5', '4:3'].map((r) => [r, r])].map(([id, n]) => `<option value="${id}" ${o.ratio === id ? 'selected' : ''}>${n}</option>`).join('')}</select>
         <button type="button" class="btn-primary" id="btnPixabay" ${o.busy ? 'disabled' : ''}>Tìm</button>
       </div>
       ${o.note ? `<div class="lib-empty" data-px-note>${esc(o.note)}</div>` : ''}
@@ -275,16 +276,17 @@
       ${o.items.length && o.more ? '<button type="button" class="btn-secondary" id="btnPixabayMore">Xem thêm</button>' : ''}`;
     const go = async (next) => {
       o.kind = box.querySelector('#pixabayKind').value;
+      o.ratio = box.querySelector('#pixabayRatio').value;
       o.q = box.querySelector('#pixabayQuery').value.trim();
-      if (!o.q || (o.busy && (next || o.asked === `${o.kind} ${o.q}`))) return;
+      const asked = `${o.kind} ${o.ratio} ${o.q}`;
+      if (!o.q || (o.busy && (next || o.asked === asked))) return;
       Object.assign(o, { busy: true, note: '' }, next ? {} : { items: [], page: 0 });
       ctx.rerender();
-      const asked = `${o.kind} ${o.q}`;
       o.asked = asked;
       let res;
       // Hết lượt thì đếm ngược rồi tự tìm lại; đổi từ khóa thì bỏ lần chờ cũ
       for (let n = 0; ; n++) {
-        res = await ctx.searchPixabay({ q: o.q, kind: o.kind, page: o.page + 1 });
+        res = await ctx.searchPixabay({ q: o.q, kind: o.kind, ratio: o.ratio, page: o.page + 1 });
         if (!res || res.status !== 429 || !res.wait || n > 2) break;
         for (let s = res.wait; s > 0 && o.asked === asked; s--) {
           o.note = `Pixabay hết lượt, tự tìm lại sau ${s} giây`;
@@ -299,8 +301,8 @@
       o.busy = false;
       if (res && res.ok) {
         const have = new Set(o.items.map((x) => x.id));
-        Object.assign(o, { page: o.page + 1, items: o.items.concat(res.items.filter((x) => !have.has(x.id))), more: res.more });
-        if (!o.items.length) o.note = 'Không có kết quả';
+        Object.assign(o, { page: res.page || o.page + 1, items: o.items.concat(res.items.filter((x) => !have.has(x.id))), more: res.more });
+        if (!o.items.length) o.note = o.ratio ? 'Không có kết quả ở tỉ lệ này' : 'Không có kết quả';
       } else if (res && res.needKey) ctx.onNeedKey();
       else o.note = res && res.status === 429 ? 'Pixabay vẫn hết lượt, thử lại sau ít phút' : (res && res.status === 400 ? 'Key Pixabay không đúng' : 'Không kết nối được Pixabay');
       ctx.rerender();
@@ -308,7 +310,7 @@
     box.querySelector('#btnPixabay').addEventListener('click', () => go(false));
     box.querySelector('#btnPixabayMore')?.addEventListener('click', () => go(true));
     box.querySelector('#pixabayQuery').addEventListener('keydown', (e) => { if (e.key === 'Enter') go(false); });
-    box.querySelector('#pixabayKind').addEventListener('change', () => go(false));
+    ['#pixabayKind', '#pixabayRatio'].forEach((id) => box.querySelector(id).addEventListener('change', () => go(false)));
     box.querySelectorAll('[data-px]').forEach((card) => {
       const item = o.items.find((x) => x.id === card.dataset.px);
       card.querySelector('[data-page]').addEventListener('click', () => ctx.openPage(item.page));

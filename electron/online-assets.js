@@ -92,9 +92,21 @@ function cached(dir, name, load, days = 1) {
 const keyOf = (...parts) => require('crypto').createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 20);
 const clean = (s, n) => String(s || '').slice(0, n);
 
-function pixabayUrl({ key, q, kind, page = 1, lang = 'vi' }) {
-  const p = new URLSearchParams({ key, q: clean(q, 100), lang, per_page: '40', page: String(Math.max(1, Math.min(12, Number(page) || 1))), safesearch: 'true' });
+// Tỉ lệ khung: Pixabay chỉ lọc được hướng ảnh, không lọc video, nên app tự so theo kích thước thật
+const RATIOS = { '9:16': 9 / 16, '16:9': 16 / 9, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3 };
+const fits = (x, ratio) => {
+  const r = x.width / x.height;
+  if (!ratio) return true;
+  if (!(r > 0) || !Number.isFinite(r)) return false;
+  return ratio === 'doc' ? r < 0.95 : ratio === 'ngang' ? r > 1.05 : Math.abs(Math.log(r / RATIOS[ratio])) < 0.08;
+};
+const validRatio = (r) => (r === 'doc' || r === 'ngang' || Object.prototype.hasOwnProperty.call(RATIOS, r) ? r : '');
+const sideOf = (ratio) => (ratio === 'doc' || RATIOS[ratio] < 0.95 ? 'vertical' : ratio === 'ngang' || RATIOS[ratio] > 1.05 ? 'horizontal' : '');
+
+function pixabayUrl({ key, q, kind, page = 1, lang = 'vi', ratio = '' }) {
+  const p = new URLSearchParams({ key, q: clean(q, 100), lang, per_page: ratio ? '200' : '40', page: String(Math.max(1, Math.min(12, Number(page) || 1))), safesearch: 'true' });
   if (kind !== 'video') p.set('image_type', kind === 'illustration' ? 'illustration' : 'photo');
+  if (kind !== 'video' && sideOf(ratio)) p.set('orientation', sideOf(ratio));
   return `https://pixabay.com/api/${kind === 'video' ? 'videos/' : ''}?${p}`;
 }
 
@@ -114,17 +126,28 @@ function normalizePixabay(h, kind) {
 
 // Pixabay cho 100 lượt mỗi phút, tính chung mọi nơi dùng key. Người dùng tìm thì được ưu tiên, ảnh bìa chạy ngầm phải nhường
 const px = { until: 0, asked: 0, line: Promise.resolve(), gap: 3000 };
-async function searchPixabay({ key, q, kind = 'photo', page = 1, lang }, cacheDir, get = request, back = false) {
+async function searchPixabay({ key, q, kind = 'photo', page = 1, lang, ratio }, cacheDir, get = request, back = false) {
   if (!key) return { ok: false, needKey: true };
   if (!String(q || '').trim()) return { ok: true, items: [], more: false };
   if (!back) px.asked = Date.now();
   try {
-    const json = await cached(cacheDir, `px_${keyOf(q, kind, page, lang || '')}`, () => {
+    const want = validRatio(ratio);
+    const side = want && (kind === 'video' ? 'mọi' : sideOf(want) || 'mọi');
+    const ask = (n) => cached(cacheDir, `px_${keyOf(q, kind, n, lang || '', ...(side ? [side] : []))}`, () => {
       const left = Math.ceil((px.until - Date.now()) / 1000);
       if (left > 0) throw Object.assign(new Error('HTTP 429'), { status: 429, reset: left });
-      return readJson(pixabayUrl({ key, q, kind, page, lang }), get);
+      return readJson(pixabayUrl({ key, q, kind, page: n, lang, ratio: want }), get);
     }, back ? 60 : 1);
-    return { ok: true, items: (json.hits || []).map((h) => normalizePixabay(h, kind)).filter(Boolean), more: page * 40 < (json.totalHits || 0) };
+    const items = [];
+    let at = Math.max(1, Number(page) || 1);
+    // Lọc xong còn ít quá thì xem tiếp trang sau (Pixabay cho tối đa 500 kết quả, tức 3 trang)
+    for (;; at++) {
+      let json;
+      try { json = await ask(at); } catch (err) { if (!items.length) throw err; return { ok: true, items, more: true, page: at - 1 }; }
+      items.push(...(json.hits || []).map((h) => normalizePixabay(h, kind)).filter((x) => x && fits(x, want)));
+      const more = at * (want ? 200 : 40) < (json.totalHits || 0);
+      if (!want || items.length >= 12 || !more || at >= 3) return { ok: true, items, more: more && !(want && at >= 3), page: at };
+    }
   } catch (err) {
     if (err.status !== 429) return { ok: false, status: err.status || 0, error: err.message };
     const wait = Math.max(5, Math.min(90, err.reset || 60));

@@ -62,7 +62,7 @@ const tools = () => [
   {
     name: 'framelab_search',
     description: 'Tìm tài nguyên dùng được ngay: nhạc, âm thanh, nhãn dán, phông, motion, hiệu ứng chữ, hiệu ứng, chuyển tiếp, bộ lọc, Kho chung của người dùng. Trả về mã để đưa vào add_clip {asset} hoặc thuộc tính tương ứng.',
-    inputSchema: { type: 'object', properties: { ...WORKER, query: { type: 'string', description: 'Từ khóa tiếng Việt hoặc tiếng Anh' }, kind: { type: 'string', enum: ['media', 'music', 'sfx', 'sticker', 'font', 'motion', 'text_motion', 'text_effect', 'effect', 'transition', 'filter', 'overlay', 'bg', 'photo', 'video'] }, limit: { type: 'number' }, maxDuration: { type: 'number' }, minDuration: { type: 'number' }, online: { type: 'boolean' } }, required: ['query'] },
+    inputSchema: { type: 'object', properties: { ...WORKER, query: { type: 'string', description: 'Từ khóa tiếng Việt hoặc tiếng Anh' }, kind: { type: 'string', enum: ['media', 'music', 'sfx', 'sticker', 'font', 'motion', 'text_motion', 'text_effect', 'effect', 'transition', 'filter', 'overlay', 'bg', 'photo', 'video'] }, limit: { type: 'number' }, maxDuration: { type: 'number' }, minDuration: { type: 'number' }, online: { type: 'boolean' }, ratio: { type: 'string', enum: ['doc', 'ngang', '9:16', '16:9', '1:1', '4:5', '4:3'], description: 'Tỉ lệ khung khi tìm photo, video trên mạng' } }, required: ['query'] },
     annotations: { readOnlyHint: true }
   },
   {

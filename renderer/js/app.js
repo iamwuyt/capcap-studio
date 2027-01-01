@@ -2881,7 +2881,7 @@
         <div class="detail-row"><span class="detail-label">Proxy:</span><span class="detail-value">${state.settings.proxyEnabled ? 'Đã bật' : 'Đã tắt'}</span></div>
         <div class="detail-sep"></div>
         <div class="detail-row"><span class="detail-label">Tỷ lệ khung hình:</span><span class="detail-value">${escapeHtml(state.project.ratio)}</span></div>
-        <div class="detail-row"><span class="detail-label">Độ phân giải:</span><span class="detail-value">Đã điều chỉnh</span></div>
+        <div class="detail-row"><span class="detail-label">Độ phân giải:</span><span class="detail-value">${Ratios.exportSize(state.project.ratio, $('exportResSelect')?.value).join(' × ')}</span></div>
         <div class="detail-row"><span class="detail-label">Tốc độ khung hình:</span><span class="detail-value">${Number(state.project.fps).toFixed(2)}fps</span></div>
       `;
       footerEl.innerHTML = `<button class="btn-secondary" id="btnEditProjectDetails">Sửa đổi</button>`;
