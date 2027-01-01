@@ -8,7 +8,7 @@ const APP = path.join(__dirname, '..', '..');
 const TMP = process.env.FRAMELAB_TEST_DIR;
 const DRAFT = path.join(TMP, 'FrameLab');
 const MEDIA = path.join(TMP, 'media');
-const BRIDGE = path.join(DRAFT, '_gemini_bridge');
+const BRIDGE = path.join(DRAFT, 'connect-bridge');
 const userData = path.join(TMP, 'userData');
 fs.mkdirSync(userData, { recursive: true });
 fs.mkdirSync(DRAFT, { recursive: true });
@@ -127,6 +127,37 @@ const media = [
 ];
 
 const tests = [
+  // Chạy đầu tiên: danh sách nút của vài công cụ đổi theo việc đang mở tệp nào
+  ['Skill FrameLab: danh sách đúng với app, bản trên GitHub không bị cũ; AI không xuất vòng qua công cụ', async () => {
+    const Kit = require(path.join(APP, 'electron', 'skill-kit.js'));
+    const data = await js(`({ tools: FrameLabTools.describe(), forms: FrameLabForms.catalog('form', '', 200).items, tpl: FrameLabScenes.LIST.map((x) => [x.id, x.f.map((f) => f.k)]) })`);
+    assert(data.tools.length > 60 && data.forms.length >= 40);
+    const files = Kit.build(data, { version: '(bản mới nhất)' });
+    const ids = new Set(data.tools.map((t) => t.id));
+    for (const n of ['SKILL.md', 'references/cong-thuc.md']) for (const m of files.get(n).matchAll(/run_tool ([a-z0-9-]+)|"tool": "([a-z0-9-]+)"/g)) assert(ids.has(m[1] || m[2]), `skill nhắc công cụ không có: ${m[1] || m[2]}`);
+    for (const m of files.get('references/cong-thuc.md').matchAll(/"tpl": "([a-z-]+)", "v": (\{.*?\}), "secs"/g)) { const T = data.tpl.find((x) => x[0] === m[1]); assert(T, m[1]); Object.keys(JSON.parse(m[2])).forEach((k) => assert(T[1].includes(k), `${m[1]} không có ô ${k}`)); }
+    const repo = path.join(APP, 'connect-bridge', 'skill', 'framelab');
+    if (process.env.FRAMELAB_GHI_SKILL) for (const [n, text2] of files) { fs.mkdirSync(path.dirname(path.join(repo, n)), { recursive: true }); fs.writeFileSync(path.join(repo, n), text2); }
+    for (const [n, text2] of files) {
+      const was = fs.readFileSync(path.join(repo, n), 'utf8').replace(/\r\n/g, '\n').split('\n'); const now = text2.split('\n'); const i = now.findIndex((l, k) => l !== was[k]);
+      assert(i < 0 && was.length === now.length, `${n} đã cũ, chạy lại với FRAMELAB_GHI_SKILL=1. Dòng ${i}: ${was[i]} → ${now[i]}`);
+    }
+    // Bản trong máy do app tự ghi khi mở
+    const live = path.join(BRIDGE, 'skill', 'framelab', 'SKILL.md');
+    await until(() => fs.existsSync(live), 'skill trong connect-bridge', 15000);
+    assert(fs.readFileSync(live, 'utf8').includes(BRIDGE));
+    // Xuất nhiều tỉ lệ cũng phải xem lại và hỏi trước, tệp chỉ vào exports của cầu nối
+    await openProject(makeProject('xuatvong', [{ ...video, duration: 1 }], media));
+    const go = (more = {}) => js(`FrameLabTools.context().agent([${JSON.stringify({ type: 'run_tool', tool: 'nhieu-ti-le', options: { ratios: ['1:1'] }, ...more })}], { bridgeDir: ${JSON.stringify(BRIDGE)} })`);
+    let r = await go();
+    assert(!r.results[0].ok && /chưa xem lại/.test(r.results[0].msg), JSON.stringify(r.results));
+    await cmd([{ type: 'review_video' }]);
+    r = await go();
+    assert(!r.results[0].ok && /cần người dùng đồng ý/.test(r.results[0].msg), JSON.stringify(r.results));
+    r = await go({ userSaid: 'ok xuất đi' });
+    assert(r.results[0].ok, JSON.stringify(r.results));
+    assert(fs.readdirSync(path.join(BRIDGE, 'exports')).some((n) => /xuatvong 1x1/.test(n)), 'tệp phải nằm trong exports');
+  }],
   ['Kho nhiều video: mở dự án xong không giữ trình phát nào của kho, xem trước vẫn chạy rồi đóng lại, timeline chỉ giữ vài trình phát', async () => {
     const lib = Array.from({ length: 12 }, (_, i) => ({ ...media[0], id: `kv${i}` }));
     const line = lib.map((m, i) => ({ ...video, id: `kc${i}`, mediaId: m.id, start: i * 2 }));
@@ -147,7 +178,7 @@ const tests = [
   ['Thư mục kiểu cũ được xếp lại khi mở app, dự án cũ mở ra đủ tệp, lệnh dùng đường dẫn cũ vẫn chạy', async () => {
     const names = fs.readdirSync(DRAFT);
     for (const n of ['_library', '_shared_assets', '_media_cache', 'DU_AN_CU']) assert(!names.includes(n), `Còn thư mục cũ ${n}`);
-    assert(names.includes('_gemini_bridge') && names.includes('Du-an'), names.join());
+    assert(names.includes('connect-bridge') && names.includes('Du-an'), names.join());
     const recent = await js(`window.framelabAPI.listRecentProjects ? window.framelabAPI.listRecentProjects().then((l) => l.map((x) => x.name)) : ['DU_AN_CU']`);
     assert(recent.includes('DU_AN_CU'), recent.join());
     const r = await openProject(path.join(DRAFT, 'DU_AN_CU', 'project.capcap'));
@@ -763,7 +794,7 @@ const tests = [
     await until(() => opened.length, 'mở tệp mcpb');
     assert.strictEqual(opened[0], path.join(BRIDGE, 'FrameLab-Claude.mcpb'));
     assert.strictEqual(fs.readFileSync(opened[0]).subarray(0, 4).toString('latin1'), 'PK\x03\x04');
-    const child = require('child_process').spawn(process.execPath, [path.join(APP, 'electron', 'claude-bridge', 'server.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FRAMELAB_BRIDGE_DIR: BRIDGE }, stdio: ['pipe', 'pipe', 'inherit'] });
+    const child = require('child_process').spawn(process.execPath, [path.join(APP, 'electron', 'connect-bridge', 'server.js')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FRAMELAB_BRIDGE_DIR: BRIDGE }, stdio: ['pipe', 'pipe', 'inherit'] });
     const got = new Map();
     let buf = '';
     child.stdout.setEncoding('utf8');
@@ -774,7 +805,7 @@ const tests = [
     try {
       const init = await rpc('initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } });
       assert.strictEqual(init.result.protocolVersion, '2025-06-18');
-      assert.strictEqual((await rpc('tools/list')).result.tools.length, 12);
+      assert.strictEqual((await rpc('tools/list')).result.tools.length, 13);
       await sleep(600);
       assert(JSON.parse((await call('framelab_state', {})).content[0].text).clips.length === 1);
       const edit = await call('framelab_edit', { actions: [{ type: 'add_text', text: 'Chào từ Claude', start: 1, duration: 2 }] });
@@ -1711,6 +1742,84 @@ const tests = [
       await until(() => js(`!FrameLabGen.has('fal')`), 'bỏ key');
     }
   }],
+  ['Xuất khi chỉ có chữ hoặc lớp nổi, và dự án có số hỏng', async () => {
+    const ok = async (clips, name) => { await openProject(makeProject(name, clips, media)); const r = await cmd([{ type: 'export_video', filename: `${name}.mp4`, width: 180, height: 320 }]); assert.ok(!r.errors || !r.errors.length, JSON.stringify(r.errors)); return js(`framelabAPI.probeMedia(${JSON.stringify(path.join(BRIDGE, 'exports', `${name}.mp4`))})`); };
+    const only = await ok([{ ...text('t1', 'CHỈ CHỮ'), duration: 1.5, yPos: 0 }], 'chi-chu');
+    assert.ok(Math.abs(only.duration - 1.5) < 0.15, `dài ${only.duration}`);
+    await ok([{ ...video, id: 'v2', track: 'V2', start: 0, duration: 1 }], 'chi-noi');
+    await ok([{ ...video, duration: 1, volume: 'abc', scale: null, opacity: 'x', speed: '' }], 'so-hong');
+    await openProject(makeProject('rong', [{ ...video, disabled: true }], media));
+    const r = await cmd([{ type: 'export_video', filename: 'rong.mp4', width: 180, height: 320 }]);
+    assert.ok(/Chưa có gì để xuất/.test(JSON.stringify(r)), JSON.stringify(r).slice(0, 300));
+  }],
+  ['Nút sao chép chép được thật', async () => {
+    await openProject(makeProject('chep', [video], media)); win.show(); win.focus(); win.webContents.focus(); await sleep(300);
+    await js(`(() => { const b = document.createElement('button'); b.id = 'thuChep'; b.style = 'position:fixed;left:300px;top:300px;width:90px;height:40px;z-index:999999'; b.textContent = 'x'; b.onclick = () => navigator.clipboard.writeText('đã chép').then(() => { window.__c = 'OK'; }, (e) => { window.__c = e.name + ': ' + e.message; }); document.body.appendChild(b); })(); 0`);
+    for (const type of ['mouseDown', 'mouseUp']) win.webContents.sendInputEvent({ type, x: 340, y: 320, button: 'left', clickCount: 1 });
+    await sleep(600);
+    assert.strictEqual(await js(`document.getElementById('thuChep').remove(), window.__c`), 'OK');
+    assert.strictEqual(require('electron').clipboard.readText(), 'đã chép');
+  }],
+  ['Lưu dự án: không đè nhau, lưu hỏng thì báo, mốc nhịp còn khi mở lại, đóng app vẫn kịp lưu', async () => {
+    const loi = [];
+    const thu = async (ten, fn) => { try { await fn(); } catch (e) { loi.push(`${ten}: ${e.message.split('\n')[0]}`); } };
+    const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
+    const saved = () => js(`FrameLabLab.context().saveCurrentProjectSilently()`);
+    const fresh = async (t) => { await js(`document.getElementById('homeScreen').classList.add('open'); document.getElementById('btnCreateNewProject').click(); 0`); await sleep(250); await js(`(() => { const s = FrameLabTools.context().state; s.project.name = '0101_0900'; s.clips = [${JSON.stringify(text('x', 'THAY', 0))}]; s.clips[0].text = '${t}'; })(); 0`); };
+    await thu('hai dự án cùng tên', async () => {
+      await fresh('Một'); const a = await saved();
+      await fresh('Hai'); const b = await saved();
+      assert.notStrictEqual(a.filePath, b.filePath);
+      assert.strictEqual(read(a.filePath).clips[0].text, 'Một');
+      const again = await saved();
+      assert.strictEqual(again.filePath, b.filePath, 'lưu lần hai vẫn vào đúng tệp cũ');
+    });
+    await thu('lưu dồn dập', async () => {
+      await fresh('Ba');
+      const all = await js(`(async () => { const c = FrameLabLab.context(); return Promise.all([1, 2, 3, 4].map(() => c.saveCurrentProjectSilently())); })()`);
+      assert.strictEqual(new Set(all.map((r) => r.filePath)).size, 1);
+    });
+    await thu('lưu dở rồi sang dự án mới', async () => {
+      await fresh('Bốn');
+      await js(`FrameLabLab.context().saveCurrentProjectSilently(); document.getElementById('homeScreen').classList.add('open'); document.getElementById('btnCreateNewProject').click(); 0`);
+      await sleep(500);
+      assert.strictEqual(await js(`FrameLabTools.context().state.currentProjectFilePath`), '', 'dự án mới không nhận nhầm tệp của dự án cũ');
+    });
+    await thu('lưu hỏng', async () => {
+      await fresh('Năm');
+      await js(`FrameLabTools.context().state.currentProjectFilePath = '/dev/null/khong/co.framelab'; document.querySelectorAll('.toast').forEach((t) => { t.textContent = ''; }); window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true })); 0`);
+      await sleep(500);
+      const t = await js(`[...document.querySelectorAll('.toast')].map((x) => x.textContent).join('|')`);
+      assert.ok(/Chưa lưu được/.test(t) && !/Đã lưu dự án/.test(t), t || 'không báo gì');
+    });
+    await thu('mốc nhịp', async () => {
+      const p = makeProject('moc', [video], media); const raw = read(p); raw.project.markers = [{ id: 'mk_0', time: 1.2, label: 'Nhịp 1' }, { time: 'hỏng' }]; fs.writeFileSync(p, JSON.stringify(raw));
+      await openProject(p);
+      assert.deepStrictEqual(JSON.parse(await js(`JSON.stringify(FrameLabTools.context().state.markers)`)), [{ id: 'mk_0', time: 1.2, label: 'Nhịp 1' }]);
+    });
+    await thu('đóng app', async () => {
+      await fresh('Sáu'); await saved();
+      await js(`FrameLabTools.context().state.clips[0].text = 'Sửa phút chót'; 0`);
+      assert.ok(await js(`Boolean(framelabAPI.onFlush)`), 'không có chỗ nhận lệnh lưu khi đóng');
+      const file = await js(`FrameLabTools.context().state.currentProjectFilePath`);
+      win.webContents.send('app:flush');
+      await until(async () => read(file).clips[0].text === 'Sửa phút chót', 'lưu khi đóng');
+    });
+    await thu('hàng đợi xuất', async () => {
+      for (const bad of ['{}', 'null', `{ outputPath: 5, videoClips: [] }`]) assert.strictEqual((await js(`framelabAPI.enqueueBatchJob(${bad})`)).ok, false, bad);
+      const dir = path.join(require('electron').app.getPath('userData'), 'hang-doi'); fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, 'job_1_hong.json'), JSON.stringify({ id: 'job_1_hong', status: 'pending', job: {} }));
+      assert.deepStrictEqual((await js(`framelabAPI.batch.list()`)).items, []);
+      fs.rmSync(path.join(dir, 'job_1_hong.json'));
+    });
+    await thu('lời lỗi', async () => {
+      for (const c of [`framelabAPI.extractAudio({ inputPath: '/khong/co.mp4' })`, `framelabAPI.probeMedia('/khong/co.mp4')`, `framelabAPI.audioFx(null)`, `framelabAPI.videoFx.bake({ key: 'k', req: { filePath: '/khong/co.mp4' } })`]) {
+        const m = await js(`(async () => { try { const r = await ${c}; return r.error || 'không lỗi'; } catch (e) { return e.message; } })()`);
+        assert.ok(!/Error|ENOENT|libav|Cannot|remote method|undefined/.test(m) && m.length < 90, `${c} → ${m.slice(0, 120)}`);
+      }
+    });
+    assert.deepStrictEqual(loi, []);
+  }],
   ['Ảnh bìa: tự chọn khung nét, 8 bố cục, AI gợi ý chữ, đặt và xuất; Agent tạo được', async () => {
     await openProject(makeProject('bia', [{ ...video, duration: 3 }, { ...text('t1', 'Chữ trên video'), duration: 3, caption: true }], media));
     await js(`(() => { const x = FrameLabTools.context(); window.__ai = x.callAi; window.__ready = x.aiReady; window.__hasAi = x.hasAi; x.hasAi = () => true; x.aiReady = () => true; x.callAi = async (f) => (f === 'image' ? { ok: true, base64: (() => { const c = document.createElement('canvas'); c.width = 90; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 90, 160); return c.toDataURL('image/png').split(',')[1]; })(), mimeType: 'image/png' } : { ok: true, text: window.__say }); })();0`);
@@ -2385,7 +2494,16 @@ const tests = [
   ...require('./dung')({ js, cmd, until, sleep, anh, openTab, openProject, makeProject, state, readJson, TMP, MEDIA, DRAFT, click, win: () => win }),
   ['Không có lỗi DOM hay lỗi script', async () => {
     assert.deepStrictEqual(domErrors, []);
-  }]
+  }],
+  ['Cửa sổ dừng đột ngột thì tự mở lại, bài vẫn còn', async () => {
+    await openProject(makeProject('sap', [text('a', 'CÒN ĐÂY')]));
+    win.webContents.forcefullyCrashRenderer();
+    await sleep(1500);
+    await until(() => js(`Boolean(window.framelabAPI && document.getElementById('homeScreen'))`).catch(() => false), 'mở lại');
+    await until(() => js(`[...document.querySelectorAll('.toast')].map((x) => x.textContent).join('|')`).then((t) => /dừng đột ngột/.test(t)).catch(() => false), 'báo cho người dùng');
+    await openProject(path.join(DRAFT, 'sap', 'project.framelab'));
+    assert.strictEqual(await js(`FrameLabTools.context().state.clips[0].text`), 'CÒN ĐÂY');
+  }],
 ];
 
 app.whenReady().then(async () => {

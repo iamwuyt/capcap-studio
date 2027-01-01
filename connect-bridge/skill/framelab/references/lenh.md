@@ -1,14 +1,6 @@
-// Danh sách lệnh dùng chung: Claude Desktop đọc làm mô tả công cụ, Gemini đọc trong HUONG-DAN.md
-const ASK = `HỎI TRƯỚC RỒI DỰNG: khi người dùng muốn dựng cả video mà lời yêu cầu và gu của kênh còn thiếu nơi đăng, độ dài, giọng điệu, có phụ đề không, nhạc kiểu gì thì hỏi một lần trong đoạn chat, tối đa 3 câu ngắn, mỗi câu 2-4 lựa chọn. Việc sửa nhỏ thì làm luôn, không hỏi.`;
+# Mọi lệnh của FrameLab
 
-const REVIEW = `XEM LẠI RỒI MỚI XUẤT (bắt buộc, app chặn nếu làm thiếu):
-1. review_video {}: app tự lướt qua các mốc, trả issues (chữ đè hình, chữ đè chữ, chữ ra ngoài khung, khó đọc, không kịp đọc, khung đen, hở, lặp cảnh, nhạc lệch nhịp, nhạc dài hơn hình, nhạc át tiếng...), music (số chỗ cắt khớp nhịp) và sheet (ảnh ghép các khung hình có mốc giờ)
-2. Tự mở ảnh sheet để xem: chữ có che chủ thể không, đúng chính tả và nội dung không, bố cục, màu, mở đầu có thu hút không. Số đo của app không thay được mắt nhìn.
-3. Sửa lỗi level "loi" trước, "luu_y" thì cân nhắc. Trường fix là lệnh gửi lại được ngay. Sửa xong gọi review_video lại, tối đa 3 vòng.
-4. Trong đoạn chat: kể ngắn gọn đã xem gì, đã sửa gì, còn điểm nào chưa ưng, rồi HỎI người dùng có xuất không. Dừng lại chờ trả lời.
-5. Người dùng đồng ý thì mới gửi export_video {userSaid: "nguyên văn câu họ đồng ý", filename, width, height, fps}. Không tự viết userSaid thay họ. Sửa timeline sau khi xem lại thì phải xem lại và hỏi lại. Tệp luôn nằm trong thư mục exports của cầu nối.`;
-
-const ACTIONS = `Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (hình chồng), F1+ (lớp hiệu ứng, bộ lọc), T1+ (chữ), A1+ (âm thanh).
+Mỗi action là {"type": "...", ...}. Thời gian tính bằng giây. Track: V1 (video chính), V2+ (hình chồng), F1+ (lớp hiệu ứng, bộ lọc), T1+ (chữ), A1+ (âm thanh).
 
 GỘP LỆNH: gửi cả loạt thao tác trong một lần, app tải tài nguyên song song rồi dựng liền mạch, một lần Ctrl+Z hoàn tác cả loạt.
 - as: "ten" đặt tên cho clip vừa tạo, thao tác sau trong cùng loạt gọi lại bằng "$ten" ("$last" = clip vừa tạo) ở clipId, clipIds, after, before, order
@@ -81,7 +73,7 @@ learn_style {url | mediaId, name}: rút bảng màu, phông, cách bày từ tra
 PHÒNG LÀM VIỆC (tự do như viết mã trên máy tính, nhưng chỉ trong thư mục riêng của dự án):
 lab {op: "write", file, text} · {op: "read", file, from} · {op: "list"} · {op: "remove", file}
 lab {op: "js", code, libs: ["three", "motion"], params, secs}: chạy JavaScript trong trang cách ly có canvas, WebGL, Web Audio. Có sẵn files (await files.list(), text(tên), json(tên), blob(tên), write(tên, chữ | canvas | Blob | mảng byte), wav(tên, [Float32Array trái, phải], 44100)), media (list, await image(mediaId), await video(mediaId), await seek(video, giây), await audio(mediaId)), params, progress(0..1, "chữ"), THREE. Trả về bằng return. Làm video: ghi khung/0001.png, 0002.png... rồi ghép bằng ffmpeg
-lab {op: "ffmpeg", args: "-framerate 30 -i khung/%04d.png -i media:<mediaId> -filter_complex \"...\" -map ... -c:v libx264 -pix_fmt yuv420p ra.mp4"}: tệp trong phòng ghi tên, tệp của dự án ghi media:<mediaId>, một tệp ra. Bộ lọc mở tệp khác (movie, subtitles, drawtext...) không dùng được; chữ thì dùng add_text hoặc create_scene
+lab {op: "ffmpeg", args: "-framerate 30 -i khung/%04d.png -i media:<mediaId> -filter_complex "..." -map ... -c:v libx264 -pix_fmt yuv420p ra.mp4"}: tệp trong phòng ghi tên, tệp của dự án ghi media:<mediaId>, một tệp ra. Bộ lọc mở tệp khác (movie, subtitles, drawtext...) không dùng được; chữ thì dùng add_text hoặc create_scene
 lab {op: "import", file, name, addToTimeline, start | after, + thuộc tính}: đưa ảnh, video, âm thanh vào Tệp phương tiện. Không có mạng, không có lệnh hệ thống
 view_media {mediaId | mediaName, times: [] | count, from, to, words}: xem và nghe tư liệu gốc, trả sheet (ảnh ghép có mốc giờ), cuts (chỗ đổi cảnh), sound (độ to, khoảng lặng, vỡ tiếng), words (lời nói theo mốc). Làm trước khi cắt clip lạ
 review_draft {from, to, words, ask}: dựng bản nháp nhỏ có tiếng, trả sheet và sound (độ to theo thời gian, lặng, vỡ tiếng, nhạc đè lời, lời nói); ask là câu hỏi để Gemini xem video trả lời. Không ghi vào exports, không thay cho review_video
@@ -109,43 +101,13 @@ SỔ TAY: list_extras {kind: "handbook"} (cảnh 3D, máy quay, nhịp chuyển 
 DỰ ÁN: create_project {name, ratio, fps} · set_ratio {ratio} (9:16, 16:9, 1:1, 4:5, 5:4, 3:4, 4:3, 2:3, 3:2, 1:2, 2:1, 9:21, 21:9, 1.85:1, 2.35:1) · open_project {name | filePath} · save_project · seek {time} · play · pause · select_clip {clipId}
 snap_to_beat {maxShift}: dời các chỗ cắt trên V1 về nhịp nhạc gần nhất
 
-${ASK}
+HỎI TRƯỚC RỒI DỰNG: khi người dùng muốn dựng cả video mà lời yêu cầu và gu của kênh còn thiếu nơi đăng, độ dài, giọng điệu, có phụ đề không, nhạc kiểu gì thì hỏi một lần trong đoạn chat, tối đa 3 câu ngắn, mỗi câu 2-4 lựa chọn. Việc sửa nhỏ thì làm luôn, không hỏi.
 
-${REVIEW}
+XEM LẠI RỒI MỚI XUẤT (bắt buộc, app chặn nếu làm thiếu):
+1. review_video {}: app tự lướt qua các mốc, trả issues (chữ đè hình, chữ đè chữ, chữ ra ngoài khung, khó đọc, không kịp đọc, khung đen, hở, lặp cảnh, nhạc lệch nhịp, nhạc dài hơn hình, nhạc át tiếng...), music (số chỗ cắt khớp nhịp) và sheet (ảnh ghép các khung hình có mốc giờ)
+2. Tự mở ảnh sheet để xem: chữ có che chủ thể không, đúng chính tả và nội dung không, bố cục, màu, mở đầu có thu hút không. Số đo của app không thay được mắt nhìn.
+3. Sửa lỗi level "loi" trước, "luu_y" thì cân nhắc. Trường fix là lệnh gửi lại được ngay. Sửa xong gọi review_video lại, tối đa 3 vòng.
+4. Trong đoạn chat: kể ngắn gọn đã xem gì, đã sửa gì, còn điểm nào chưa ưng, rồi HỎI người dùng có xuất không. Dừng lại chờ trả lời.
+5. Người dùng đồng ý thì mới gửi export_video {userSaid: "nguyên văn câu họ đồng ý", filename, width, height, fps}. Không tự viết userSaid thay họ. Sửa timeline sau khi xem lại thì phải xem lại và hỏi lại. Tệp luôn nằm trong thư mục exports của cầu nối.
 
-KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, items khi tìm), refs: tên đã đặt, warnings: khe hở, chồng nhau, tiếng dài hơn hình. Có warnings thì sửa tiếp.`;
-
-const ALLOWED = ['create_project', 'set_ratio', 'open_project', 'save_project', 'import_media', 'add_clip', 'update_clip', 'delete_clip', 'cut_range', 'trim_silence',
-  'set_speed', 'add_text', 'batch_captions', 'auto_captions', 'translate_captions', 'add_bgm', 'update_audio', 'spectral_denoise', 'apply_filter', 'apply_effect',
-  'apply_transition', 'seek', 'play', 'pause', 'select_clip', 'export_video', 'search_assets', 'split_clip', 'duplicate_clip', 'replace_media', 'remove_range', 'arrange', 'undo', 'review_video', 'snap_to_beat',
-  'create_scene', 'update_scene', 'review_scene', 'make_video', 'list_extras', 'run_tool', 'gen_media', 'mcp_call', 'learn_style',
-  'lab', 'view_media', 'review_draft', 'job', 'reserve', 'release', 'variant', 'compare_variants', 'channel', 'save_recipe', 'apply_recipe', 'learn_sample', 'apply_sample', 'swarm', 'lessons'];
-
-// Bản hướng dẫn cho Agent đọc thư mục (Gemini Task)
-const guide = (version) => `# Điều khiển FrameLab Studio ${version} qua thư mục này
-
-1. Đọc \`state.json\` để biết dự án, clip, vị trí đầu phát.
-2. Ghi lệnh vào \`commands/<ten-bat-ky>.json\` (ghi ra tệp .tmp rồi đổi tên). App chạy ngay khi thấy tệp:
-\`\`\`json
-{"id": "mo_dau", "label": "Dựng đoạn mở đầu", "actions": [
-  {"type": "create_scene", "template": "mo-dau", "values": {"chinh": "Vì sao bầu trời màu xanh?"}, "style": "cuc-quang", "secs": 3, "start": 0, "as": "a"},
-  {"type": "add_clip", "mediaName": "bau troi", "as": "b", "after": "$a", "duration": 2, "fit": "cover", "transition": "lia máy mờ"},
-  {"type": "add_clip", "asset": "whoosh", "kind": "sfx", "before": "$b", "duration": 0.4},
-  {"type": "add_clip", "asset": "vui tươi", "kind": "music", "start": 0, "end": "video", "volumeDb": -14, "fadeOut": 1.5},
-  {"type": "add_text", "text": "Tất cả nằm ở ánh sáng", "start": 3.2, "end": 5, "fontFamily": "Bebas", "yPos": 30, "captionAnim": "nảy"}
-]}
-\`\`\`
-3. Đọc \`results/res_<id>.json\` khi tệp xuất hiện.
-4. Dựng xong thì gửi \`review_video\`, xem ảnh, sửa, rồi hỏi người dùng trong đoạn chat trước khi xuất (xem mục XEM LẠI RỒI MỚI XUẤT).
-Tùy chọn cạnh actions: \`"atomic": true\` trả lại như cũ nếu có thao tác lỗi; \`"stepDelayMs": 0\` chạy nhanh nhất, không có con trỏ.
-
-Cách viết html cho cảnh nằm trong \`XUONG-CANH.md\`.
-Danh mục tài nguyên nằm trong thư mục \`kho/\`, mỗi loại một tệp chữ, mỗi dòng một mục (Mã | Tên | Nhóm | Thời lượng). Tìm trong tệp hoặc dùng search_assets.
-Gộp nhiều thao tác vào một lệnh, đừng gửi từng thao tác. Không dựng thay bằng ffmpeg ở ngoài app; cần ffmpeg thì dùng lab.
-
-## Các lệnh
-
-${ACTIONS}
-`;
-
-module.exports = { ACTIONS, ALLOWED, ASK, guide };
+KẾT QUẢ: results cho từng thao tác (ok, created: mã clip mới, msg, items khi tìm), refs: tên đã đặt, warnings: khe hở, chồng nhau, tiếng dài hơn hình. Có warnings thì sửa tiếp.

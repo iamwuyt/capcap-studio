@@ -1,4 +1,5 @@
 const { app, BrowserWindow, ipcMain, dialog, shell, session, desktopCapturer, safeStorage, Notification, net, protocol, powerSaveBlocker } = require('electron');
+require('./plain-error').guard(ipcMain);
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
@@ -131,8 +132,9 @@ function saveConfig(partial) {
   return loadConfig();
 }
 
-const ALLOWED_PERMISSIONS = new Set(['media', 'microphone', 'audioCapture', 'display-capture', 'fullscreen']);
+const ALLOWED_PERMISSIONS = new Set(['media', 'microphone', 'audioCapture', 'display-capture', 'fullscreen', 'clipboard-sanitized-write']);
 
+let crashes = [];
 function createWindow() {
   const iconPath = path.join(__dirname, '..', 'assets', 'icon.ico');
   const pngIconPath = path.join(__dirname, '..', 'assets', 'framelab.png');
@@ -161,8 +163,32 @@ function createWindow() {
 
   mainWindow.webContents.once('did-finish-load', () => global.CAPCAP_CONFIRM?.());
 
+  // Cửa sổ bị hệ thống tắt giữa chừng (thường do hết RAM): mở lại thay vì để màn hình trắng. Quá 3 lần trong 2 phút thì thôi
+  mainWindow.webContents.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit' || !mainWindow || mainWindow.isDestroyed()) return;
+    const now = Date.now();
+    crashes = crashes.filter((t) => now - t < 120000).concat(now);
+    console.error('Cửa sổ dừng đột ngột:', d.reason);
+    if (crashes.length > 3) return;
+    homeNote.push('Cửa sổ vừa dừng đột ngột và đã mở lại. Mở dự án để làm tiếp');
+    mainWindow.webContents.reload();
+  });
+
+  // Đóng bằng Alt+F4, thanh tác vụ hay cập nhật cũng kịp lưu nốt chỗ vừa sửa
+  let leaving = false;
+  const win = mainWindow;
+  win.on('close', (e) => {
+    if (leaving || win.webContents.isCrashed() || win.webContents.isLoading()) return;
+    e.preventDefault();
+    leaving = true;
+    const go = () => { clearTimeout(slow); ipcMain.removeListener('app:flushed', go); if (!win.isDestroyed()) win.close(); };
+    const slow = setTimeout(go, 3000);
+    ipcMain.once('app:flushed', go);
+    win.webContents.send('app:flush');
+  });
+
   mainWindow.on('closed', () => {
-    stopGeminiBridgeWatcher();
+    stopConnectBridgeWatcher();
     mainWindow = null;
   });
 }
@@ -200,6 +226,12 @@ function renameHome() {
 function tidyHome() {
   try {
     const base = getDefaultProjectDir();
+    const link = dataHome.moveBridge(base);
+    if (link.moved) {
+      homeNote.push(`Thư mục cầu nối đã đổi tên thành connect-bridge${link.linked ? '' : '. Bấm Nối lại trong Cài đặt'}`);
+      // Lối tắt tên cũ chỉ để AI đã nối từ trước vẫn chạy, không cần hiện ra
+      if (link.linked && process.platform === 'win32') require('child_process').execFile('attrib', ['+h', '/l', path.join(base, '_gemini_bridge')], { windowsHide: true }, () => {});
+    }
     const log = dataHome.tidy(base);
     if (!log.moved && !log.projects) return;
     const raw = readRawConfig();
@@ -236,7 +268,7 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  if (hasInstanceLock) stopGeminiBridgeWatcher();
+  if (hasInstanceLock) stopConnectBridgeWatcher();
   if (process.platform !== 'darwin') app.quit();
 });
 
@@ -597,20 +629,25 @@ function notifyExportDone(file) {
 
 ipcMain.handle('project:save', async (_e, projectData, targetPath) => {
   let filePath = targetPath;
-  const projName = (projectData && projectData.project && projectData.project.name) || projectData.name || 'FrameLab-Project';
+  let name = '';
+  // Dữ liệu rỗng thì không ghi, kẻo đè mất dự án đang có
+  if (!projectData || !Array.isArray(projectData.clips)) throw new Error('Dự án không có dữ liệu để lưu');
+  const projName = (projectData.project && projectData.project.name) || projectData.name || 'FrameLab-Project';
   if (!filePath) {
     const safeName = projName.replace(/[\\/:*?"<>|]/g, '_').replace(/^[._]+|[. ]+$/g, '') || 'FrameLab-Project';
-    const dir = path.join(homeDirs().projects, safeName);
+    // Trùng tên với dự án khác thì thêm số, không ghi đè
+    let dir = path.join(homeDirs().projects, safeName);
+    for (let i = 2; dataHome.isProject(dir); i++) { dir = path.join(homeDirs().projects, `${safeName}_${i}`); name = `${projName}_${i}`; }
     fs.mkdirSync(dir, { recursive: true });
     filePath = dataHome.projectFile(dir);
   } else {
     if (!/\.(framelab|capcap|json)$/i.test(filePath)) throw new Error('Đường dẫn dự án không hợp lệ');
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
   }
-  const payload = kit.stamp({ ...projectData, updatedAt: Date.now() });
+  const payload = kit.stamp({ ...projectData, ...(name ? { project: { ...projectData.project, name } } : {}), updatedAt: Date.now() });
   try { kit.keep(homeDirs().history, filePath, homeDirs().projects, { next: payload }); } catch (err) { console.error('Không cất được bản trước:', err.message); }
   writeJsonAtomic(filePath, payload);
-  return { ok: true, filePath };
+  return { ok: true, filePath, ...(name ? { name } : {}) };
 });
 
 function scanProjectFolder(scanDir) {
@@ -1128,18 +1165,28 @@ const agentOf = (x) => (/antigravity/i.test(x) ? 'antigravity' : /claude/i.test(
 const linkStatus = () => {
   const env = linkEnv();
   const got = agentLink.find(env);
-  const live = agentLink.online(getGeminiBridgeDir());
+  const live = agentLink.online(getConnectBridgeDir());
   const on = (id) => live.some((a) => agentOf(a.agent) === id);
   const linked = { claude: Boolean(loadConfig().claudeLinked), gemini: bridgeActive, antigravity: agentLink.joined(agentLink.configOf(env.home)) };
   return { ok: true, live, agents: ['claude', 'gemini', 'antigravity'].map((id) => ({ id, found: got[id], linked: linked[id], live: on(id) })) };
 };
+// Skill FrameLab: giao diện gửi danh sách công cụ của đúng bản đang chạy, app ghi vào connect-bridge/skill và cập nhật nơi đã cài
+const skillKit = require('./skill-kit');
+let skillFiles = null;
+ipcMain.handle('skill:publish', safely(async (data) => {
+  if (!data || !Array.isArray(data.tools) || !Array.isArray(data.forms)) throw new Error('Thiếu dữ liệu');
+  const { root } = ensureConnectBridgeDirs();
+  skillFiles = skillKit.build(data, { version: app.getVersion(), bridge: root });
+  const dir = skillKit.publish(root, skillFiles);
+  return { ok: true, dir, updated: skillKit.refresh(app.getPath('home'), skillFiles) };
+}));
 ipcMain.handle('agents:status', safely(async () => linkStatus()));
 ipcMain.handle('agents:connect', safely(async () => {
   const env = linkEnv();
   const got = agentLink.find(env);
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   const notes = [];
-  if (!bridgeActive) startGeminiBridgeWatcher();
+  if (!bridgeActive) startConnectBridgeWatcher();
   if (got.antigravity) {
     // Bản chạy ngay giải nén vào thư mục tạm mỗi lần mở nên không làm lệnh khởi động cố định được
     if (process.env.PORTABLE_EXECUTABLE_FILE) notes.push('Antigravity cần bản FrameLab cài đặt, bản chạy ngay chưa nối được');
@@ -1149,13 +1196,15 @@ ipcMain.handle('agents:connect', safely(async () => {
     }
   }
   if (got.claude && !agentLink.online(dirs.root).some((a) => agentOf(a.agent) === 'claude')) {
-    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
+    const file = require('./connect-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
     const failed = await shell.openPath(file);
     if (failed) shell.showItemInFolder(file);
     saveConfig({ claudeLinked: true });
     notes.unshift(failed ? 'Mở tệp FrameLab-Claude.mcpb bằng Claude' : 'Bấm Install trong Claude');
   }
-  return { ...linkStatus(), notes, none: !Object.values(got).some(Boolean) };
+  // Cài skill cho phần mềm có trên máy; ứng dụng Claude nhận qua công cụ framelab_guide hoặc tải tệp zip lên
+  const skills = skillFiles ? skillKit.install(env.home, skillFiles, { ...got, claude: got.claude || fs.existsSync(path.join(env.home, '.claude')) }) : [];
+  return { ...linkStatus(), notes, skills, none: !Object.values(got).some(Boolean) };
 }));
 
 ipcMain.handle('ffmpeg:join-scene', safely((job, i, n) => ffmpegEngine.joinScenes({ ...job, stabDir: stabDir(), videoFxDir: videoFxDir() }, Number(i), Math.max(2, Math.min(240, Math.round(Number(n)))), toolTmpDir())));
@@ -1202,7 +1251,7 @@ ipcMain.handle('ai:text-to-speech', async (_e, payload) => {
 });
 
 // =========================================================================
-// GEMINI TASK FOLDER BRIDGE (Live Co-Editing via _gemini_bridge)
+// GEMINI TASK FOLDER BRIDGE (Live Co-Editing via connect-bridge)
 // =========================================================================
 let bridgeWatcher = null;
 let bridgePollTimer = null;
@@ -1210,12 +1259,12 @@ let bridgeActive = false;
 let bridgePruneTimer = null;
 const bridgeProcessedFiles = new Set();
 
-function getGeminiBridgeDir() {
+function getConnectBridgeDir() {
   return homeDirs().bridge;
 }
 
-function ensureGeminiBridgeDirs() {
-  const root = getGeminiBridgeDir();
+function ensureConnectBridgeDirs() {
+  const root = getConnectBridgeDir();
   const subdirs = ['commands', 'done', 'results', 'snapshots', 'inbox_media', 'exports', 'agents'];
   fs.mkdirSync(root, { recursive: true });
   for (const sub of subdirs) {
@@ -1264,7 +1313,7 @@ function readCompleteCommand(fullPath) {
 }
 
 function pruneBridgeFolders() {
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   for (const dir of [dirs.done, dirs.results, dirs.snapshots]) {
     try {
       fs.readdirSync(dir)
@@ -1280,7 +1329,7 @@ function pruneBridgeFolders() {
 
 function scanAndDispatchBridgeCommands() {
   if (!bridgeActive || !mainWindow || mainWindow.isDestroyed()) return;
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   let entries = [];
   try {
     entries = fs.readdirSync(dirs.commands)
@@ -1336,9 +1385,9 @@ function scanAndDispatchBridgeCommands() {
   }
 }
 
-function startGeminiBridgeWatcher() {
-  const dirs = ensureGeminiBridgeDirs();
-  stopGeminiBridgeWatcher();
+function startConnectBridgeWatcher() {
+  const dirs = ensureConnectBridgeDirs();
+  stopConnectBridgeWatcher();
   bridgeActive = true;
   bridgeProcessedFiles.clear();
   pruneBridgeFolders();
@@ -1361,11 +1410,16 @@ function startGeminiBridgeWatcher() {
   } catch (_) {}
 
   try {
-    const { ACTIONS, ALLOWED, guide } = require('./claude-bridge/actions.js');
+    const { ACTIONS, ALLOWED, guide } = require('./connect-bridge/actions.js');
     writeJsonAtomic(path.join(dirs.root, 'lenh.json'), { version: app.getVersion(), text: ACTIONS, allowed: ALLOWED });
     fs.writeFileSync(path.join(dirs.root, 'HUONG-DAN.md'), guide(app.getVersion()));
     // Máy chủ MCP đã cài cho Antigravity luôn theo bản app đang chạy
-    if (fs.existsSync(path.join(dirs.root, 'mcp', 'server.js'))) agentLink.install(dirs.root);
+    if (fs.existsSync(path.join(dirs.root, 'mcp', 'server.js'))) {
+      const script = agentLink.install(dirs.root);
+      const file = agentLink.configOf(app.getPath('home'));
+      // Thư mục hay chỗ cài đổi thì sửa luôn cấu hình đã nối
+      if (agentLink.joined(file) && !process.env.PORTABLE_EXECUTABLE_FILE) agentLink.join(file, agentLink.serverOf({ exec: process.execPath, script, bridgeDir: dirs.root, agent: 'Antigravity' }));
+    }
   } catch (_) {}
 
   try {
@@ -1385,7 +1439,7 @@ function startGeminiBridgeWatcher() {
   return { ok: true, active: true, bridgeDir: dirs.root };
 }
 
-function stopGeminiBridgeWatcher() {
+function stopConnectBridgeWatcher() {
   bridgeActive = false;
   if (bridgeWatcher) {
     try { bridgeWatcher.close(); } catch (_) {}
@@ -1396,22 +1450,22 @@ function stopGeminiBridgeWatcher() {
     bridgePollTimer = null;
   }
   try {
-    const infoPath = path.join(getGeminiBridgeDir(), 'bridge-info.json');
+    const infoPath = path.join(getConnectBridgeDir(), 'bridge-info.json');
     if (fs.existsSync(infoPath)) {
       const prev = JSON.parse(fs.readFileSync(infoPath, 'utf8'));
       writeJsonAtomic(infoPath, { ...prev, active: false, stoppedAt: Date.now() });
     }
   } catch (_) {}
-  return { ok: true, active: false, bridgeDir: getGeminiBridgeDir() };
+  return { ok: true, active: false, bridgeDir: getConnectBridgeDir() };
 }
 
-ipcMain.handle('bridge:start', () => startGeminiBridgeWatcher());
-ipcMain.handle('bridge:stop', () => stopGeminiBridgeWatcher());
+ipcMain.handle('bridge:start', () => startConnectBridgeWatcher());
+ipcMain.handle('bridge:stop', () => stopConnectBridgeWatcher());
 // Tạo tiện ích cho Claude Desktop rồi mở để Claude hỏi cài đặt
 ipcMain.handle('bridge:connect-claude', async () => {
   try {
-    const dirs = ensureGeminiBridgeDirs();
-    const file = require('./claude-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
+    const dirs = ensureConnectBridgeDirs();
+    const file = require('./connect-bridge/pack').buildMcpb(path.join(dirs.root, 'FrameLab-Claude.mcpb'), dirs.root, app.getVersion());
     const failed = await shell.openPath(file);
     if (failed) shell.showItemInFolder(file);
     return { ok: true, opened: !failed, file };
@@ -1421,7 +1475,7 @@ ipcMain.handle('bridge:connect-claude', async () => {
 });
 
 ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   const statePath = path.join(dirs.root, 'state.json');
   writeJsonAtomic(statePath, {
     ...(stateObj || {}),
@@ -1433,10 +1487,10 @@ ipcMain.handle('bridge:publish-state', (_e, stateObj) => {
   return { ok: true, statePath };
 });
 
-ipcMain.handle('bridge:commands', () => require('./claude-bridge/actions.js').ACTIONS);
+ipcMain.handle('bridge:commands', () => require('./connect-bridge/actions.js').ACTIONS);
 // Danh mục tài nguyên để Agent tra: mỗi loại một tệp chữ
 ipcMain.handle('bridge:publish-assets', (_e, files) => {
-  const dir = path.join(ensureGeminiBridgeDirs().root, 'kho');
+  const dir = path.join(ensureConnectBridgeDirs().root, 'kho');
   fs.mkdirSync(dir, { recursive: true });
   if (files && files.guide) fs.writeFileSync(path.join(dir, '..', 'XUONG-CANH.md'), String(files.guide).slice(0, 2e5));
   for (const [k, v] of Object.entries(files || {})) if (k !== 'guide' && /^[a-z_]{2,20}$/.test(k)) fs.writeFileSync(path.join(dir, `${k}.txt`), String(v).slice(0, 8e6));
@@ -1444,7 +1498,7 @@ ipcMain.handle('bridge:publish-assets', (_e, files) => {
 });
 
 ipcMain.handle('bridge:write-result', (_e, { cmdId, resultObj }) => {
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   const safeId = String(cmdId || Date.now()).replace(/[\\/:*?"<>|]/g, '_');
   const resPath = path.join(dirs.results, `res_${safeId}.json`);
   writeJsonAtomic(resPath, {
@@ -1456,7 +1510,7 @@ ipcMain.handle('bridge:write-result', (_e, { cmdId, resultObj }) => {
 });
 
 ipcMain.handle('bridge:save-snapshot', (_e, { dataUrl, filename }) => {
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   const safeName = String(filename || `snap_${Date.now()}.jpg`).replace(/[\\/:*?"<>|]/g, '_');
   const finalName = /\.(jpg|jpeg|png)$/i.test(safeName) ? safeName : `${safeName}.jpg`;
   const outPath = path.join(dirs.snapshots, finalName);
@@ -1631,7 +1685,7 @@ function getTemplatesDir() {
 }
 
 function getMacrosDir() {
-  const dir = path.join(getGeminiBridgeDir(), 'macros');
+  const dir = path.join(getConnectBridgeDir(), 'macros');
   try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
   return dir;
 }
@@ -1671,7 +1725,7 @@ ipcMain.handle('macros:save', async (_e, macroObj) => {
 });
 
 const queueFile = (id) => { if (!/^job_[0-9a-z_]+$/.test(String(id))) throw new Error('Không hợp lệ'); return path.join(queueDir(), `${id}.json`); };
-const queueItems = () => fs.readdirSync(queueDir()).filter((f) => /^job_[0-9a-z_]+\.json$/.test(f)).sort().map((f) => { try { return JSON.parse(fs.readFileSync(path.join(queueDir(), f), 'utf8')); } catch (_) { return null; } }).filter((x) => x && x.id && x.job);
+const queueItems = () => fs.readdirSync(queueDir()).filter((f) => /^job_[0-9a-z_]+\.json$/.test(f)).sort().map((f) => { try { return JSON.parse(fs.readFileSync(path.join(queueDir(), f), 'utf8')); } catch (_) { return null; } }).filter((x) => x && x.id && x.job && typeof x.job.outputPath === 'string');
 const queueView = () => queueItems().map((x) => ({ id: x.id, name: path.basename(x.job.outputPath), path: x.job.outputPath, status: x.id === batchNow ? 'run' : x.status, error: x.error || '', secs: x.job.totalDuration }));
 const queueTell = () => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('batch:change', { items: queueView(), running: batchRunning }); };
 let batchRunning = false;
@@ -1679,6 +1733,7 @@ let batchNow = '';
 let batchStop = false;
 ipcMain.handle('batch:list', () => ({ items: queueView(), running: batchRunning }));
 ipcMain.handle('batch:enqueue', safely(async (job) => {
+  if (!job || typeof job.outputPath !== 'string' || !job.outputPath || !Array.isArray(job.videoClips)) throw new Error('Thiếu dữ liệu để xuất');
   const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
   writeJsonAtomic(queueFile(id), { id, status: 'pending', createdAt: Date.now(), job });
   queueTell();
@@ -1717,7 +1772,7 @@ ipcMain.handle('batch:run', async () => {
 });
 
 ipcMain.handle('bridge:save-vision-feedback', async (_e, { dataUrl, report }) => {
-  const dirs = ensureGeminiBridgeDirs();
+  const dirs = ensureConnectBridgeDirs();
   const imgPath = path.join(dirs.snapshots, 'vision_latest.png');
   const base64 = String(dataUrl || '').replace(/^data:image\/[a-z0-9+]+;base64,/i, '');
   if (base64) {

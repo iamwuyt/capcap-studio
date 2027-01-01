@@ -12,10 +12,10 @@ const bgmSynth = require('../renderer/js/bgm-synth');
 require('../renderer/js/pro-engine');
 require('../renderer/js/ai-editor');
 globalThis.FrameLabBridgeEdit = require('../renderer/js/bridge-edit');
-require('../renderer/js/gemini-bridge');
+require('../renderer/js/connect-bridge');
 const Pro = globalThis.FrameLabProEngine;
 const AiEd = globalThis.FrameLabAIEditor;
-const GeminiBridge = globalThis.FrameLabGeminiBridge;
+const ConnectBridge = globalThis.FrameLabConnectBridge;
 
 console.log('--- 1. Kiem tra cu phap tat ca tep JS ---');
 const jsFiles = [
@@ -25,8 +25,8 @@ const jsFiles = [
   'electron/ai-service.js',
   'electron/updater-service.js',
   'electron/light-update.js',
-  'electron/claude-bridge/server.js',
-  'electron/claude-bridge/pack.js',
+  'electron/connect-bridge/server.js',
+  'electron/connect-bridge/pack.js',
   'electron/boot.js',
   'renderer/js/ratios.js',
   'renderer/js/fx-pack.js',
@@ -117,14 +117,14 @@ const jsFiles = [
   'renderer/js/color-voice-tts.js',
   'renderer/js/ai-automation-engine.js',
   'renderer/js/ai-editor.js',
-  'renderer/js/gemini-bridge.js',
+  'renderer/js/connect-bridge.js',
   'renderer/js/bridge-edit.js',
   'renderer/js/bridge-assets.js',
   'renderer/js/review.js',
   'renderer/js/adjust.js',
   'renderer/js/video-fx.js',
   'electron/video-fx.js',
-  'electron/claude-bridge/actions.js',
+  'electron/connect-bridge/actions.js',
   'electron/ai-lab.js',
   'electron/ai-lab-page.js',
   'electron/footage.js',
@@ -160,7 +160,7 @@ const css = fs.readFileSync(path.join(rootDir, 'renderer/css/framelab.css'), 'ut
 const appJs = fs.readFileSync(path.join(rootDir, 'renderer/js/app.js'), 'utf8');
 const proJs = fs.readFileSync(path.join(rootDir, 'renderer/js/pro-engine.js'), 'utf8');
 const aiEdJs = fs.readFileSync(path.join(rootDir, 'renderer/js/ai-editor.js'), 'utf8');
-const geminiBridgeJs = fs.readFileSync(path.join(rootDir, 'renderer/js/gemini-bridge.js'), 'utf8');
+const connectBridgeJs = fs.readFileSync(path.join(rootDir, 'renderer/js/connect-bridge.js'), 'utf8');
 const catJs = fs.readFileSync(path.join(rootDir, 'renderer/js/catalog.js'), 'utf8');
 const mainJs = fs.readFileSync(path.join(rootDir, 'electron/main.js'), 'utf8');
 
@@ -481,7 +481,7 @@ const dupIds = idMatches.filter((id, i) => idMatches.indexOf(id) !== i);
 assert.strictEqual(dupIds.length, 0, `Trung lap HTML ID: ${dupIds.join(', ')}`);
 
 const htmlBtnIds = [...html.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
-const combinedJs = [appJs, aiEdJs, geminiBridgeJs, ...['ai-kho', 'dung-ui', 'cover-panel'].map((n) => fs.readFileSync(path.join(rootDir, 'renderer', 'js', `${n}.js`), 'utf8'))].join('\n');
+const combinedJs = [appJs, aiEdJs, connectBridgeJs, ...['ai-kho', 'dung-ui', 'cover-panel'].map((n) => fs.readFileSync(path.join(rootDir, 'renderer', 'js', `${n}.js`), 'utf8'))].join('\n');
 const unwiredBtns = htmlBtnIds.filter((id) => !combinedJs.includes(`'${id}'`) && !combinedJs.includes(`"${id}"`));
 assert.strictEqual(unwiredBtns.length, 0, `Nut bam tinh chua duoc noi su kien: ${unwiredBtns.join(', ')}`);
 
@@ -675,10 +675,10 @@ const ovCmd = ffmpegEngine.buildExportCommand({
 assert(ovCmd[ovCmd.indexOf('-filter_complex') + 1].includes('overlay='), 'FFmpeg phai ho tro xuat nhieu lop video overlay V2+');
 
 console.log('--- 9. Kiem tra Gemini Task Live Folder Bridge ---');
-assert(GeminiBridge && typeof GeminiBridge.executeBridgeActions === 'function', 'FrameLabGeminiBridge phai ton tai');
+assert(ConnectBridge && typeof ConnectBridge.executeBridgeActions === 'function', 'FrameLabConnectBridge phai ton tai');
 assert(mainJs.includes('bridge:start') && mainJs.includes('bridge:publish-state') && mainJs.includes('bridge:write-result') && mainJs.includes('bridge:save-snapshot'), 'main.js phai dang ky du kenh IPC Gemini Bridge');
 assert(preloadJs.includes('onBridgeCommand') && preloadJs.includes('bridgePublishState'), 'preload.js phai expose API Gemini Bridge');
-assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-bridge.js'), 'index.html phai co nut Gemini Live va script gemini-bridge.js');
+assert(html.includes('id="btnConnectBridgeTop"') && html.includes('js/connect-bridge.js'), 'index.html phai co nut Gemini Live va script connect-bridge.js');
 (async () => {
   let historyCalls = 0;
   const mockState = {
@@ -704,7 +704,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
     renderInspector: () => {},
     renderPreview: () => {}
   };
-  const res = await GeminiBridge.executeBridgeActions(mockCtx, [
+  const res = await ConnectBridge.executeBridgeActions(mockCtx, [
     { type: 'ping' },
     { type: 'batch_captions', captions: [{ text: 'Cau 1', start: 0, duration: 2 }, { text: 'Cau 2', start: 2, duration: 2.5 }] },
     { type: 'update_clip', track: 'T1', index: 0, text: 'Cau 1 da sua', fontSize: 56 },
@@ -717,12 +717,12 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   assert.strictEqual(mockState.clips[0].text, 'Cau 1 da sua');
   assert.strictEqual(mockState.clips[0].fontSize, 56);
   assert.strictEqual(mockState.currentTime, 2.2);
-  const snap = GeminiBridge.buildStateSnapshot(mockCtx);
+  const snap = ConnectBridge.buildStateSnapshot(mockCtx);
   assert.strictEqual(snap.clipCount, 1);
   assert.strictEqual(snap.project.name, 'DemoBridge');
 
   // Kiem tra may trang thai 3 mau cham Agent (xam -> xanh la -> do -> tu tiep tuc)
-  const ctrl = GeminiBridge.createAgentController({ timelineResumeMs: 80 });
+  const ctrl = ConnectBridge.createAgentController({ timelineResumeMs: 80 });
   assert.strictEqual(ctrl.getVisualState(), 'idle', 'Mac dinh Agent phai la cham xam');
   ctrl.setEditing(true);
   assert.strictEqual(ctrl.getVisualState(), 'editing', 'Khi Gemini Task edit phai la cham xanh la');
@@ -736,12 +736,12 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   ctrl.toggleManual(() => false);
   assert.strictEqual(ctrl.getVisualState(), 'idle', 'Bam lai khi het viec phai ve cham xam');
   ctrl.dispose();
-  assert(html.includes('>Agent<') && css.includes('.gemini-bridge-pill.state-paused'), 'HTML va CSS phai co o Agent 3 trang thai mau');
+  assert(html.includes('>Agent<') && css.includes('.connect-bridge-pill.state-paused'), 'HTML va CSS phai co o Agent 3 trang thai mau');
   assert(html.includes('data-stab="agent"') && html.includes('data-spane="agent"') && html.includes('id="btnAgentOpenBridgeDir"'), 'Phai co tab huong dan dung Agent trong Cai dat');
   assert(!html.includes('Chỉ chọn AI miễn phí và Bộ đếm lượt ngày'), 'Phai xoa project prompt thua o tieu de modal AI');
   assert(html.includes('id="tlZoomSlider" class="tl-zoom-slider" min="0"'), 'Thanh zoom timeline phai keo ve 0 de thu gon vua khit chieu ngang');
   assert(appJs.includes('function computeFitTimelinePxPerSec()') && appJs.includes('function findShortcutConflict(') && appJs.includes('function renderCustomizableShortcuts('), 'Phai co thu gon timeline fit-to-view va bo tuy chinh/kiem tra xung dot phim tat');
-  assert(geminiBridgeJs.includes('geminiVirtualCursor') && css.includes('.gemini-virtual-cursor'), 'Phai co con chuot ao hien thi thao tac Gemini Task');
+  assert(connectBridgeJs.includes('geminiVirtualCursor') && css.includes('.gemini-virtual-cursor'), 'Phai co con chuot ao hien thi thao tac Gemini Task');
   assert(!appJs.includes('th-cover-btn') && appJs.includes('class="tl-cover-btn"'), 'Nut Anh bia phai dung dung class tl-cover-btn');
   assert(mainJs.includes("'D:\\\\FrameLab'"), 'Thu muc du an mac dinh phai la D:\\FrameLab');
   assert(html.includes('id="setThemeSelect"') && css.includes('[data-theme="light"]'), 'Phai ho tro cai dat giao dien Sang Toi');
@@ -1260,7 +1260,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   const gitignorePath = path.join(rootDir, '.gitignore');
   assert(fs.existsSync(gitignorePath), 'Phai co tep .gitignore bao mat');
   const giText = fs.readFileSync(gitignorePath, 'utf8');
-  ['node_modules/', 'dist/', '.env', 'capcap-config.json', '_gemini_bridge/'].forEach((rule) => {
+  ['node_modules/', 'dist/', '.env', 'capcap-config.json', 'connect-bridge/'].forEach((rule) => {
     assert(giText.includes(rule), `.gitignore phai chan ${rule}`);
   });
 
@@ -1302,6 +1302,8 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./mimvox-unit')();
   await require('./slide-unit')();
   await require('./voice-unit')();
+  await require('./skill-unit')();
+  await require('./loi-unit')();
   await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');

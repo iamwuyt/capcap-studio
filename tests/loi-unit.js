@@ -1,0 +1,26 @@
+'use strict';
+const assert = require('assert');
+const { plain, guard } = require('../electron/plain-error');
+module.exports = async () => {
+  const has = (raw, re) => assert.ok(re.test(plain(raw)), `${raw} → ${plain(raw)}`);
+  has("ENOENT: no such file or directory, open 'D:\\Phim\\a b.mp4'", /^Không tìm thấy a b\.mp4$/);
+  has('ENOSPC: no space left on device, write', /đầy/);
+  has("EBUSY: resource busy or locked, rename 'C:\\x\\y.mp4'", /y\.mp4 đang mở/);
+  has("EPERM: operation not permitted, mkdir 'C:\\Windows\\z'", /không cho ghi z/);
+  has('net::ERR_INTERNET_DISCONNECTED', /Không có mạng/);
+  has('fetch failed', /Không có mạng/);
+  has("TypeError: Cannot read properties of undefined (reading 'x')", /Thiếu dữ liệu/);
+  for (const s of ['Chưa có key fal.ai', 'Đã hủy xuất', 'Permission denied on resource project x', 'Gemini 429: hết lượt', 'FFmpeg lỗi 234: Invalid value', '']) assert.strictEqual(plain(s), s);
+  const map = {}; const ipc = { handle: (n, f) => { map[n] = f; } }; const log = [];
+  guard(ipc, (...a) => log.push(a));
+  ipc.handle('a', async () => { throw new Error("ENOENT: x, stat 'q.mp4'"); });
+  ipc.handle('b', async () => ({ ok: false, error: 'ENOSPC', status: 3 }));
+  ipc.handle('c', async (_e, v) => v);
+  const code = async () => ({ ok: false, error: "SyntaxError: Unexpected token ';'" });
+  ipc.handle('lab:js', code);
+  assert.strictEqual(map['lab:js'], code, 'lỗi mã giữ nguyên cho AI');
+  await assert.rejects(map.a({}), /^Error: Không tìm thấy q\.mp4$/);
+  assert.deepStrictEqual(await map.b({}), { ok: false, error: 'Ổ đĩa đã đầy, dọn bớt rồi thử lại', status: 3 });
+  assert.strictEqual(await map.c({}, 5), 5);
+  assert.strictEqual(log.length, 2, 'lỗi gốc vẫn ghi nhật ký');
+};

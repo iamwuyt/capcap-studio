@@ -1,10 +1,18 @@
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer: ipc, webUtils } = require('electron');
+// Bỏ phần "Error invoking remote method" để giao diện chỉ hiện đúng câu lỗi
+const ipcRenderer = {
+  invoke: (...a) => ipc.invoke(...a).catch((e) => { throw new Error(String((e && e.message) || e).replace(/^Error invoking remote method '[^']*': (Error: )?/, '')); }),
+  send: (...a) => ipc.send(...a),
+  on: (...a) => ipc.on(...a),
+  removeListener: (...a) => ipc.removeListener(...a)
+};
 
 contextBridge.exposeInMainWorld('framelabAPI', {
   // Window controls
   minimize: () => ipcRenderer.send('window:minimize'),
   toggleMaximize: () => ipcRenderer.send('window:maximize-toggle'),
   closeWindow: () => ipcRenderer.send('window:close'),
+  onFlush: (cb) => ipcRenderer.on('app:flush', () => Promise.resolve().then(cb).catch(() => {}).then(() => ipcRenderer.send('app:flushed'))),
 
   // Config & Project
   getConfig: () => ipcRenderer.invoke('config:get'),
@@ -130,6 +138,7 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     cancel: () => ipcRenderer.invoke('canh:cancel')
   },
   web: { shoot: (p) => ipcRenderer.invoke('web:shoot', p), cancel: () => ipcRenderer.invoke('web:cancel') },
+  publishSkill: (data) => ipcRenderer.invoke('skill:publish', data),
   slide: { open: (file) => ipcRenderer.invoke('slide:open', file), save: (p) => ipcRenderer.invoke('slide:save', p), cancel: () => ipcRenderer.invoke('slide:cancel') },
 
   // Phòng làm việc của AI, xem nghe tư liệu, kho hiểu biết

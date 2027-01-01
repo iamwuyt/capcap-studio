@@ -301,7 +301,7 @@
       $('btnLinkAll').disabled = false;
       if (!r.ok) return C().toast(r.error);
       paintLinks(r);
-      C().toast(r.notes.length ? r.notes.join('. ') : r.none ? 'Chưa thấy Claude, Gemini hay Antigravity trên máy' : 'Đã nối, mở lại phần mềm AI để dùng');
+      C().toast(r.notes.length ? r.notes.join('. ') : r.none ? 'Chưa thấy Claude, Gemini hay Antigravity trên máy' : `Đã nối${(r.skills || []).length ? ' và cài cẩm nang dựng video' : ''}, mở lại phần mềm AI để dùng`);
     });
     // Chỉ dò khi bảng Agent đang mở
     setInterval(() => { const p = $('agentLinks'); if (p && p.offsetParent) see(); }, 3000);

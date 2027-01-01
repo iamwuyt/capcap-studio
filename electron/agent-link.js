@@ -54,7 +54,7 @@ function install(bridgeDir) {
   fs.mkdirSync(dir, { recursive: true });
   for (const n of ['server.js', 'actions.js']) {
     const to = path.join(dir, n);
-    const now = fs.readFileSync(path.join(__dirname, 'claude-bridge', n));
+    const now = fs.readFileSync(path.join(__dirname, 'connect-bridge', n));
     if (!has(to) || !fs.readFileSync(to).equals(now)) fs.writeFileSync(to, now);
   }
   return path.join(dir, 'server.js');

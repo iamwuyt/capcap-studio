@@ -633,8 +633,10 @@ function buildExportCommand(job, srtPath = '') {
   const overlayClips = usable(job.overlayClips);
   const audioClips = usable(job.audioClips);
 
-  if (clips.length === 0 && !job.noBase) {
-    throw new Error('Không có clip video hoặc ảnh đang bật nào trên dòng thời gian để xuất.');
+  // Chỉ có chữ hay lớp nổi thì dựng trên nền đen, giống hệt bản xem trước
+  const upper = overlayClips.length + (job.captions || []).length + (job.motionClips || []).length;
+  if (clips.length === 0 && !job.noBase && !upper) {
+    throw new Error('Chưa có gì để xuất');
   }
 
   const args = ['-y'];

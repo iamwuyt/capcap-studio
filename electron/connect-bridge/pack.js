@@ -57,6 +57,7 @@ function buildManifest(bridgeDir, version) {
       { name: 'framelab_search', description: 'Tìm nhạc, âm thanh, nhãn dán, phông, motion' },
       { name: 'framelab_catalog', description: 'Tìm chuyển tiếp, hiệu ứng, bộ lọc' },
       { name: 'framelab_extras', description: 'Tra cảnh mẫu, phong cách, dạng video, công cụ' },
+      { name: 'framelab_guide', description: 'Đọc cẩm nang và công thức dựng video' },
       { name: 'framelab_scene_look', description: 'Xem thử cảnh chuyển động' },
       { name: 'framelab_code', description: 'Ghi tệp, chạy mã và FFmpeg trong phòng riêng' },
       { name: 'framelab_footage', description: 'Xem và nghe tư liệu gốc' },

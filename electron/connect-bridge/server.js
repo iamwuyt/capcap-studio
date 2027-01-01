@@ -4,7 +4,10 @@
 const fs = require('fs');
 const path = require('path');
 
-const ROOT = process.env.FRAMELAB_BRIDGE_DIR || process.env.CAPCAP_BRIDGE_DIR || '';
+// Cấu hình nối từ trước còn ghi tên thư mục cũ thì tự tìm sang tên mới
+const given = process.env.FRAMELAB_BRIDGE_DIR || process.env.CAPCAP_BRIDGE_DIR || '';
+const moved = /[\\/]_gemini_bridge[\\/]?$/.test(given) ? given.replace(/_gemini_bridge[\\/]?$/, 'connect-bridge') : '';
+const ROOT = moved && fs.existsSync(moved) ? moved : given;
 const VERSION = process.env.FRAMELAB_VERSION || process.env.CAPCAP_VERSION || '1.0.0';
 const WAIT_MS = Number(process.env.FRAMELAB_WAIT_MS) || 50000;
 const SESSION_ID = `${process.pid.toString(36)}${Date.now().toString(36).slice(-4)}`;
@@ -72,6 +75,12 @@ const tools = () => [
     name: 'framelab_extras',
     description: 'Tra tab Mở rộng của FrameLab trước khi dựng: template (cảnh mẫu và ô chữ), style (phong cách), shot (cú máy), form (40 dạng video), tool (mọi công cụ chạy được bằng run_tool), pixel (hiệu ứng pixel), platform (nền tảng tạo ảnh, video, giọng và máy chủ MCP đã nối), guide (cách tự viết html cho create_scene), handbook (sổ tay 3D, chuyển động, chữ, máy quay; query là mã bài), skill (kỹ năng người dùng đã bật), channel (gu của kênh), character (nhân vật, sản phẩm), recipe (công thức dựng đã lưu), cost (chi phí tạo bằng AI tháng này). Đọc guide trước khi viết cảnh html lần đầu.',
     inputSchema: { type: 'object', properties: { ...WORKER, kind: { type: 'string', enum: ['template', 'kho', 'trade', 'style', 'shot', 'form', 'tool', 'pixel', 'platform', 'guide', 'handbook', 'skill', 'channel', 'character', 'recipe', 'cost'] }, query: { type: 'string' }, limit: { type: 'number' }, id: { type: 'string', description: 'mã một mẫu trong kho để xem các ô' } }, required: ['kind'] },
+    annotations: { readOnlyHint: true }
+  },
+  {
+    name: 'framelab_guide',
+    description: 'Đọc cẩm nang FrameLab trước khi dựng: quy trình, yêu cầu nào dùng công cụ nào (SKILL), công thức từng dạng video và bảng "người dùng nói gì thì sửa gì" (cong-thuc), mọi lệnh (lenh), mọi công cụ run_tool (cong-cu).',
+    inputSchema: { type: 'object', properties: { ...WORKER, part: { type: 'string', enum: ['SKILL', 'cong-thuc', 'lenh', 'cong-cu'], description: 'Mặc định SKILL' } } },
     annotations: { readOnlyHint: true }
   },
   {
@@ -217,6 +226,10 @@ async function callTool(name, given = {}) {
     if (!hit.ok) return text(hit.msg || 'Không tìm được', true);
     return text(hit.items.length ? `${hit.total} mục\n${hit.items.map((x) => [x.id, x.name, x.group, x.duration ? `${x.duration}s` : '', x.from].filter(Boolean).join(' | ')).join('\n')}` : `Không có mục nào khớp. Các nhóm: ${(hit.groups || []).join(', ')}`);
   }
+  if (name === 'framelab_guide') {
+    const part = ['cong-thuc', 'lenh', 'cong-cu'].includes(args.part) ? `references/${args.part}.md` : 'SKILL.md';
+    try { return text(fs.readFileSync(path.join(ROOT, 'skill', 'framelab', ...part.split('/')), 'utf8')); } catch (_) { return text('Chưa có cẩm nang, mở FrameLab bản mới rồi thử lại', true); }
+  }
   if (name === 'framelab_extras') {
     const id = post([{ type: 'list_extras', ...args }], `${agent} đang tra tab Mở rộng`, { stepDelayMs: 0 });
     const r = await waitResult(id, WAIT_MS);
@@ -262,7 +275,7 @@ async function handle(msg) {
       protocolVersion: PROTOCOLS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOLS[1],
       capabilities: { tools: {} },
       serverInfo: { name: 'framelab', title: 'FrameLab', version: VERSION },
-      instructions: 'Điều khiển trình dựng video FrameLab đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong FrameLab, chỉ dựng ngoài khi họ yêu cầu. Xem framelab_state trước (có agentNote và guide), tìm tài nguyên bằng framelab_search, chỉnh bằng framelab_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng framelab_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra framelab_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng framelab_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Có tư liệu thì xem và nghe bằng framelab_footage trước khi cắt. Cần thứ app chưa có thì tự viết mã trong framelab_code. Yêu cầu còn thiếu nơi đăng, độ dài, giọng điệu, phụ đề hoặc nhạc thì hỏi người dùng một lần, tối đa 3 câu ngắn kèm lựa chọn, rồi mới dựng; đọc framelab_extras {kind: "channel"} trước vì gu của kênh có thể đã trả lời sẵn. Lệnh báo bản dựng đã đổi thì đọc clips mới rồi gửi lại. Dựng xong nghe thử bằng framelab_draft và bắt buộc framelab_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
+      instructions: 'Điều khiển trình dựng video FrameLab đang mở trên máy. Khi người dùng muốn dựng hay sửa video thì làm trong FrameLab, chỉ dựng ngoài khi họ yêu cầu. Lần đầu trong đoạn chat thì đọc framelab_guide. Xem framelab_state trước (có agentNote và guide), tìm tài nguyên bằng framelab_search, chỉnh bằng framelab_edit (gộp nhiều thao tác vào một lần gọi), xem một khung bằng framelab_snapshot. Dựng được mọi dạng video, kể cả khi không có cảnh quay: tra framelab_extras (dạng video, cảnh mẫu, phong cách, công cụ, guide), tạo cảnh chuyển động bằng create_scene với template hoặc html tự viết, xem thử bằng framelab_scene_look, dựng trọn video bằng make_video, chạy mọi công cụ của app bằng run_tool. Có tư liệu thì xem và nghe bằng framelab_footage trước khi cắt. Cần thứ app chưa có thì tự viết mã trong framelab_code. Yêu cầu còn thiếu nơi đăng, độ dài, giọng điệu, phụ đề hoặc nhạc thì hỏi người dùng một lần, tối đa 3 câu ngắn kèm lựa chọn, rồi mới dựng; đọc framelab_extras {kind: "channel"} trước vì gu của kênh có thể đã trả lời sẵn. Lệnh báo bản dựng đã đổi thì đọc clips mới rồi gửi lại. Dựng xong nghe thử bằng framelab_draft và bắt buộc framelab_review, tự nhìn ảnh, sửa lỗi, rồi kể kết quả và hỏi người dùng trong đoạn chat; họ đồng ý mới gửi export_video kèm userSaid là nguyên văn câu đồng ý.'
     };
   }
   if (method === 'ping') return {};

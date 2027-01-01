@@ -1,17 +1,17 @@
 // Thư mục dữ liệu của FrameLab: tên dễ hiểu, mỗi loại một chỗ. Tự dọn cách xếp cũ và sửa đường dẫn cũ trong dự án.
-//   Du-an/  Video-xuat/  Kho-chung/  Tai-nguyen/  He-thong/  _gemini_bridge/ (giữ nguyên chỗ vì Gemini và Claude đang nối vào đây)
+//   Du-an/  Video-xuat/  Kho-chung/  Tai-nguyen/  He-thong/  connect-bridge/ (chỗ Gemini, Claude, Antigravity nối vào)
 const fs = require('fs');
 const path = require('path');
 
 const DIRS = {
-  projects: 'Du-an', exports: 'Video-xuat', shared: 'Kho-chung', bridge: '_gemini_bridge',
+  projects: 'Du-an', exports: 'Video-xuat', shared: 'Kho-chung', bridge: 'connect-bridge',
   library: 'Tai-nguyen/Thu-vien', online: 'Tai-nguyen/Tai-ve', tools: 'Tai-nguyen/Cong-cu', ext: 'Tai-nguyen/Mo-rong', cache: 'Tai-nguyen/Giong-ghi-am',
   proxy: 'He-thong/Xem-nhe', trash: 'He-thong/Thung-rac', history: 'He-thong/Lich-su', lab: 'He-thong/Phong-AI', draft: 'He-thong/Ban-nhap', know: 'Kho-chung/AI', updates: 'He-thong/Cap-nhat'
 };
 // Chỗ cũ -> chỗ mới; thư mục con phải đứng trước thư mục mẹ
 const MOVES = [
   ['_shared_assets', DIRS.shared], ['_library/online', DIRS.online], ['_library/cong-cu', DIRS.tools], ['_library/mo-rong', DIRS.ext], ['_library', DIRS.library],
-  ['_media_cache', DIRS.cache], ['_proxy', DIRS.proxy], ['_trash', DIRS.trash], ['_updates', DIRS.updates]
+  ['_gemini_bridge', DIRS.bridge], ['_media_cache', DIRS.cache], ['_proxy', DIRS.proxy], ['_trash', DIRS.trash], ['_updates', DIRS.updates]
 ];
 const OWN = new Set([...Object.values(DIRS), ...MOVES.map((x) => x[0])].map((x) => x.split('/')[0].toLowerCase()));
 const at = (base, rel) => path.join(base, ...rel.split('/'));
@@ -65,6 +65,20 @@ function adopt(was, now, io = fs) {
   let linked = true;
   try { io.symlinkSync(now, was, 'junction'); } catch (_) { linked = false; }
   return { dir: now, live: true, renamed: true, linked };
+}
+
+// Cầu nối tên cũ _gemini_bridge: đổi tên giữ nguyên dữ liệu, để lại lối tắt cho AI đã nối từ trước.
+// Tệp đang mở nên chưa đổi được thì dời từng mục, phần còn lại lần mở sau dời tiếp
+function moveBridge(base, io = fs) {
+  const [was, now] = ['_gemini_bridge', DIRS.bridge].map((n) => path.join(base, n));
+  const log = { moved: 0, left: [] };
+  if (!isDir(was)) return { moved: false, linked: Boolean(stat(was)), left: [] };
+  const r = adopt(was, now, io);
+  if (r.renamed) return { moved: true, linked: r.linked, left: [] };
+  shift(was, now, log);
+  let linked = false;
+  if (!stat(was)) try { io.symlinkSync(now, was, 'junction'); linked = true; } catch (_) { /* không tạo được lối tắt thì bấm Nối lại */ }
+  return { moved: log.moved > 0, linked, left: log.left };
 }
 
 // Đổi một đường dẫn cũ sang chỗ mới, chỉ khi tệp cũ không còn và tệp mới có thật
@@ -137,4 +151,4 @@ function tidy(base) {
   return log;
 }
 
-module.exports = { mapText, DIRS, MOVES, PROJECT_FILES, projectFile, isProject, dirsOf, adopt, rebase, fixer, tidy };
+module.exports = { mapText, DIRS, MOVES, PROJECT_FILES, projectFile, isProject, dirsOf, adopt, moveBridge, rebase, fixer, tidy };

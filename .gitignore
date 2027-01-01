@@ -17,6 +17,8 @@ secrets.json
 
 # FrameLab Local Workspaces, Bridge & Caches
 _gemini_bridge/
+/connect-bridge/*
+!/connect-bridge/skill/
 _proxy/
 _media_cache/
 _trash/

@@ -190,7 +190,7 @@
     const { state, api } = ctx;
     if (typeof ctx.ensureCaptionFonts === 'function') await ctx.ensureCaptionFonts();
     const parts = ctx.collectExportClips();
-    if (!parts.videoClips.length) throw new Error('Chưa có hình trên V1 để dựng bản nháp');
+    if (!(parts.videoClips.length + parts.overlayClips.length + (parts.captions || []).length + (parts.motionSource || []).length)) throw new Error('Chưa có gì để dựng bản nháp');
     const [w, h] = ctx.getExportDimensions();
     const k = Math.min(1, 360 / Math.min(w, h));
     const even = (v) => Math.max(2, Math.round((v * k) / 2) * 2);

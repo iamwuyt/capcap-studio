@@ -86,7 +86,7 @@
     if (!c) return;
     const skip = Object.fromEntries(USED.map((k) => [k, undefined]));
     Edit.apply(state, c, { ...act, ...skip, start }, h.notes, true);
-    root.FrameLabGeminiBridge.stay(state, c, act);
+    root.FrameLabConnectBridge.stay(state, c, act);
     h.logs.push(`Đã thêm ${what} "${item.name}" lên ${c.track} tại ${Edit.r3(c.start)}s, dài ${Edit.r3(c.duration)}s`);
   }
 
@@ -175,7 +175,7 @@
       if (act.clipId) { const c = state.clips.find((x) => x.id === act.clipId); if (!c) { fail('Không tìm thấy clip'); return; } state.selectedClipId = c.id; if (state.currentTime < c.start || state.currentTime >= c.start + c.duration) state.currentTime = c.start + Math.min(0.2, c.duration / 2); }
       if (act.time !== undefined) state.currentTime = Math.max(0, Number(act.time) || 0);
       const had = new Set(state.mediaLibrary.map((m) => m.id));
-      logs.push(await root.FrameLabTools.call(text(act.tool), act.options || {}, act.action || 'run', act.region || null));
+      logs.push(await root.FrameLabTools.call(text(act.tool), act.options || {}, act.action || 'run', act.region || null, { gate: () => (ctx.review ? ctx.review.why(act, h.jobId || '') : 'Chưa xuất: cần xem lại và hỏi người dùng trước').replace('export_video', text(act.tool)), outDir: h.bridgeDir ? `${h.bridgeDir}/exports` : '' }));
       const media = state.mediaLibrary.filter((m) => !had.has(m.id)).map((m) => ({ id: m.id, name: m.name, type: m.type, duration: m.duration }));
       if (media.length) result.media = media;
       return;

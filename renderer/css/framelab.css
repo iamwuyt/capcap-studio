@@ -3520,41 +3520,41 @@ input, textarea, select { user-select: text; }
 }
 
 /* ===== GEMINI TASK LIVE FOLDER BRIDGE (AGENT PILL) ===== */
-.gemini-bridge-pill {
+.connect-bridge-pill {
   border-color: var(--bd-2f2f39);
   color: var(--color-d4d4de);
   transition: border-color 0.16s, background 0.16s, box-shadow 0.16s, color 0.16s;
 }
-.gemini-bridge-pill .status-dot {
+.connect-bridge-pill .status-dot {
   background: #71717a;
   box-shadow: none;
 }
-.gemini-bridge-pill.state-idle {
+.connect-bridge-pill.state-idle {
   border-color: var(--bd-2f2f39);
   background: var(--bg-1c1c22);
   color: var(--color-d4d4de);
 }
-.gemini-bridge-pill.state-idle .status-dot {
+.connect-bridge-pill.state-idle .status-dot {
   background: #71717a;
 }
-.gemini-bridge-pill.state-editing {
+.connect-bridge-pill.state-editing {
   border-color: rgba(34, 197, 94, 0.6);
   background: rgba(34, 197, 94, 0.14);
   color: var(--color-dcfce7);
   box-shadow: 0 0 10px rgba(34, 197, 94, 0.24);
 }
-.gemini-bridge-pill.state-editing .status-dot {
+.connect-bridge-pill.state-editing .status-dot {
   background: #22c55e;
   box-shadow: 0 0 8px #22c55e;
   animation: geminiPulse 0.9s infinite ease-in-out;
 }
-.gemini-bridge-pill.state-paused {
+.connect-bridge-pill.state-paused {
   border-color: rgba(239, 68, 68, 0.65);
   background: rgba(239, 68, 68, 0.15);
   color: var(--color-fee2e2);
   box-shadow: 0 0 10px rgba(239, 68, 68, 0.22);
 }
-.gemini-bridge-pill.state-paused .status-dot {
+.connect-bridge-pill.state-paused .status-dot {
   background: #ef4444;
   box-shadow: 0 0 8px #ef4444;
 }

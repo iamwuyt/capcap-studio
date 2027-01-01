@@ -7,6 +7,8 @@
   const COLOR_KEYS = new Set(['color', 'strokeColor', 'bgColor', 'karaokeColor', 'accent']);
   const TEXT_KEYS = new Set(['name', 'text', 'word', 'filePath', 'lutPath', 'lutName', 'proxyPath', 'fontFamily', 'shadow', 'credit', 'lines', 'sub', 'src']);
 
+  const NUM_KEYS = new Set(['volume', 'scale', 'opacity', 'rotation', 'speed', 'xPos', 'yPos', 'trimStart', 'sourceDuration', 'brightness', 'contrast', 'saturation', 'fontSize', 'fadeIn', 'fadeOut', 'transitionDuration', 'strength']);
+
   function escapeHtml(v) {
     return String(v == null ? '' : v).replace(/[&<>"'`]/g, (ch) => `&#${ch.charCodeAt(0)};`);
   }
@@ -28,6 +30,7 @@
     const out = {};
     for (const [k, v] of Object.entries(obj)) {
       if (k === '__proto__' || v === undefined) continue;
+      if (NUM_KEYS.has(k) && (typeof v === 'string' || v === null)) { const n = v === null || !v.trim() ? NaN : Number(v); if (Number.isFinite(n)) out[k] = n; continue; }
       out[k] = cleanValue(k, v);
     }
     return out;

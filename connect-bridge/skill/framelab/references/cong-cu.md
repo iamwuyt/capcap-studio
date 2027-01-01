@@ -1,0 +1,301 @@
+# Công cụ của run_tool
+
+Gọi: `{"type": "run_tool", "tool": "<mã>", "options": {...}, "action": "<nếu có>", "clipId": "<clip>"}`. Công cụ cần khoanh vùng thì thêm `region: {x, y, w, h}` theo phần của khung hình, 0 đến 1.
+
+## Ảnh và video
+
+- **xoa-nen-anh** Xóa nền ảnh
+- **xoa-nen-video** Xóa nền video
+  - `q`: Chất lượng: 320 (Nhanh), 512 (Kỹ)
+- **net-anh** Làm nét ảnh
+  - `x`: Phóng to: 2 (2 lần), 4 (4 lần)
+- **xoa-vat** Xóa vật thể (cần region)
+  - `move`: Vật trong video: 0 (Đứng yên), 1 (Di chuyển)
+- **lam-mo** Làm mờ mặt, biển số (cần region)
+  - `what`: Che: mat (Khuôn mặt), vung (Vùng tự khoanh)
+  - `style`: Kiểu: blur (Mờ), pixel (Ô vuông)
+- **chu-sau-nguoi** Chữ sau người
+  - `q`: Chất lượng: 320 (Nhanh), 512 (Kỹ)
+- **chu-bam-vat** Chữ bám theo vật (cần region)
+  - `zoom`: Phóng to nhỏ theo vật: true, false
+- **vien-nguoi** Viền quanh người
+  - `px`: Độ dày: 4 đến 40
+  - `color`: Màu viền
+- **chia-o** Chia nhiều ô
+  - `gap`: Khe giữa ô: 0 đến 30
+- **can-mau** Cân màu các clip
+  - `amount`: Mức cân: 20 đến 100%
+- **sau-nguoi** Lớp sau người
+  - action: run (Đặt sau người), off (Đưa ra trước)
+  - `q`: Chất lượng: 320 (Nhanh), 512 (Kỹ)
+- **anh-quay** Ảnh quay quanh người
+  - `images`: Ảnh: mảng mediaId
+  - `count`: Số ảnh: 1 đến 12
+  - `size`: Cỡ: 5 đến 60%
+  - `secs`: Mỗi vòng: 1 đến 20s
+  - `radius`: Bán kính: 10 đến 90%
+  - `tilt`: Độ nghiêng: 0 đến 80%
+  - `len`: Độ dài: 2 đến 30s
+  - `dir`: Chiều: phai (Sang phải), trai (Sang trái)
+  - `round`: Bo góc, đổ bóng: true, false
+  - `follow`: Đi theo người: true, false
+  - `q`: Chất lượng: 320 (Nhanh), 512 (Kỹ)
+- **nguoi-nho** Người thu nhỏ
+  - `shape`: Khung: tron (Tròn), bo (Bo góc), nguoi (Cắt nền)
+  - `at`: Vị trí: duoi-trai (↙), duoi-phai (↘), tren-trai (↖), tren-phai (↗), duoi-giua (↓)
+  - `size`: Cỡ: 18 đến 70%
+  - `color`: Màu viền
+  - `when`: Lúc nào: broll (Khi có b-roll), cau (Theo câu)
+  - `lines`: mảng số thứ tự câu chú thích (từ 1), mã clip chữ, hoặc [giây đầu, giây cuối]
+  - `media`: B-roll: mảng mediaId
+  - `q`: Chất lượng: 320 (Nhanh), 512 (Kỹ)
+- **truoc-sau** Trước và sau
+  - `dir`: Vạch chạy: ngang (Ngang), doc (Dọc)
+  - `kind`: Cách chạy: quet (Quét), lac (Qua lại), giua (Đứng giữa)
+  - `w`: Vạch: 0 đến 20
+  - `color`: Màu vạch
+  - `names`: Nhãn Trước, Sau: true, false
+  - `clips`: [mã clip trước, mã clip sau]
+  - `labels`: [nhãn trước, nhãn sau]
+- **mat-na-ve** Mặt nạ vẽ tay (cần region)
+  - action: run (Vẽ), chase (Bám vật), off (Xóa mặt nạ)
+  - `mode`: Cách vẽ: free (Vẽ tay), pen (Chấm điểm), ellipse (Tròn), rect (Chữ nhật)
+  - `feather`: Viền mềm: 0 đến 100
+  - `invert`: Đảo vùng: true, false
+  - `chase`: Bám theo vật: true, false
+  - `points`: [[x, y], ...] theo phần của khung hình 0 đến 1
+
+## Âm thanh
+
+- **tach-giong** Tách giọng và nhạc
+  - `keep`: Giữ lại: 2 (Cả hai), voice (Giọng), rest (Nhạc)
+- **ha-nhac** Hạ nhạc khi có lời
+  - `to`: Âm lượng khi có lời: 5 đến 70%
+- **nhac-ai** Tạo nhạc bằng AI. Google tính phí theo lượt
+  - `p`: Mô tả nhạc
+  - `len`: Độ dài: lyria-3-clip-preview (30 giây), lyria-3.5 (Cả bài)
+  - `song`: Có giọng hát: true, false
+- **tieng-chuyen-canh** Tiếng chuyển cảnh
+  - `where`: Đặt ở: tr (Có chuyển tiếp), all (Mọi chỗ nối)
+  - `vol`: Âm lượng: 10 đến 100%
+- **cat-nhac** Cắt nhạc vừa video
+  - `fade`: Nhỏ dần cuối bài: 0 đến 5s
+- **song-nhac** Sóng nhạc
+  - `style`: Kiểu: cot (Cột), chan (Chân cột), song (Sóng), tron (Tròn)
+  - `color`: Màu
+- **cat-jl** Cắt J, L
+  - action: j (Tiếng vào trước), l (Tiếng ra sau)
+  - `sec`: Số giây: 0.1 đến 5s
+- **ban-tron** Bàn trộn
+  - `tracks`: { "A1": { "db": -6, "pan": -30 }, "master": { "db": 0 } }
+
+## Chữ
+
+- **srt** Nhập, xuất SRT
+  - action: in (Nhập SRT), out (Xuất SRT)
+- **song-ngu** Phụ đề song ngữ
+  - `lang`: Ngôn ngữ thứ hai: English, Tiếng Việt, 中文, 日本語, 한국어, ภาษาไทย, Français, Español
+  - `pos`: Vị trí: duoi (Dòng dưới), tren (Dòng trên)
+  - `color`: Màu
+- **tu-khoa** Tô nổi từ khóa
+  - action: run (Tô từ khóa), off (Bỏ tô)
+  - `color`: Màu từ khóa
+- **emoji** Emoji theo lời
+  - `kind`: Kiểu: animated (Động), still (Tĩnh)
+  - `size`: Cỡ: 8 đến 40%
+- **khop-loi** Khớp lời bài hát
+  - `lyrics`: Lời bài hát
+- **sua-loi-thoai** Sửa video qua lời
+- **bo-um-a** Bỏ tiếng ừm, à
+- **tranh-mat** Chữ tránh mặt
+- **goi-chu** Gói chữ
+  - `style`: nhan-dan (Nhãn dán), hai-vien (Hai lớp viền), khoi (Chữ khối), bang-giay (Băng giấy), vien-thuoc (Nền bo tròn), bong-thoai (Bóng thoại), phat-sang (Đèn neon), hao-quang (Hào quang), chuyen-mau (Chuyển màu), tra-loi (Trả lời bình luận)
+  - `text`: Chữ
+  - `name`: Tên người bình luận
+  - `start`: giây bắt đầu
+  - `duration`: số giây
+  - `color`: màu chữ
+  - `color2`: màu phụ
+  - `avatar`: mediaId ảnh đại diện
+
+## Dựng nhanh
+
+- **anh-theo-nhip** Ảnh theo nhịp nhạc
+  - `gap`: Tốc độ: 1.6 (Chậm), 0.8 (Vừa), 0.4 (Nhanh)
+  - `zoom`: Phóng nhẹ từng ảnh: true, false
+- **mau-du-an** Mẫu dự án
+- **bang-tinh** Tạo loạt từ Excel
+- **thuong-hieu** Bộ thương hiệu
+- **clip-ngan** Cắt thành clip ngắn
+  - action: find (Tìm đoạn), run (Xuất đã chọn)
+  - `len`: Độ dài mỗi clip: 15 (15s), 30 (30s), 60 (60s)
+- **nhieu-ti-le** Xuất nhiều tỉ lệ
+  - `ratios`: Tỉ lệ, mảng: 9:16, 1:1, 4:5, 16:9
+  - `fit`: Hình: cover (Lấp đầy), contain (Giữ trọn)
+- **dung-reel** Dựng reel từ video nói
+  - `cut`: Cắt lặng, bỏ ừm à: true, false
+  - `subs`: Phụ đề: true, false
+  - `fill`: Phủ kín khung: true, false
+  - `zoom`: Phóng vào câu hay: true, false
+  - `pics`: Ảnh, b-roll trong dự án: true, false
+  - `frame`: Khung kênh đã lưu: true, false
+  - `dodge`: Chữ tránh mặt: true, false
+  - `music`: Nhạc: (Tự chọn), Quảng cáo, Vui tươi, Cảm hứng, Thư giãn, Hùng tráng, Điện tử, Hài hước, Kịch tính, khong (Không nhạc)
+- **nhan-cau** Nhấn câu quan trọng
+  - `pick`: Chọn câu: tu (Tự chọn), tay (Chọn tay)
+  - `count`: Số câu: 1 đến 10
+  - `lines`: mảng số thứ tự câu chú thích (từ 1), mã clip chữ, hoặc [giây đầu, giây cuối]
+  - `zoom`: Phóng: 100 đến 160%
+  - `images`: Thẻ ảnh bật lên: mảng mediaId
+- **khung-kenh** Khung kênh
+  - action: run (Đặt khung), save (Lưu kênh), off (Bỏ khung)
+  - `kenh`: kênh đã lưu: tên
+  - `style`: thanh (Thanh đầu), vien (Viền quanh), goc (Góc nhỏ), tin (Dải dưới)
+  - `name`: Tên kênh
+  - `sub`: Dòng phụ
+  - `logo`: mediaId của ảnh logo
+  - `color`: Màu
+  - `bar`: Thanh tiến độ: true, false
+- **nhieu-may** Nhiều máy quay
+  - action: run (Khớp tiếng), auto (Khớp và tự đổi máy)
+  - `videos`: mảng mediaId của 2 đến 9 video quay cùng lúc
+  - `cuts`: [[giây tính từ đầu đoạn, số máy từ 1], ...], gửi sau khi đã khớp
+  - `least`: Mỗi cảnh ít nhất: 1 đến 10s
+
+## Mở rộng
+
+- **px** Hiệu ứng pixel
+  - `px`: mã hiệu ứng, tra bằng list_extras {kind: "pixel"}
+  - `secs`: Độ dài: 1 đến 12s
+  - `hue`: Đổi màu: 0 đến 359°
+  - `flip`: Lật ngang: true, false
+- **cau-vap** Bỏ câu nói vấp
+  - action: find (Tìm chỗ vấp), run (Cắt đã chọn)
+- **canh3d** Cảnh 3D
+  - `kind`: chu (Chữ 3D), the (Thẻ ảnh nổi), dt (Điện thoại), hop (Khối hộp ảnh), cau (Quả cầu điểm), song (Sóng lưới), sao (Bay qua sao), uon (Khối uốn), cot (Cột số liệu), glb (Mô hình .glb)
+  - `text`: Nhập chữ
+  - `nums`: Mỗi dòng một cột: Tháng 1 120
+  - `font`: Phông: Anton, Be Vietnam Pro, Montserrat, Oswald, Roboto, Roboto Condensed, Plus Jakarta Sans, Inter, Lexend, Barlow Condensed, Archivo Black, Bungee, Paytone One, Chakra Petch, Playfair Display, Merriweather, Lora, Dancing Script, Pacifico, Lobster, Comfortaa, Quicksand, Nunito, Mulish, Space Grotesk, Saira Condensed, Rowdies, Sigmar One, Bangers, JetBrains Mono
+  - `mat`: Chất liệu: nhua (Nhựa), kim (Kim loại), kinh (Kính), sang (Phát sáng)
+  - `move`: Chuyển động: lac (Lắc nhẹ), vong (Xoay tròn), yen (Đứng yên)
+  - `c1`: Màu chính
+  - `c2`: Màu phụ
+  - `secs`: Độ dài: 2 đến 12s
+- **cat-lang** Cắt khoảng lặng
+  - action: run (Cắt), find (Chỉ cắm mốc)
+  - `kind`: Cắt đoạn: lang (Im lặng), dung (Đứng hình), ca (Vừa lặng vừa đứng)
+  - `auto`: Ngưỡng tiếng: 1 (Tự tính), 0 (Tự chọn)
+  - `db`: Dưới mức: -60 đến -15 dB
+  - `min`: Dài từ: 2 đến 30/10s
+  - `pad`: Chừa hai đầu: 0 đến 50/100s
+- **phan-tich-nhac** Phân tích nhạc
+  - action: run (Phân tích), beat (Cắm mốc nhịp), part (Cắm mốc đoạn), cut (Cắt hình theo nhịp)
+- **ffmpeg-tu-do** Bộ lọc FFmpeg
+  - action: run (Áp dụng), ai (AI viết bộ lọc)
+  - `mau`: mẫu bộ lọc: (Chọn mẫu), mo-net (Mờ hai đầu, nét giữa), bong-ma (Bóng ma kéo dài), net-vien (Nét viền phát sáng), nhiet (Camera nhiệt), lech-mau (Lệch kênh màu), guong (Gương đối xứng), cham-muot (Chậm nửa tốc độ, mượt), tua-nguoc (Tua ngược), vang (Vang như hang động), dien-thoai (Giọng qua điện thoại), robot (Giọng robot), tram (Tiếng trầm ấm)
+  - `ask`: Mô tả cho AI
+  - `vf`: Bộ lọc hình
+  - `af`: Bộ lọc tiếng
+- **tai-video** Tải video
+  - `url`: Dán đường dẫn video
+  - `q`: Chất lượng: 1080 (1080p), 720 (720p), 2160 (Cao nhất), tieng (Chỉ tiếng)
+  - `put`: Đưa vào timeline: true, false
+- **mimvox** Giọng của bạn
+  - `mode`: : doc (Đọc lời), them (Thêm giọng)
+  - `voice`: mã giọng, xem list_extras {kind: "tool", query: "mimvox"}
+  - `text`: Nhập lời thoại...
+  - `speed`: Tốc độ: 80 đến 130%
+  - `name`: Tên giọng
+  - `lang`: Tiếng trong đoạn thu: vi (Tiếng Việt), en (Tiếng Anh)
+  - `own`: Giọng của tôi, hoặc chủ giọng đã đồng ý: true, false
+- **whisper** Whisper
+  - `lang`: Ngôn ngữ: vi (Tiếng Việt), en (Tiếng Anh), auto (Tự nhận)
+- **whisperx** WhisperX
+  - `lang`: Ngôn ngữ: vi (Tiếng Việt), en (Tiếng Anh), auto (Tự nhận)
+  - `size`: Mô hình: small (Vừa), medium (Lớn), base (Nhẹ)
+- **esrgan** Real-ESRGAN
+  - `x`: Phóng to: 2 (2 lần), 3 (3 lần), 4 (4 lần)
+  - `model`: Loại hình: that (Ảnh thật), hoat-hinh (Hoạt hình)
+- **manim** Manim
+  - `kind`: Cảnh: do-thi (Đồ thị hàm số), bien-hinh (Biến hình), mang (Mạng lưới), ai (AI viết)
+  - `title`: Chữ
+  - `fn`: Hàm số
+  - `ask`: Mô tả cảnh
+  - `code`: Mã Manim
+  - `c1`: Màu chữ, nét
+  - `c2`: Màu nhấn
+- **web-video** Quay trang web
+  - action: run (Quay), anh (Chụp cả trang)
+  - `url`: Dán địa chỉ trang web
+  - `device`: Giao diện: dien-thoai (Điện thoại), may-tinh (Máy tính)
+  - `secs`: Độ dài: 3 đến 40s
+  - `stops`: Dừng ở
+  - `glow`: Khoanh chỗ dừng: true, false
+  - `to`: Cuộn tới: 10 đến 100%
+  - `clean`: Ẩn bảng cookie, quảng cáo nổi: true, false
+- **slide-video** PowerPoint, PDF thành video
+  - `file`: đường dẫn tệp .pptx hoặc .pdf trên máy
+  - `say`: mảng lời đọc theo thứ tự trang, bỏ trống thì dùng ghi chú trong tệp
+  - `voice`: Giọng đọc: (Không), free:vi-VN-HoaiMyNeural (Nữ Việt · Edge), free:vi-VN-NamMinhNeural (Nam Việt · Edge), free:en-US-AriaNeural (Nữ Anh · Edge), free:en-US-GuyNeural (Nam Anh · Edge), free:gtts-vi (Tiếng Việt · Google), free:gtts-en (Tiếng Anh · Google)
+  - `secs`: Mỗi trang: 2 đến 20s
+  - `back`: Nền: mo (Mờ), den (Đen), trang (Trắng)
+  - `turn`: Chuyển trang: (Không), fade (Mờ dần), slideleft (Trượt)
+  - `subs`: Phụ đề lời đọc: true, false
+  - `music`: Nhạc nền: true, false
+- **xuat-slide** Xuất phân cảnh ra slide
+  - `mode`: Kiểu: bang (Bảng phân cảnh), day (Hình đầy trang)
+- **anh-bia** Ảnh bìa
+  - `title`: Tiêu đề, số đứng đầu sẽ được phóng to ở bố cục so
+  - `sub`: Dòng phụ
+  - `layout`: Bố cục: duoi (Dưới), tren (Trên), giua (Giữa), khoi (Khối màu), nghieng (Dải nghiêng), trai (Lệch trái), the (Thẻ), so (Số lớn)
+  - `ratio`: Tỉ lệ: (Theo dự án), 9:16, 16:9, 1:1, 4:5, 3:4
+  - `color`: Màu nhấn
+  - `font`: tên phông, ví dụ Anton
+  - `time`: giây trên dòng thời gian để lấy hình; bỏ trống thì app tự chọn khung nét nhất
+- **long-tieng** Lồng tiếng
+  - `lang`: Đọc bằng: en (Tiếng Anh), vi (Tiếng Việt), zh (Tiếng Trung), ja (Tiếng Nhật), ko (Tiếng Hàn), th (Tiếng Thái), id (Tiếng Indonesia), hi (Tiếng Hindi), fr (Tiếng Pháp), es (Tiếng Tây Ban Nha), pt (Tiếng Bồ Đào Nha), de (Tiếng Đức), ru (Tiếng Nga), (Giữ nguyên lời, chỉ đổi giọng)
+  - `voice`: mã giọng, ví dụ free:en-US-AriaNeural, free:vi-VN-NamMinhNeural, mimvox:<mã>; bỏ trống thì app chọn
+  - `kind`: Kiểu đọc: thuong (Bình thường), review (Review nhanh), ban (Bán hàng), tin (Tin tức), ke (Kể chuyện)
+  - `bg`: Tiếng gốc: nhac (Giữ nhạc, bỏ giọng), nho (Nhỏ lại), tat (Tắt)
+  - `subs`: Phụ đề: (Không đổi), thay (Thay bằng lời mới), them (Thêm dòng dịch)
+- **khop-moi** Khớp môi. Chọn clip thấy rõ mặt, đã có giọng mới nằm bên dưới. Video và giọng được gửi lên nền tảng, tính tiền theo giây
+  - `platform`: Nền tảng: fal (fal.ai), replicate (Replicate)
+  - `model`: fal: fal-ai/sync-lipsync/v2, veed/lipsync/v2, fal-ai/latentsync; replicate: bytedance/latentsync, sync/lipsync-2
+- **doc-loi** Đọc lời
+  - `text`: Nhập lời thoại...
+  - `lang`: Thứ tiếng: en (Tiếng Anh), vi (Tiếng Việt), zh (Tiếng Trung), ja (Tiếng Nhật), ko (Tiếng Hàn), th (Tiếng Thái), id (Tiếng Indonesia), hi (Tiếng Hindi), fr (Tiếng Pháp), es (Tiếng Tây Ban Nha), pt (Tiếng Bồ Đào Nha), de (Tiếng Đức), ru (Tiếng Nga)
+  - `voice`: mã giọng, ví dụ free:en-US-AriaNeural, free:vi-VN-NamMinhNeural, mimvox:<mã>; bỏ trống thì app chọn
+  - `kind`: Kiểu đọc: thuong (Bình thường), review (Review nhanh), ban (Bán hàng), tin (Tin tức), ke (Kể chuyện)
+  - `speed`: Tốc độ: 0 đến 180%, 0 là theo kiểu đọc
+  - `gap`: Quãng nghỉ tối đa: 0 đến 600 ms, 0 là theo kiểu đọc, 600 là giữ nguyên
+  - `mood`: Cảm xúc: theo (Theo kiểu đọc), tu-nhien (Tự nhiên), hao-hung (Hào hứng), vui (Vui tươi), am (Ấm áp), nghiem (Nghiêm túc), bi-an (Hồi hộp)
+- **tro-ly-viet** Kịch bản, caption
+  - `mode`: : caption (Caption), kich-ban (Kịch bản)
+  - `brief`: Chủ đề, sản phẩm, thông tin thật, lời kêu gọi
+  - `form`: Dạng video: meo (Mẹo nhanh), xep-hang (Xếp hạng, top list), do-vui (Đố vui), chu-nhip (Chữ theo nhịp), tin-nhan (Kể chuyện bằng tin nhắn), truoc-sau (Trước và sau), thu-thach (Thử thách), vlog (Một ngày của tôi), meme (Hài, meme), san-pham (Giới thiệu sản phẩm), khuyen-mai (Khuyến mãi), danh-gia (Đánh giá, so sánh), khach-hang (Lời khách hàng), ra-mat (Nhá hàng, ra mắt), mon-an (Món ăn, quán xá), nha-dat (Nhà đất, ph
+  - `secs`: Độ dài: 10 đến 180s
+  - `sites`: mảng: tiktok, facebook, instagram, threads, youtube
+  - `info`: Thông tin thêm: giá, địa chỉ, khuyến mãi
+  - `tone`: Giọng văn: tu-nhien (Tự nhiên), chuyen-gia (Chuyên gia), hai (Hài hước), ban (Bán hàng)
+- **threads** Tạo ảnh Threads
+  - action: run (Tạo một ảnh), tach (Tách từng ảnh)
+  - `blocks`: mảng khối [{role: head / part / comment / reply, name, time ("3h", "25m", "2d"), text, author: true nếu là tác giả, verified, liked, likes, comments, reposts, shares, image, avatar}]; image và avatar là mã hoặc tên ảnh trong Tệp phương tiện. Bỏ trống avatar, name, số liệu thì app tự lấy ngẫu nhiên từ kho avatar của người dùng
+  - `topic`: chủ đề, dùng khi muốn AI trong app tự viết (cần key trong app)
+  - `comments`: số bình luận 0 đến 12, đi với topic
+  - `parts`: bài chia mấy phần 1 đến 5, đi với topic
+  - `reply`: tác giả có trả lời: true, false, đi với topic
+  - `theme`: dark, light
+  - `lang`: chữ giao diện: vi, en
+  - `width`: 430, 600, 760
+  - `scale`: độ nét 2, 3, 4
+  - `divider`: kẻ ngang giữa bình luận: true, false
+  - `dots`: dấu ba chấm: true, false
+- **anh-tinh-nang** Ảnh tính năng
+  - `apps`: kiểu Folder app: tối đa 9 mục [{name, lines: [dùng làm gì, chê nhẹ một điểm], icon: mã ảnh}]; ra 1 ảnh bìa và mỗi app một ảnh 1080x1440
+  - `folder`: tên thư mục trên bìa, 1 đến 3 từ
+  - `hook`: câu hook trên bìa, 6 đến 12 từ
+  - `wall`: nền dựng sẵn b0 đến b11, nền của người dùng u0, u1...
+  - `slides`: kiểu Tour tính năng: tối đa 15 mục [{image: mã hoặc tên ảnh trong Tệp phương tiện, label: nhãn chữ}]; mục đầu là bìa
+  - `label`: kiểu nhãn của Tour: outline, box
+  - `ai`: true: AI trong app viết lại chữ cho Folder app
+  - `extra`: yêu cầu thêm cho AI

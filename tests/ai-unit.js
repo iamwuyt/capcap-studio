@@ -15,7 +15,7 @@ const kit = require('../electron/project-kit');
 const Core = require('../renderer/js/ai-core');
 const { FrameLabRoom, FrameLabJobs } = require('../renderer/js/agent-room');
 const Book = require('../renderer/js/so-tay');
-const { ACTIONS, ALLOWED, guide } = require('../electron/claude-bridge/actions');
+const { ACTIONS, ALLOWED, guide } = require('../electron/connect-bridge/actions');
 
 const no = (fn, re, msg) => { let e; try { fn(); } catch (x) { e = x; } assert(e, `Phải chặn: ${msg || re}`); if (re) assert(re.test(e.message), `${msg || ''} -> ${e.message}`); };
 const nay = async (fn, re, msg) => { let e; try { await fn(); } catch (x) { e = x; } assert(e, `Phải chặn: ${msg || re}`); if (re) assert(re.test(e.message), `${msg || ''} -> ${e.message}`); };

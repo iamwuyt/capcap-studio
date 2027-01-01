@@ -312,13 +312,15 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
 
   // Xuất nhiều video liên tiếp. list: [{ name, setup() → trả hàm khôi phục, inOut }]
   async function exportMany(list) {
+    // AI xuất hàng loạt cũng phải xem lại và được người dùng đồng ý, tệp chỉ vào thư mục exports của cầu nối
+    if (job.agent) { const why = job.gate ? job.gate() : 'Chưa xuất: AI không được tự xuất bằng công cụ này'; if (why) throw new Error(why); }
     let ok = 0;
     for (const [i, one] of list.entries()) {
       check();
       const label = `${i + 1}/${list.length} ${one.name}`;
       say(`Xuất ${label}`, i / list.length);
       job.onExport = (p) => say(`Xuất ${label}`, (i + (Number(p.percent) || 0) / 100) / list.length);
-      await ctx.exportVariant(one, halted);
+      await ctx.exportVariant({ ...one, dir: job.outDir }, halted);
       ok++;
     }
     return ok;
@@ -1028,13 +1030,13 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     try { return await fn(); } finally { job = null; rerender(); }
   }
   // Agent chạy công cụ: trả lời nhắn hoặc ném lỗi, không mở hộp chọn tệp, vùng chọn lấy từ region
-  async function call(id, values = {}, act = 'run', region = null) {
+  async function call(id, values = {}, act = 'run', region = null, more = {}) {
     const tool = byId.get(id);
     if (!tool) throw new Error(`Không có công cụ "${id}"`);
     if (job) throw new Error(`Đang chạy ${(byId.get(job.id) || {}).name || 'một công cụ khác'}, chờ xong rồi gửi lại`);
     const acts = (tool.actions || [['run']]).map((x) => x[0]);
     if (!acts.includes(act)) act = acts[0];
-    job = { id, note: 'Đang chuẩn bị', value: null, stopped: false, agent: true, region };
+    job = { id, note: 'Đang chuẩn bị', value: null, stopped: false, agent: true, region, gate: more.gate, outDir: more.outDir };
     const keep = { ...valuesOf(tool) };
     rerender();
     try {

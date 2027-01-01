@@ -67,14 +67,14 @@ module.exports = async function run() {
     put('hong/project.framelab', '{ hỏng');
     put('Microsoft/Windows/PowerShell/cache', 'x');
     fs.mkdirSync(path.join(base, 'product'));
-    put('_gemini_bridge/state.json'); put('Video-xuat/v.mp4');
+    put('connect-bridge/state.json'); put('Video-xuat/v.mp4');
     const mark = new Date(1.7e12);
     fs.utimesSync(path.join(base, '1227_1208', 'project.framelab'), mark, mark);
 
     const log = Home.tidy(base);
     assert(log.projects === 2 && !log.left.length, JSON.stringify(log));
-    assert.deepStrictEqual(fs.readdirSync(base).sort(), ['Du-an', 'He-thong', 'Kho-chung', 'Microsoft', 'Tai-nguyen', 'Video-xuat', '_gemini_bridge', 'product'].sort());
-    for (const f of ['Tai-nguyen/Thu-vien/nhac.mp3', 'Tai-nguyen/Tai-ve/px_1.jpg', 'Tai-nguyen/Cong-cu/a b.webm', 'Tai-nguyen/Mo-rong/canh.mp4', 'Tai-nguyen/Giong-ghi-am/doc.wav', 'Kho-chung/meme/Mèo/cười #1.webp', 'Microsoft/Windows/PowerShell/cache', '_gemini_bridge/state.json', 'He-thong/Sao-luu/1227_1208.framelab', 'Du-an/hong/project.framelab']) assert(has(f), f);
+    assert.deepStrictEqual(fs.readdirSync(base).sort(), ['Du-an', 'He-thong', 'Kho-chung', 'Microsoft', 'Tai-nguyen', 'Video-xuat', 'connect-bridge', 'product'].sort());
+    for (const f of ['Tai-nguyen/Thu-vien/nhac.mp3', 'Tai-nguyen/Tai-ve/px_1.jpg', 'Tai-nguyen/Cong-cu/a b.webm', 'Tai-nguyen/Mo-rong/canh.mp4', 'Tai-nguyen/Giong-ghi-am/doc.wav', 'Kho-chung/meme/Mèo/cười #1.webp', 'Microsoft/Windows/PowerShell/cache', 'connect-bridge/state.json', 'He-thong/Sao-luu/1227_1208.framelab', 'Du-an/hong/project.framelab']) assert(has(f), f);
     const file = path.join(base, 'Du-an', '1227_1208', 'project.framelab');
     const now = JSON.parse(fs.readFileSync(file, 'utf8'));
     now.clips.slice(0, 6).forEach((c) => assert(fs.existsSync(c.filePath) && !/_library|_media_cache|_shared_assets/.test(c.filePath), c.filePath));
@@ -99,6 +99,27 @@ module.exports = async function run() {
     assert.strictEqual(fix(path.join(base, '_library', 'nhac.mp3')), path.join(base, '_library', 'nhac.mp3'));
     assert.deepStrictEqual(Home.tidy(path.join(base, 'khong-co')), { moved: 0, left: [], projects: 0 });
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
+  // Đổi tên cầu nối: giữ dữ liệu, lối tắt tên cũ vẫn đọc ghi được, tệp đang bị giữ thì gộp, không mất gì
+  for (const mode of ['gon', 'da-co', 'khoa']) {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cau nối '));
+    const w = (rel, text = 'x') => { const f = path.join(dir, ...rel.split('/')); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    try {
+      w('_gemini_bridge/exports/phim.mp4', 'PHIM'); w('_gemini_bridge/state.json', '{}'); w('_gemini_bridge/macros/a.json', '{}');
+      if (mode === 'da-co') w('connect-bridge/state.json', '{"moi":1}');
+      const io = mode === 'khoa' ? { renameSync() { throw Object.assign(new Error('EBUSY'), { code: 'EBUSY' }); }, symlinkSync: fs.symlinkSync } : fs;
+      const r = Home.moveBridge(dir, io);
+      assert(r.moved, mode);
+      assert.strictEqual(fs.readFileSync(path.join(dir, 'connect-bridge', 'exports', 'phim.mp4'), 'utf8'), 'PHIM');
+      if (mode === 'da-co') { assert.strictEqual(fs.readFileSync(path.join(dir, 'connect-bridge', 'state.json'), 'utf8'), '{"moi":1}', 'không ghi đè'); assert(fs.existsSync(path.join(dir, '_gemini_bridge', 'state.json')), 'tệp trùng tên còn nguyên'); } else {
+        assert(r.linked, mode);
+        fs.writeFileSync(path.join(dir, '_gemini_bridge', 'lenh.txt'), 'qua lối tắt');
+        assert.strictEqual(fs.readFileSync(path.join(dir, 'connect-bridge', 'lenh.txt'), 'utf8'), 'qua lối tắt');
+        assert.deepStrictEqual(Home.moveBridge(dir), { moved: false, linked: true, left: [] }, 'lần sau không làm gì');
+        assert.deepStrictEqual(Home.tidy(dir).left, []);
+        assert(fs.existsSync(path.join(dir, 'connect-bridge', 'lenh.txt')), 'dọn thư mục không đụng vào lối tắt');
+      }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  }
   console.log('  OK Thu muc du lieu: xep lai, sua duong dan cu, giu thu muc la');
 };
 if (require.main === module) module.exports().then(() => process.exit(0), (e) => { console.error(e); process.exit(1); });

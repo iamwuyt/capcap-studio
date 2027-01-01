@@ -1,6 +1,6 @@
 // FrameLab Gemini Task Live Folder Bridge v1.1
 // Enables real-time remote control and live visual co-editing between
-// Gemini Task and FrameLab Desktop via <FrameLab Projects>/_gemini_bridge.
+// Gemini Task and FrameLab Desktop via <FrameLab Projects>/connect-bridge.
 // Agent Pill 3 states:
 //   - Gray (idle): no active task
 //   - Green (editing): Gemini Task is actively editing
@@ -549,7 +549,7 @@
       } else if (global.FrameLabBridgeScene && global.FrameLabBridgeScene.TYPES.has(t)) {
         // Tab Mở rộng: cảnh, dựng cả video, công cụ. Báo tiến độ lên thanh của Agent
         try {
-          await global.FrameLabBridgeScene.run(t, act, { ctx, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act), baked: (ready[i] || {}).scene, who: options.agent, session: options.session || options.agent || 'Gemini', jobId: list.length === 1 ? options.jobId : '' });
+          await global.FrameLabBridgeScene.run(t, act, { ctx, bridgeDir: options.bridgeDir, result, logs, notes, artifacts, fail, history: ensureHistory, note: (m) => onStep(i + 1, list.length, m, act), baked: (ready[i] || {}).scene, who: options.agent, session: options.session || options.agent || 'Gemini', jobId: list.length === 1 ? options.jobId : '' });
         } catch (err) { fail(String((err && err.message) || err)); }
       } else if (t === 'undo') {
         if (ctx.undo) { ctx.undo(); logs.push('Đã hoàn tác lần sửa trước'); } else fail('Không hoàn tác được');
@@ -674,8 +674,8 @@
           const EXT = { gif: 'gif', mp3: 'mp3', wav: 'wav', 'mov-trong': 'mov', 'webm-trong': 'webm' };
           const kind = act.format && act.format !== 'mp4' ? String(act.format) : '';
           if (kind && !EXT[kind]) fail(`format chỉ nhận mp4, ${Object.keys(EXT).join(', ')}`);
-          else if (!kind && ctx.collectExportClips().videoClips.length === 0) {
-            fail('Không thể xuất video vì chưa có clip đang bật trên V1');
+          else if (!kind && !((p) => p.videoClips.length + p.overlayClips.length + (p.captions || []).length + (p.motionSource || []).length)(ctx.collectExportClips())) {
+            fail('Chưa có gì để xuất');
           } else {
             const dims = typeof getExportDimensions === 'function' ? getExportDimensions() : [1080, 1920];
             const baseName = String(act.filename || state.project.name || 'FrameLab-Export').replace(/[\\/:*?"<>|]/g, '_');
@@ -908,8 +908,8 @@
     let lastStepText = '';
     const queue = [];
 
-    const pillBtn = $ && $('btnGeminiBridgeTop');
-    const pillLabel = $ && $('geminiBridgeLabel');
+    const pillBtn = $ && $('btnConnectBridgeTop');
+    const pillLabel = $ && $('connectBridgeLabel');
 
     let liveBanner = typeof document !== 'undefined' ? document.getElementById('geminiLiveBanner') : null;
     if (!liveBanner && typeof document !== 'undefined') {
@@ -1390,5 +1390,5 @@
   if (typeof module !== 'undefined' && module.exports) {
     module.exports = exported;
   }
-  global.FrameLabGeminiBridge = exported;
+  global.FrameLabConnectBridge = exported;
 })(typeof window !== 'undefined' ? window : globalThis);
