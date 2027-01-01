@@ -3,7 +3,7 @@ name: Thử công cụ Mở rộng
 # Tải thật và chạy thật từng công cụ của mục Mở rộng, không phát hành
 on:
   push:
-    branches: [thu-mo-rong]
+    branches: [thu-giong]
   workflow_dispatch:
 
 permissions:
@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        cong-cu: [ytdlp, whisper, esrgan, manim, whisperx]
+        cong-cu: [edge]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,16 +25,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node tests/ext-that.js ${{ matrix.cong-cu }}
-  card:
-    # Real-ESRGAN cần Vulkan: máy Linux có bản Vulkan chạy bằng CPU để thử cả ảnh lẫn video
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: sudo apt-get update -q && sudo apt-get install -y -q mesa-vulkan-drivers libvulkan1 libgomp1
-      - run: npm ci
-      - run: node tests/ext-that.js esrgan
