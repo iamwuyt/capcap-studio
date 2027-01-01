@@ -1787,7 +1787,8 @@ const tests = [
     });
     await thu('lưu hỏng', async () => {
       await fresh('Năm');
-      await js(`FrameLabTools.context().state.currentProjectFilePath = '/dev/null/khong/co.framelab'; document.querySelectorAll('.toast').forEach((t) => { t.textContent = ''; }); window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true })); 0`);
+      const wall = path.join(DRAFT, 'chan.txt'); fs.writeFileSync(wall, 'x'); // tệp đứng chỗ thư mục nên máy nào cũng không ghi được
+      await js(`FrameLabTools.context().state.currentProjectFilePath = ${JSON.stringify(path.join(wall, 'khong', 'co.framelab'))}; document.querySelectorAll('.toast').forEach((t) => { t.textContent = ''; }); window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', code: 'KeyS', ctrlKey: true })); 0`);
       await sleep(500);
       const t = await js(`[...document.querySelectorAll('.toast')].map((x) => x.textContent).join('|')`);
       assert.ok(/Chưa lưu được/.test(t) && !/Đã lưu dự án/.test(t), t || 'không báo gì');
