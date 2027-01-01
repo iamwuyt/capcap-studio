@@ -274,76 +274,6 @@
     return out;
   }
 
-  function renderThumbnailCanvas(targetCanvas, sourceCanvas, opts = {}) {
-    if (!targetCanvas) return null;
-    const ratio = opts.ratio === '9:16' ? '9:16' : '16:9';
-    const W = ratio === '9:16' ? 1080 : 1280;
-    const H = ratio === '9:16' ? 1920 : 720;
-    targetCanvas.width = W;
-    targetCanvas.height = H;
-    const ctx = targetCanvas.getContext('2d');
-    ctx.fillStyle = '#0d0f14';
-    ctx.fillRect(0, 0, W, H);
-
-    if (sourceCanvas && sourceCanvas.width > 0 && sourceCanvas.height > 0) {
-      const k = Math.max(W / sourceCanvas.width, H / sourceCanvas.height);
-      const dw = sourceCanvas.width * k;
-      const dh = sourceCanvas.height * k;
-      ctx.drawImage(sourceCanvas, (W - dw) / 2, (H - dh) / 2, dw, dh);
-    }
-
-    const title = String(opts.title || '').trim();
-    const subtitle = String(opts.subtitle || '').trim();
-    const pos = opts.position || 'bottom';
-    const accent = opts.color || '#ffd54f';
-
-    if (title || subtitle) {
-      const gradY0 = pos === 'top' ? 0 : (pos === 'center' ? H * 0.25 : H * 0.45);
-      const gradY1 = pos === 'top' ? H * 0.45 : (pos === 'center' ? H * 0.75 : H);
-      const grad = ctx.createLinearGradient(0, gradY0, 0, gradY1);
-      if (pos === 'top') {
-        grad.addColorStop(0, 'rgba(0,0,0,0.78)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-      } else if (pos === 'center') {
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(0.5, 'rgba(0,0,0,0.68)');
-        grad.addColorStop(1, 'rgba(0,0,0,0)');
-      } else {
-        grad.addColorStop(0, 'rgba(0,0,0,0)');
-        grad.addColorStop(1, 'rgba(0,0,0,0.82)');
-      }
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, gradY0, W, gradY1 - gradY0);
-
-      const baseY = pos === 'top' ? H * 0.16 : (pos === 'center' ? H * 0.5 : H * 0.80);
-      const mainSize = Math.round(W * (ratio === '9:16' ? 0.088 : 0.072));
-      const subSize = Math.round(mainSize * 0.48);
-
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineJoin = 'round';
-
-      if (title) {
-        ctx.font = `900 ${mainSize}px "Anton", "Segoe UI", sans-serif`;
-        ctx.lineWidth = Math.max(8, Math.round(mainSize * 0.14));
-        ctx.strokeStyle = '#000000';
-        ctx.strokeText(title.toUpperCase(), W / 2, baseY, W * 0.9);
-        ctx.fillStyle = accent;
-        ctx.fillText(title.toUpperCase(), W / 2, baseY, W * 0.9);
-      }
-      if (subtitle) {
-        ctx.font = `700 ${subSize}px "Segoe UI", sans-serif`;
-        ctx.lineWidth = Math.max(5, Math.round(subSize * 0.16));
-        ctx.strokeStyle = '#000000';
-        const subY = baseY + mainSize * 0.78;
-        ctx.strokeText(subtitle, W / 2, subY, W * 0.88);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillText(subtitle, W / 2, subY, W * 0.88);
-      }
-    }
-    return targetCanvas;
-  }
-
   return {
     VOICE_FX_PRESETS,
     FREE_TTS_VOICES,
@@ -357,7 +287,6 @@
     createAdjustmentClip,
     getActiveAdjustmentsAt,
     buildCssFilterFromAdjust,
-    buildAdjustmentFfmpegFilters,
-    renderThumbnailCanvas
+    buildAdjustmentFfmpegFilters
   };
 });

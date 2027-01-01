@@ -128,6 +128,8 @@ contextBridge.exposeInMainWorld('framelabAPI', {
     bake: (p) => ipcRenderer.invoke('canh:bake', p),
     cancel: () => ipcRenderer.invoke('canh:cancel')
   },
+  web: { shoot: (p) => ipcRenderer.invoke('web:shoot', p), cancel: () => ipcRenderer.invoke('web:cancel') },
+  slide: { open: (file) => ipcRenderer.invoke('slide:open', file), save: (p) => ipcRenderer.invoke('slide:save', p), cancel: () => ipcRenderer.invoke('slide:cancel') },
 
   // Phòng làm việc của AI, xem nghe tư liệu, kho hiểu biết
   lab: {

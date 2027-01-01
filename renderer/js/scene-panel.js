@@ -14,6 +14,7 @@
   // Cảnh đang làm và phân cảnh đang làm; giữ nguyên khi đổi tab
   const S = { mode: 'mau', tpl: 'mo-dau', vals: {}, brief: '', ask: '', shot: '', style: 'bento', secs: 0, clear: null, code: '', html: '', edit: '', from: null, pick: null, q: '', grp: '', open: '', play: true };
   const F = { form: 'giai-thich', brief: '', style: '', secs: 0, voice: '', music: true, subs: true, plan: null, row: -1 };
+  const voiceOpts = () => [...(C().ownVoices ? C().ownVoices() : []).map((x) => [`mimvox:${x.id}`, x.name]), ...C().voices().map((x) => [`free:${x.id}`, x.label])];
   // Việc đang chạy báo tiến độ lên thanh của công cụ
   const runner = () => {
     const r = { span: null, say: (n, v) => K.say(n, v === undefined ? (r.span ? r.span[0] : null) : v), check: K.check };
@@ -289,7 +290,7 @@
         <textarea class="text-input" rows="4" data-f-brief placeholder="Chủ đề, ý chính, số liệu thật, lời kêu gọi">${esc(F.brief)}</textarea>
         ${styleBtn(F.style || form.style, 'film')}
         <div class="tool-field"><label>Độ dài</label><input type="range" min="8" max="180" step="1" value="${F.secs || form.secs}" data-f-secs /><b>${F.secs || form.secs}s</b></div>
-        <div class="tool-field"><label>Giọng đọc</label><select class="select-input" data-f-voice><option value="">Không</option>${(C().ownVoices ? C().ownVoices() : []).map((x) => `<option value="mimvox:${esc(x.id)}" ${F.voice === `mimvox:${x.id}` ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}${C().voices().map((x) => `<option value="free:${x.id}" ${F.voice === `free:${x.id}` ? 'selected' : ''}>${esc(x.label)}</option>`).join('')}</select></div>
+        <div class="tool-field"><label>Giọng đọc</label><select class="select-input" data-f-voice><option value="">Không</option>${voiceOpts().map(([id, n]) => `<option value="${esc(id)}" ${F.voice === id ? 'selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
         <label class="tool-check"><input type="checkbox" data-f-music ${F.music ? 'checked' : ''} />Nhạc nền</label>
         ${F.voice ? `<label class="tool-check"><input type="checkbox" data-f-subs ${F.subs ? 'checked' : ''} />Phụ đề lời đọc</label>` : ''}
         <div class="tool-hint">Tư liệu trong dự án: ${vids} video, ${pics} ảnh</div>`;
@@ -387,5 +388,5 @@
     C().openTab('ext');
     return true;
   }
-  root.FrameLabScenePanel = { S, F, H, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
+  root.FrameLabScenePanel = { S, F, H, runner, voiceOpts, editClip, set: (o) => Object.assign(S, o), setFilm: (o) => Object.assign(F, o) };
 })(window);

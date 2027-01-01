@@ -1053,6 +1053,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
         else if (o.t === 'cards') options[o.key] = o.list().map(([k, n]) => `${k} (${n})`).join(', ');
         else if (o.t === 'chk') options[o.key] = `${label}: true, false`;
         else if (['txt', 'col'].includes(o.t)) options[o.key] = label || 'chữ';
+        else if (o.t === 'multi' && !o.agent) options[o.key] = `${label}, mảng: ${o.list.map(([k]) => k).join(', ')}`;
         else if (o.agent) options[o.key] = o.agent;
       });
       return { id: t.id, name: t.name, group: t.g === 9 ? 'Mở rộng' : GROUPS[t.g], options, actions: t.actions ? t.actions.map(([k, n]) => `${k} (${n})`) : undefined, note: t.note, region: ['xoa-vat', 'chu-bam-vat', 'lam-mo'].includes(t.id) || t.region || undefined };
@@ -1062,7 +1063,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     if (!job) return;
     job.stopped = true;
     if (job.token) ctx.api.tools.cancel(job.token);
-    if (job.ext === 'canh') ctx.api.scene.cancel(); else if (job.ext === 'gen') ctx.api.gen.cancel(); else if (job.ext) ctx.api.ext.cancel(job.ext);
+    if (job.ext === 'canh') ctx.api.scene.cancel(); else if (job.ext === 'gen') ctx.api.gen.cancel(); else if (['web', 'slide'].includes(job.ext)) ctx.api[job.ext].cancel(); else if (job.ext) ctx.api.ext.cancel(job.ext);
     if (job.abort) job.abort();
     if (job.onExport) ctx.api.cancelExport();
     ML.stop();
@@ -1106,6 +1107,8 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     on('[data-opt]', 'click', (b) => { v[b.dataset.opt] = b.dataset.val; if (b.dataset.now !== undefined) start(tool, 'run'); else ctx.rerender(); });
     on('[data-multi]', 'click', (b) => { const l = v[b.dataset.multi]; const i = l.indexOf(b.dataset.val); if (i < 0) l.push(b.dataset.val); else l.splice(i, 1); ctx.rerender(); });
     on('[data-set]', 'input', (el) => { v[el.dataset.set] = el.type === 'checkbox' ? el.checked : (el.type === 'range' ? Number(el.value) : el.value); if (el.type === 'range') el.nextElementSibling.textContent = `${el.value}${el.dataset.unit}`; });
+    // Ô làm hiện, ẩn ô khác thì vẽ lại bảng khi nhập xong
+    on('[data-set]', 'change', (el) => { if ((tool.opts || []).some((o) => o.redo && o.key === el.dataset.set)) ctx.rerender(); });
     on('[data-act]', 'click', (b) => start(tool, b.dataset.act));
     shown(tool, v).filter((o) => o.t === 'own' && o.bind).forEach((o) => o.bind(box.querySelector(`[data-own="${o.key}"]`), v, ctx.rerender));
     on('[data-seek]', 'click', (el, e) => { e.preventDefault(); ctx.seek(Number(el.dataset.seek) + 0.02); });
@@ -1178,7 +1181,7 @@ s.clips = out.clips.map(({ keepWhole, ...c }) => c);
     return res;
   }
   root.FrameLabTools = {
-    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, saveCanvas, pickFile, captions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
+    kit: { seg, sel, rng, col, chk, txt, say, check, halted, fps, pick, visual, musicClip, sourceDur, spanOf, track, askRegion, loadAi, cutVideo, workSize, smallSize, personMaskFile, saveCanvas, pickFile, captions, needCaptions, cutTime, asJob, onAbort: (fn) => { if (job) job.abort = fn; }, byAgent: () => Boolean(job && job.agent), regionOf: () => (job && job.region) || null, QUALITY, I, eachFrame, withSink, renderFile, bakeClip, runExt, addFile, imageOf, swapMedia, commit, place, newId, askAi, hearWords, ensureInside, esc, field, icon },
     add: (list) => list.forEach((t) => { TOOLS.push(t); byId.set(t.id, t); }),
     renderForm,
     onExt: (d) => { if (job && job.onExt) job.onExt(d); },

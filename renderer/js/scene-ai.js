@@ -379,10 +379,11 @@
       const secs = s.kind === 'clip' ? s.secs : s.item.duration;
       const a = { type: 'add_clip', mediaId: s.item.id, track: 'V1', start: r2(t), duration: r2(secs), as: `c${i}`, fit: 'cover' };
       if (s.item.type === 'video' && s.kind === 'clip') { a.trimStart = s.from || 0; if (s.speed) a.speed = s.speed; if (s.voice) a.volumeDb = -20; }
-      if (s.item.type === 'image') a.keyframes = drift(i, ctx.coverScale(s.item), secs);
+      if (s.item.type === 'image' && !s.still) a.keyframes = drift(i, ctx.coverScale(s.item), secs);
       // Hai cảnh quay thật liền nhau thì cắt thẳng; giữa cảnh vẽ và cảnh thật có một cú chuyển ngắn
       const prev = done[i - 1];
       if (prev && (prev.kind === 'clip') !== (s.kind === 'clip')) a.transition = 'slideup';
+      if (prev && o.turn) a.transition = o.turn;
       acts.push(a);
       if (s.overItem) acts.push({ type: 'add_clip', mediaId: s.overItem.id, track: 'V2', start: r2(t), duration: r2(Math.min(secs, s.overItem.duration)) });
       if (s.voice) {

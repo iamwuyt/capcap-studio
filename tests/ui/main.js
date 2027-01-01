@@ -1457,7 +1457,7 @@ const tests = [
     for (const id of ids) {
       await js(`document.querySelector('[data-ext="${id}"]').click();0`);
       const r = await js(`({ mota: document.querySelector('.ext-desc').textContent.length, nut: document.querySelectorAll('[data-go], [data-get], [data-act], .ext-form [data-page], .ext-form [data-copy], .ext-form [data-form]').length, link: (document.querySelector('[data-repo]') || {}).title })`);
-      if (/^(film|xuong|remotion|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
+      if (/^(film|xuong|remotion|phong-cach|may-chu|threads|anh-tinh-nang|kinh-nghiem|nhan-vat|kenh|cong-thuc|ban-dung|phong-ai|so-tay|ky-nang|web-video|slide-video|xuat-slide|tro-ly-viet|anh-bia|minh-hoa|gen-.+)$/.test(id)) r.link = 'https://github.com/iamwuyt/framelab'; // mục do FrameLab viết hoặc nền tảng, không phải kho mã
       if (id === 'kho-prompt') r.nut = 1; // danh sách tải từ mạng
       assert(r.mota > 60 && r.nut > 0 && /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(r.link), `${id}: ${JSON.stringify(r)}`);
       await js(`document.querySelector('[data-back]').click();0`);
@@ -1483,6 +1483,142 @@ const tests = [
     await sleep(900);
     const saved = (readJson(path.join(DRAFT, 'MR', 'project.framelab')).mediaLibrary || []).some((m) => m.id === made.id && m.made === 'px');
     assert(saved, 'Tệp dự án phải giữ mục vừa tạo');
+  }],
+  ['Quay trang web: cuộn, dừng đúng chữ, ẩn bảng cookie, chụp cả trang, báo lỗi dễ hiểu', async () => {
+    const http = require('http');
+    const srv = http.createServer((q, r) => { if (q.url === '/chan') { r.writeHead(403); return r.end('no'); } r.setHeader('content-type', 'text/html; charset=utf-8'); return r.end(`<title>Trang <b>thử</b></title><style>body{margin:0;font:40px sans-serif}section{height:900px;padding:30px}</style><div class="cookie-banner" style="position:fixed;bottom:0;left:0;right:0;height:240px;background:#f00">cookie</div>${['#fcc', '#cfc', '#ccf', '#ffc'].map((c, i) => `<section style="background:${c}"><h2>Mục số ${i + 1}</h2></section>`).join('')}`); });
+    await new Promise((ok) => srv.listen(0, '127.0.0.1', ok));
+    const url = `http://127.0.0.1:${srv.address().port}`;
+    try {
+      await openProject(makeProject('web', [], media));
+      await js(`FrameLabExt.open('web-video');0`);
+      await openTab('ext');
+      assert.strictEqual(await js(`document.querySelectorAll('.ext-form .tool-check').length`), 1, 'Chưa ghi chỗ dừng thì chưa hiện ô khoanh');
+      await js(`(() => { const [a, b] = document.querySelectorAll('.ext-form textarea'); a.value = ${JSON.stringify(url)}; a.dispatchEvent(new Event('input')); b.value = 'mục số 3'; b.dispatchEvent(new Event('input')); b.dispatchEvent(new Event('change')); const r = document.querySelector('[data-set="secs"]'); r.value = 3; r.dispatchEvent(new Event('input')); })();0`);
+      await anh('web-video');
+      await js(`document.querySelector('.ext-form [data-act="run"]').click();0`);
+      await until(() => js(`FrameLabTools.context().state.clips.some((c) => c.track === 'V1' && c.type === 'video')`), 'cảnh quay web', 60000);
+      const m = await js(`(() => { const m = FrameLabTools.context().state.mediaLibrary.find((x) => x.made === 'web-video'); return { f: m.filePath, w: m.width, h: m.height, d: m.duration, n: m.name }; })()`);
+      assert(m.w === 1080 && m.h === 1920 && Math.abs(m.d - 3) < 0.1, JSON.stringify(m));
+      // Cuối video đứng ở mục 3 (nền #ccf bị tối đi quanh khung), không còn màu đỏ của bảng cookie
+      const px = require('child_process').execFileSync(require(path.join(APP, 'electron', 'ffmpeg-engine.js')).resolveBinary('ffmpeg'), ['-v', 'error', '-ss', '2.4', '-i', m.f, '-frames:v', '1', '-vf', 'crop=60:60:900:1700,scale=1:1', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-']);
+      assert(px[2] > px[0] + 10 && px[0] < 180, `mục 3 phải ở giữa khung: ${[...px]}`);
+      assert(/Trang chặn/.test(await js(`FrameLabTools.call('web-video', { url: ${JSON.stringify(`${url}/chan`)} }).then(() => '', (e) => e.message)`)));
+      assert(/chưa đúng/.test(await js(`FrameLabTools.call('web-video', { url: 'file:///C:/a.txt' }).then(() => '', (e) => e.message)`)));
+      await js(`FrameLabTools.call('web-video', { url: ${JSON.stringify(url)} }, 'anh')`);
+      assert(await js(`(() => { const m = FrameLabTools.context().state.mediaLibrary.filter((x) => x.made === 'web-video' && x.type === 'image'); return m.length === 1 && m[0].height > m[0].width * 3; })()`), 'ảnh chụp cả trang');
+      assert(/web-video/.test(await js(`JSON.stringify(FrameLabTools.describe('trang web'))`)));
+    } finally { srv.close(); }
+  }],
+  ['PowerPoint, PDF thành video rồi xuất phân cảnh ra PowerPoint', async () => {
+    const pdf = file('bai.pdf');
+    const w2 = new BrowserWindow({ show: false });
+    await w2.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent('<style>@page{size:12in 6.75in;margin:0}body{margin:0;font:60px sans-serif}div{height:6.7in;padding:40px;box-sizing:border-box;page-break-after:always}div:last-child{page-break-after:auto}</style><div style="background:#fdd">Trang một: doanh thu 20%</div><div style="background:#dfd">Trang hai &lt;b&gt;</div><div style="background:#ddf">Trang ba</div>')}`);
+    fs.writeFileSync(pdf, await w2.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true }));
+    w2.destroy();
+    await openProject(makeProject('slide', [], media));
+    await js(`FrameLabExt.open('slide-video');0`);
+    await openTab('ext');
+    await anh('slide-trong');
+    nextOpen = pdf;
+    await js(`document.querySelector('.ext-form [data-act="mo"]').click();0`);
+    await until(() => js(`document.querySelectorAll('.sl-list section').length === 3`), 'ba trang', 30000);
+    await until(() => js(`!FrameLabTools.busy()`), 'đọc xong');
+    assert(/doanh thu 20%/.test(await js(`document.querySelector('.sl-list section em').textContent`)));
+    assert(await js(`FrameLabSlides.P.pages[1].text.includes('<b>') && !document.querySelector('.sl-list em b')`), 'chữ trong tệp không được thành thẻ');
+    await js(`document.querySelectorAll('.sl-list header')[0].click();0`);
+    await js(`(() => { const t = document.querySelector('[data-page-say]'); t.value = 'Lời trang một'; t.dispatchEvent(new Event('input')); document.querySelectorAll('[data-page-on]')[2].click(); })();0`);
+    await anh('slide-trang');
+    await js(`document.querySelector('.ext-form [data-act="dung"]').click();0`);
+    await until(() => js(`FrameLabTools.context().state.clips.filter((c) => c.track === 'V1').length === 2`), 'hai trang lên dòng thời gian', 30000);
+    await until(() => js(`!FrameLabTools.busy()`), 'dựng xong');
+    const c = await js(`FrameLabTools.context().state.clips.filter((c) => c.track === 'V1').map((c) => ({ k: (c.keyframes || []).length, d: c.duration, t: c.transition, s: c.start }))`);
+    assert(c.every((x) => !x.k && Math.abs(x.d - 5) < 0.01) && c[1].t === 'fade', JSON.stringify(c));
+    assert.deepStrictEqual(await js(`[FrameLabSlides.noteFor([{ note: 'a' }, { note: 'b', hidden: true }, { note: 'c' }], 2), FrameLabSlides.noteFor([{ note: 'a' }, { note: 'b', hidden: true }], 2), FrameLabSlides.noteFor([{ note: 'a' }], 5)]`), [['a', 'c'], ['a', 'b'], []]);
+    // Agent: cho đường dẫn và lời từng trang
+    await js(`FrameLabTools.context().agent([{ type: 'run_tool', tool: 'slide-video', options: { file: ${JSON.stringify(pdf)}, say: ['A', 'B', 'C'], secs: 3 } }])`).then((r) => assert(r.results[0].ok, JSON.stringify(r.results)));
+    assert.strictEqual(await js(`FrameLabTools.context().state.clips.filter((c) => c.track === 'V1').length`), 5);
+    // Xuất ra PowerPoint: đủ cảnh, chữ và lời đúng cảnh
+    await js(`(() => { const x = FrameLabTools.context(); x.addText({ text: 'GIẢM & 50%', start: 0.5, duration: 2 }); x.addText({ text: 'lời một', caption: true, start: 5.2, duration: 2 }); x.refresh(); })();0`);
+    const at = await js(`FrameLabTools.context().state.currentTime`);
+    const made = await js(`FrameLabTools.call('xuat-slide', { mode: 'bang' })`);
+    assert(/5 cảnh/.test(made), made);
+    assert.strictEqual(await js(`FrameLabTools.context().state.currentTime`), at, 'kim phát phải về chỗ cũ');
+    const pptx = made.slice(made.indexOf(' vào ') + 5);
+    const parts = require(path.join(APP, 'electron', 'zip.js')).read(fs.readFileSync(pptx));
+    assert(/GIẢM &amp; 50%/.test(parts.get('ppt/slides/slide1.xml').toString()) && /lời một/.test(parts.get('ppt/notesSlides/notesSlide2.xml').toString()));
+    assert(parts.get('ppt/media/canh3.jpg').length > 3000 && parts.has('ppt/slides/slide5.xml'));
+    await js(`FrameLabExt.open('xuat-slide');0`);
+    await openTab('ext');
+    await anh('xuat-slide');
+  }],
+  ['Ảnh bìa: tự chọn khung nét, 8 bố cục, AI gợi ý chữ, đặt và xuất; Agent tạo được', async () => {
+    await openProject(makeProject('bia', [{ ...video, duration: 3 }, { ...text('t1', 'Chữ trên video'), duration: 3, caption: true }], media));
+    await js(`(() => { const x = FrameLabTools.context(); window.__ai = x.callAi; window.__ready = x.aiReady; window.__hasAi = x.hasAi; x.hasAi = () => true; x.aiReady = () => true; x.callAi = async (f) => (f === 'image' ? { ok: true, base64: (() => { const c = document.createElement('canvas'); c.width = 90; c.height = 160; const g = c.getContext('2d'); g.fillStyle = '#00ff00'; g.fillRect(0, 0, 90, 160); return c.toDataURL('image/png').split(',')[1]; })(), mimeType: 'image/png' } : { ok: true, text: window.__say }); })();0`);
+    try {
+      await js(`document.getElementById('btnTrackCover').click();0`);
+      await until(() => js(`document.getElementById('coverDesignerModal').classList.contains('open') && FrameLabCover.B.src && document.querySelectorAll('#coverShots img').length >= 2 && !document.getElementById('coverNote').textContent`), 'khung gợi ý', 20000);
+      // Nền bìa lấy từ tệp gốc nên không dính chữ của video
+      assert(await js(`(() => { const d = FrameLabCover.B.src.getContext('2d').getImageData(0, 0, FrameLabCover.B.src.width, FrameLabCover.B.src.height).data; for (let i = 0; i < d.length; i += 4) if (d[i] < 200 || d[i + 1] > 60) return false; return true; })()`), 'khung phải sạch');
+      assert.strictEqual(await js(`document.getElementById('coverRatioSelect').value`), '9:16');
+      await js(`window.__say = JSON.stringify([{ title: '5 mẹo <b>hay</b>', sub: 'Xem hết nhé' }, { title: 'Đừng bỏ lỡ', sub: '' }]); document.querySelector('[data-cover-ai="chu"]').click();0`);
+      await until(() => js(`document.querySelectorAll('#coverIdeas button').length === 2`), 'gợi ý chữ');
+      assert(!await js(`Boolean(document.querySelector('#coverIdeas b b'))`));
+      await js(`document.querySelector('[data-idea="0"]').click();0`);
+      assert.strictEqual(await js(`document.getElementById('coverTitleInput').value`), '5 mẹo <b>hay</b>');
+      await js(`(() => { const t = document.getElementById('coverTitleInput'); t.value = '5 sai lầm khi mua xe điện'; t.dispatchEvent(new Event('input')); })();0`);
+      await sleep(300);
+      // Mỗi bố cục ra một hình khác nhau, chữ không tràn mép
+      const seen = await js(`(async () => { const out = []; for (const [id] of FrameLabCover.LAYOUTS) for (const ratio of Object.keys(FrameLabCover.SIZES)) { const cv = FrameLabCover.paint(document.createElement('canvas'), null, { ratio, layout: id, title: 'Những điều nhất định phải biết trước khi mua xe điện chở hàng', sub: 'Nghiêng nghiêng quyển sổ', color: '#ffd54f', font: 'Anton', scale: 0.5 }); const g = cv.getContext('2d'); let edge = 0; if (!['nghieng'].includes(id)) for (const x of [0, 1, cv.width - 2, cv.width - 1]) { const d = g.getImageData(x, 0, 1, cv.height).data; for (let i = 0; i < d.length; i += 4) if (d[i] > 120) edge++; } out.push([id, ratio, edge, cv.toDataURL().length]); } return out; })()`);
+      assert(seen.every((x) => x[2] === 0), JSON.stringify(seen.filter((x) => x[2])));
+      assert.strictEqual(new Set(seen.filter((x) => x[1] === '9:16').map((x) => x[3])).size, 7, 'bố cục số lớn không có số thì về bố cục dưới, còn lại khác nhau');
+      await js(`document.querySelector('[data-layout-pick="so"]').click();0`);
+      await anh('anh-bia');
+      await js(`document.querySelector('[data-cover-ai="ve"]').click();0`);
+      await until(() => js(`FrameLabCover.B.src.width === 90`), 'nền AI vẽ');
+      await js(`document.getElementById('btnApplyCoverProject').click();0`);
+      assert(!await js(`document.getElementById('coverDesignerModal').classList.contains('open')`));
+      const url = await js(`document.getElementById('exportCoverImg').src`);
+      assert(url.startsWith('data:image/jpeg'));
+      await js(`document.getElementById('btnExportTop').click();0`);
+      await sleep(300);
+      assert.strictEqual(await js(`document.getElementById('exportCoverImg').src`), url, 'mở hộp xuất không được thay ảnh bìa đã đặt');
+      await js(`document.querySelector('#exportModal [data-close-modal]').click();0`);
+      const r = await js(`FrameLabTools.context().agent([{ type: 'run_tool', tool: 'anh-bia', options: { title: 'Thử xem', layout: 'khoi', ratio: '16:9' } }])`);
+      assert(r.results[0].ok && r.results[0].media && r.results[0].media[0].type === 'image', JSON.stringify(r.results));
+      assert(await js(`FrameLabTools.context().state.mediaLibrary.some((m) => m.made === 'anh-bia' && m.width === 1920 && m.height === 1080)`));
+      // Hình minh họa theo lời
+      await js(`window.__say = JSON.stringify(['a red truck on a hill']); FrameLabTools.run('minh-hoa', { n: 3 })`);
+      assert(await js(`FrameLabTools.context().state.clips.some((c) => c.type === 'image' && c.start === 0 && Math.abs(c.duration - 3) < 0.01 && c.track !== 'V1')`), 'hình minh họa trên lớp phủ');
+    } finally { await js(`(() => { const x = FrameLabTools.context(); x.callAi = window.__ai; x.aiReady = window.__ready; x.hasAi = window.__hasAi; })();0`); }
+  }],
+  ['Kịch bản, caption: đúng giới hạn từng nơi, báo số lạ, đưa kịch bản sang Dựng cả video', async () => {
+    await openProject(makeProject('viet', [{ ...video, duration: 3 }, { ...text('t1', 'Xe chở được 500 kg, giá 25 triệu, bảo hành 12 tháng, giao tận nơi trong ngày hôm nay'), duration: 3, caption: true }], media));
+    await js(`(() => { const x = FrameLabTools.context(); window.__ai = x.callAi; window.__hasAi = x.hasAi; x.hasAi = () => true; window.__asked = []; x.callAi = async (f, call) => { await call({ }).catch(() => {}); return { ok: true, text: window.__say }; }; })();0`);
+    try {
+      await js(`FrameLabExt.open('tro-ly-viet');0`);
+      await openTab('ext');
+      await js(`window.__say = JSON.stringify({ tiktok: { text: 'Chở 500 kg, giảm 30% <img src=x onerror=1> #xe', tags: ['xe điện', 'chở hàng', 'a', 'b', 'c', 'd'] }, facebook: { text: 'x '.repeat(4000), tags: ['một', 'hai', 'ba', 'bốn'] } }); document.querySelector('.ext-form [data-act="run"]').click();0`);
+      await until(() => js(`document.querySelectorAll('.vt-card').length === 2`), 'hai caption');
+      await until(() => js(`!FrameLabTools.busy()`), 'xong');
+      const got = await js(`FrameLabWriter.R.caption`);
+      assert(got.tiktok.text.endsWith('#xeđiện #chởhàng #a #b #c') && !/#xe\b(?!đ)/.test(got.tiktok.text), got.tiktok.text);
+      assert(got.facebook.text.length <= 5000 && (got.facebook.text.match(/#/g) || []).length === 3);
+      assert.deepStrictEqual(got.tiktok.odd, ['30'], 'số không có trong video phải được báo');
+      assert(!await js(`Boolean(document.querySelector('.vt-card img'))`));
+      await anh('caption');
+      await js(`[...document.querySelectorAll('.ext-form [data-opt="mode"]')].find((b) => b.dataset.val === 'kich-ban').click();0`);
+      await js(`(() => { const t = document.querySelector('.ext-form textarea'); t.value = 'Xe ba gác điện 500 kg'; t.dispatchEvent(new Event('input')); window.__say = JSON.stringify({ hooks: ['Xe này chở được bao nhiêu?', 'Đừng mua vội', 'Một ngày ở xưởng'], scenes: [{ secs: 3, show: 'Xe lên dốc', say: 'Xe chở 500 kg', text: '500 kg' }, { secs: 4, show: 'Cận bánh', say: 'Bánh to', text: '' }], cta: 'Gọi ngay', cover: ['Xe 500 kg', 'Lên dốc'] }); document.querySelector('.ext-form [data-act="run"]').click(); })();0`);
+      await until(() => js(`document.querySelectorAll('.vt-table tr').length === 2 && !FrameLabTools.busy()`), 'bảng cảnh');
+      await js(`document.querySelectorAll('[data-vt-hook]')[1].click();0`);
+      await js(`document.querySelector('.ext-form').scrollIntoView();0`);
+      await anh('kich-ban');
+      const said = await js(`FrameLabTools.context().agent([{ type: 'run_tool', tool: 'tro-ly-viet', options: { mode: 'kich-ban', brief: 'Xe 500 kg' } }])`);
+      assert(said.results[0].ok && /hooks/.test(JSON.stringify(said)), JSON.stringify(said).slice(0, 400));
+      await js(`document.querySelector('.ext-form [data-act="dua"]').click();0`);
+      await until(() => js(`Boolean(document.querySelector('[data-f-brief]'))`), 'bảng Dựng cả video');
+      assert(/Mở đầu: Đừng mua vội/.test(await js(`document.querySelector('[data-f-brief]').value`)));
+    } finally { await js(`(() => { const x = FrameLabTools.context(); x.callAi = window.__ai; x.hasAi = window.__hasAi; FrameLabScenePanel.setFilm({ brief: '', plan: null }); })();0`); }
   }],
   ['Mimvox: chưa cài thì mời cài, cài rồi thì đọc bằng giọng của mình ở cả ba nơi, thêm giọng phải tự đánh dấu', async () => {
     const Ext = require(path.join(APP, 'electron', 'ext-tools.js'));

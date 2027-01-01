@@ -481,7 +481,7 @@ const dupIds = idMatches.filter((id, i) => idMatches.indexOf(id) !== i);
 assert.strictEqual(dupIds.length, 0, `Trung lap HTML ID: ${dupIds.join(', ')}`);
 
 const htmlBtnIds = [...html.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map((m) => m[1]);
-const combinedJs = [appJs, aiEdJs, geminiBridgeJs, ...['ai-kho', 'dung-ui'].map((n) => fs.readFileSync(path.join(rootDir, 'renderer', 'js', `${n}.js`), 'utf8'))].join('\n');
+const combinedJs = [appJs, aiEdJs, geminiBridgeJs, ...['ai-kho', 'dung-ui', 'cover-panel'].map((n) => fs.readFileSync(path.join(rootDir, 'renderer', 'js', `${n}.js`), 'utf8'))].join('\n');
 const unwiredBtns = htmlBtnIds.filter((id) => !combinedJs.includes(`'${id}'`) && !combinedJs.includes(`"${id}"`));
 assert.strictEqual(unwiredBtns.length, 0, `Nut bam tinh chua duoc noi su kien: ${unwiredBtns.join(', ')}`);
 
@@ -1300,6 +1300,7 @@ assert(html.includes('id="btnGeminiBridgeTop"') && html.includes('js/gemini-brid
   await require('./dung-unit')();
   await require('./ram-unit')();
   await require('./mimvox-unit')();
+  await require('./slide-unit')();
   await require('./ai-unit')();
   await require('./regression')({ rootDir, ffmpegEngine, aiService, aiRouter, updater });
   console.log('=== TAT CA KIEM THU FRAMELAB DAT 100% ===');

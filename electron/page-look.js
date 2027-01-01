@@ -20,15 +20,21 @@ const READ = `(() => {
   return { title: document.title.slice(0, 120), fonts: Object.entries(seen).sort((a, b) => b[1] - a[1]).slice(0, 3).map((x) => x[0].replace(/[^\\p{L}\\p{N} _-]/gu, ' ').trim().slice(0, 40)).filter(Boolean) };
 })()`;
 
-async function look(electron, text, { allowLocal = false, settle = 2600 } = {}) {
-  const url = publicUrl(text, allowLocal);
-  const part = `xem-trang-${Date.now()}`;
+// Phiên riêng cho một trang lạ: không quyền, không tải tệp, không dò sang máy trong mạng nội bộ
+let count = 0;
+function openSession(electron, allowLocal) {
+  const part = `xem-trang-${Date.now()}-${++count}`;
   const ses = electron.session.fromPartition(part);
   ses.setPermissionRequestHandler((_w, _p, cb) => cb(false));
   ses.setPermissionCheckHandler(() => false);
   ses.on('will-download', (e) => e.preventDefault());
-  // Trang lạ không được dò sang máy trong mạng nội bộ
   ses.webRequest.onBeforeRequest((d, cb) => { let bad = false; try { if (/^(https?|wss?):/.test(d.url)) publicUrl(d.url.replace(/^ws/, 'http'), allowLocal); else bad = !/^(data|blob|about|devtools):/.test(d.url); } catch (_) { bad = true; } cb({ cancel: bad }); });
+  return { part, ses };
+}
+
+async function look(electron, text, { allowLocal = false, settle = 2600 } = {}) {
+  const url = publicUrl(text, allowLocal);
+  const { part, ses } = openSession(electron, allowLocal);
   const win = new electron.BrowserWindow({ show: false, width: 1440, height: 900, webPreferences: { offscreen: true, sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false, partition: part, disableDialogs: true, spellcheck: false, backgroundThrottling: false } });
   const wc = win.webContents;
   wc.setAudioMuted(true);
@@ -53,4 +59,4 @@ async function look(electron, text, { allowLocal = false, settle = 2600 } = {}) 
     ses.clearStorageData().catch(() => {});
   }
 }
-module.exports = { look, publicUrl };
+module.exports = { look, publicUrl, openSession };

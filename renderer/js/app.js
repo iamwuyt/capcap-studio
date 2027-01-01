@@ -61,7 +61,6 @@
     splitCompare: false,
     splitCompareX: 0.5,
     lutCache: new Map(),
-    coverColor: '#ffd54f',
     freeTtsVoice: 'vi-VN-HoaiMyNeural',
     freeTtsRate: 1.0,
     apiTtsVoice: 'Kore',
@@ -232,6 +231,7 @@
   }
 
   function resetProjectSession() {
+    state.coverThumbDataUrl = '';
     state.history = [];
     state.future = [];
     state.markers = [];
@@ -7101,25 +7101,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
   const runFreeTts = () => runTts(`free:${state.freeTtsVoice}`);
   const runTtsAi = () => runTts(`api:${state.apiTtsVoice}`);
 
-  function refreshCoverDesignerCanvas() {
-    if (!ColorVoiceTts) return;
-    const src = $('previewCanvas');
-    const dst = $('coverDesignerCanvas');
-    if (!src || !dst) return;
-    ColorVoiceTts.renderThumbnailCanvas(dst, src, {
-      ratio: $('coverRatioSelect')?.value || '16:9',
-      position: $('coverPosSelect')?.value || 'bottom',
-      title: $('coverTitleInput')?.value || '',
-      subtitle: $('coverSubInput')?.value || '',
-      color: state.coverColor || '#ffd54f'
-    });
-  }
-
-  function openCoverDesigner() {
-    renderPreview();
-    openModal('coverDesignerModal');
-    refreshCoverDesignerCanvas();
-  }
+  const openCoverDesigner = () => window.FrameLabCover.open();
 
   // ===== EXPORT VIDEO (2-COLUMN CAPCUT STYLE) =====
   function getExportDimensions() {
@@ -7153,7 +7135,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
 
   function captureExportCover() {
     try {
-      const dataUrl = captureFrame('image/jpeg', 0.88);
+      const dataUrl = state.coverThumbDataUrl || captureFrame('image/jpeg', 0.88);
       if ($('exportCoverImg')) $('exportCoverImg').src = dataUrl;
     } catch (_) {}
   }
@@ -8018,6 +8000,8 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       state, api, batch: batchCtl, repaint: () => { if (!state.isPlaying) renderPreview(); }, renderInspector, batchSave: scheduleAutosave, evalKeys: MotionFx.evaluateKeyframes, textBox: (c) => { const cv = $('previewCanvas'); return renderAnimatedCaption(getScratchCanvas(34, cv.width, cv.height).getContext('2d'), cv, c, c.start + Math.min(0.6, c.duration / 2)); }, onToolProgress: () => { showAiRem(); Lop.showJob(); window.FrameLabAiPanel.paintJobs(); }, callAi, pushHistory, addMediaItems, placeClip, clipRect, isSlot, fitMedia, exportVariant,
       paintDemo: (kind, ...a) => DEMO_PAINT[kind](...a), fontsOfMotion: Motion.fontsOf, loadFonts: Fonts.loadAll,
       toast: showToast,
+      modal: (on) => (on ? openModal('coverDesignerModal') : closeModal('coverDesignerModal')),
+      setCover: (url) => { state.coverThumbDataUrl = url; if ($('exportCoverImg')) $('exportCoverImg').src = url; },
       refresh: refreshAll,
       rerender: renderMediaPanel,
       fileUrl: toFileUrl,
@@ -8026,6 +8010,26 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       select: (id) => { state.selectedClipId = id; },
       seek: (t) => { state.currentTime = Math.max(0, t); updatePlayheadUI(); renderPreview(); },
       players: () => getPlayback().size(),
+      // Lấy khung hình sạch ở nhiều mốc: fn(canvas, giây, số thứ tự), xong trả kim phát về chỗ cũ
+      frames: async (times, fn) => {
+        if (state.isPlaying) togglePlay();
+        const back = state.currentTime;
+        const cv = $('previewCanvas');
+        try {
+          for (const [i, t] of times.entries()) {
+            state.currentTime = Math.max(0, t);
+            await getPlayback().prepare(state.currentTime, 2500);
+            await new Promise((r) => setTimeout(r, 30));
+            state.hideGuides = true;
+            renderPreview();
+            const copy = document.createElement('canvas');
+            copy.width = cv.width; copy.height = cv.height;
+            copy.getContext('2d').drawImage(cv, 0, 0);
+            state.hideGuides = false;
+            await fn(copy, t, i);
+          }
+        } finally { state.hideGuides = false; state.currentTime = back; updatePlayheadUI(); renderPreview(); }
+      },
       total: getTotalDuration,
       clock: formatMmSs,
       hasAi: () => getAiCandidates('script').length > 0,
@@ -8636,36 +8640,7 @@ const summary = `Giọng ${stats.rmsDb} dB, nền ồn ${stats.noiseDb} dB. ${cl
       $('previewCanvas').style.transform = state.previewZoomed ? 'scale(1.25)' : 'scale(1)';
     });
     $('btnEditCover')?.addEventListener('click', openCoverDesigner);
-    ['coverTitleInput', 'coverSubInput', 'coverRatioSelect', 'coverPosSelect'].forEach((id) => {
-      $(id)?.addEventListener('input', refreshCoverDesignerCanvas);
-      $(id)?.addEventListener('change', refreshCoverDesignerCanvas);
-    });
-    $('coverColorRow')?.querySelectorAll('[data-ccolor]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        state.coverColor = btn.dataset.ccolor;
-        $('coverColorRow').querySelectorAll('[data-ccolor]').forEach((b) => b.classList.toggle('active', b === btn));
-        refreshCoverDesignerCanvas();
-      });
-    });
-    $('btnApplyCoverProject')?.addEventListener('click', () => {
-      try {
-        const dataUrl = $('coverDesignerCanvas').toDataURL('image/jpeg', 0.92);
-        state.coverThumbDataUrl = dataUrl;
-        if ($('exportCoverImg')) $('exportCoverImg').src = dataUrl;
-        closeModal('coverDesignerModal');
-        showToast('Đã đặt ảnh bìa dự án');
-      } catch (_) {}
-    });
-    $('btnExportCoverPng')?.addEventListener('click', async () => {
-      if (!api || !api.saveCoverPng) return;
-      try {
-        const dataUrl = $('coverDesignerCanvas').toDataURL('image/png');
-        const res = await api.saveCoverPng({ dataUrl, defaultName: `${state.project.name || 'FrameLab'}_Cover.png` });
-        if (res && res.ok) showToast('Đã xuất ảnh bìa PNG chất lượng cao');
-      } catch (err) {
-        showToast(`Lỗi xuất ảnh bìa: ${err.message}`);
-      }
-    });
+    window.FrameLabCover.bind();
     $('btnPickExportDest')?.addEventListener('click', async () => {
       if (!api) return;
       const dir = await api.pickFolder($('exportPathInput').value.replace(/[\\/][^\\/]*$/, ''));

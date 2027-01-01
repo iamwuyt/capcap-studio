@@ -52,6 +52,12 @@ run_tool {tool, options, action, clipId, region: {x, y, w, h từ 0 đến 1}}: 
 - ban-tron {tracks: {"A1": {db, pan: -100 trái đến 100 phải}, "master": {db}}}: âm lượng, trái phải của cả lớp
 - cat-jl {sec} (kèm clipId; action "j" tiếng vào trước hình, "l" tiếng ra sau hình): nối hai cảnh nói cho mượt
 - nhieu-may {videos: [mediaId của 2-9 video quay cùng lúc]}: khớp tiếng rồi đặt lên V1; action "auto" {least: giây mỗi cảnh} tự đổi máy theo người nói; {cuts: [[giây, số máy từ 1], ...]} đổi máy theo ý bạn; action "off" để bỏ
+WEB, SLIDE, BÌA, CAPTION, gọi bằng run_tool:
+- web-video {url, device: "dien-thoai" | "may-tinh", secs, stops: "mỗi dòng một cụm chữ cần dừng", to: 10-100, glow}: quay trang web công khai thành cảnh cuộn mượt, nối vào cuối V1; action "anh" chụp cả trang. Không mở được trang cần đăng nhập
+- slide-video {file: "đường dẫn .pptx hoặc .pdf", say: [lời từng trang], voice: "free:vi-VN-HoaiMyNeural" | "mimvox:<mã>", secs, back: "mo" | "den" | "trang", turn: "fade" | "slideleft" | "", subs, music}: thành video; bỏ say thì đọc ghi chú trong tệp
+- xuat-slide {mode: "bang" | "day"}: phân cảnh trên V1 ra PowerPoint, trả đường dẫn tệp
+- anh-bia {title, sub, layout: "duoi" | "tren" | "giua" | "khoi" | "nghieng" | "trai" | "the" | "so", ratio, color, font, time}: ảnh bìa, bỏ time thì app tự chọn khung nét
+- tro-ly-viet {mode: "caption", sites: ["tiktok", "facebook", "instagram", "threads", "youtube"], info, tone} hoặc {mode: "kich-ban", brief, form, secs}: AI trong app viết, trả JSON. Bạn tự viết được thì không cần gọi
 QUANH NGƯỜI NÓI, đều gọi bằng run_tool (lần đầu app tải mô hình nhỏ; phần nặng được cất lại nên chạy lại rất nhanh):
 - dung-reel {cut, subs, fill, zoom, pics, frame, dodge: true | false, music: nhóm nhạc | "khong"}: biến một video nói thô trên V1 thành reel (cắt lặng và ừm à, phụ đề, phóng vào mặt, thẻ ảnh, b-roll từ tệp trong dự án, nhạc tự nhỏ, khung kênh, chữ tránh mặt). Kết quả là clip thường, sửa tiếp được, một lần hoàn tác. Không tự xuất: vẫn phải review_video rồi hỏi người dùng
 - nhan-cau {lines: [số thứ tự câu] hoặc count, zoom: 100-160, images: [mediaId]}: phóng vào mặt và bật thẻ ảnh ở câu quan trọng

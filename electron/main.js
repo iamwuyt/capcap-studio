@@ -967,6 +967,33 @@ ipcMain.handle('canh:open', safely(async (p) => xuong.open(sceneReq(p))));
 ipcMain.handle('canh:look', safely((p) => xuong.look(electronKit, sceneReq(p))));
 ipcMain.handle('canh:bake', safely(async (p) => { const r = await xuong.bake(electronKit, { ...sceneReq(p), dir: extOutDir() }, (v) => sendExt({ id: 'canh', note: 'Đang quay cảnh', value: v })); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; }));
 ipcMain.handle('canh:cancel', () => xuong.cancel());
+// Quay trang web; đọc PowerPoint, PDF; xuất phân cảnh ra PowerPoint
+const webShot = require('./web-shot');
+const slideIo = require('./slide-io');
+ipcMain.handle('web:shoot', safely(async (p) => { const r = await webShot.shoot(electronKit, { ...(p || {}), dir: extOutDir(), allowLocal: !app.isPackaged }, { ffmpeg: ffmpegBin(), onProgress: (note, value) => sendExt({ id: 'web', note, value }) }); return { ...r, probe: await ffmpegEngine.probeMedia(r.filePath).catch(() => null) }; }));
+ipcMain.handle('web:cancel', () => webShot.cancel());
+ipcMain.handle('slide:open', safely(async (file) => {
+  let f = file ? String(file) : '';
+  if (!f) {
+    const r = await dialog.showOpenDialog(mainWindow, { title: 'Chọn PowerPoint hoặc PDF', properties: ['openFile'], filters: [{ name: 'PowerPoint, PDF', extensions: ['pptx', 'ppt', 'ppsx', 'pdf', 'odp'] }] });
+    if (r.canceled || !r.filePaths[0]) return { ok: false, canceled: true };
+    f = r.filePaths[0];
+  }
+  sendExt({ id: 'slide', note: 'Đang mở tệp', value: null });
+  return slideIo.open(f);
+}));
+ipcMain.handle('slide:cancel', () => slideIo.cancel());
+ipcMain.handle('slide:save', safely(async (p) => {
+  const name = `${String((p && p.title) || 'Phan canh').replace(/[\\/:*?"<>|]+/g, '_').slice(0, 60)}.pptx`;
+  let to = '';
+  if (p.quiet) { fs.mkdirSync(extOutDir(), { recursive: true }); to = path.join(extOutDir(), name.replace(/\.pptx$/, `_${Date.now()}.pptx`)); } else {
+    const r = await dialog.showSaveDialog(mainWindow, { title: 'Xuất slide', defaultPath: path.join(homeDirs().exports || app.getPath('videos'), name), filters: [{ name: 'PowerPoint', extensions: ['pptx'] }] });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    to = r.filePath;
+  }
+  try { fs.writeFileSync(to, slideIo.build(p)); } catch (err) { if (/EBUSY|EPERM|EACCES/.test(err.code)) throw new Error('Tệp đang mở trong PowerPoint, đóng lại rồi xuất'); throw err; }
+  return { ok: true, filePath: to };
+}));
 app.on('before-quit', () => xuong.close());
 
 // ===== Nền tảng tạo ảnh, video, giọng và máy chủ MCP =====
@@ -1552,12 +1579,13 @@ ipcMain.handle('cover:save-png', async (_e, { dataUrl, defaultName }) => {
   if (!base64) return { ok: false, error: 'Không có dữ liệu ảnh bìa' };
   const safeName = String(defaultName || 'FrameLab_Thumbnail.png').replace(/[\\/:*?"<>|]/g, '_');
   const res = await dialog.showSaveDialog(mainWindow, {
-    title: 'Xuất ảnh bìa PNG chất lượng cao',
+    title: 'Xuất ảnh bìa',
     defaultPath: path.join(getDefaultProjectDir(), safeName.endsWith('.png') ? safeName : `${safeName}.png`),
-    filters: [{ name: 'Ảnh PNG', extensions: ['png'] }]
+    filters: [{ name: 'PNG', extensions: ['png'] }, { name: 'JPG, nhẹ hơn', extensions: ['jpg'] }]
   });
   if (res.canceled || !res.filePath) return { ok: false, canceled: true };
-  fs.writeFileSync(res.filePath, Buffer.from(base64, 'base64'));
+  const png = Buffer.from(base64, 'base64');
+  try { fs.writeFileSync(res.filePath, /\.jpe?g$/i.test(res.filePath) ? require('electron').nativeImage.createFromBuffer(png).toJPEG(92) : png); } catch (_) { return { ok: false, error: 'Không ghi được ảnh, chọn thư mục khác' }; }
   return { ok: true, filePath: res.filePath };
 });
 

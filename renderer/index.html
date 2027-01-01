@@ -1278,43 +1278,32 @@
 
   <!-- MODAL: THIẾT KẾ ẢNH BÌA NHANH -->
   <div class="modal-backdrop" id="coverDesignerModal">
-    <div class="modal-card" style="width: 620px;">
+    <div class="modal-card cover-card">
       <div class="modal-header">
         <span class="modal-title">Ảnh bìa</span>
         <button class="win-btn" data-close-modal="coverDesignerModal"><em class="ic ic-x"></em></button>
       </div>
-      <div class="modal-body" style="gap:10px;">
-        <div class="cover-preview-wrap">
-          <canvas id="coverDesignerCanvas" width="1280" height="720"></canvas>
+      <div class="modal-body cover-body">
+        <div class="cover-left">
+          <div class="cover-preview-wrap"><canvas id="coverDesignerCanvas" width="1080" height="1920" title="Kéo để dời hình, lăn chuột để phóng"></canvas></div>
+          <div class="cover-shots" id="coverShots"></div>
         </div>
-        <div class="ai-row" style="gap:6px;">
-          <input id="coverTitleInput" class="text-input" placeholder="Tiêu đề chính" style="flex:1;" />
-          <input id="coverSubInput" class="text-input" placeholder="Dòng phụ" style="flex:1;" />
-        </div>
-        <div class="ai-row" style="gap:8px;justify-content:space-between;flex-wrap:wrap;">
-          <div style="display:flex;gap:6px;align-items:center;">
-            <select id="coverRatioSelect" class="select-input" style="width:84px;">
-              <option value="16:9" selected>16:9</option>
-              <option value="9:16">9:16</option>
-            </select>
-            <select id="coverPosSelect" class="select-input" style="width:88px;">
-              <option value="top">Trên</option>
-              <option value="center">Giữa</option>
-              <option value="bottom" selected>Dưới</option>
-            </select>
+        <div class="cover-right">
+          <textarea id="coverTitleInput" class="text-input" rows="2" placeholder="Tiêu đề"></textarea>
+          <input id="coverSubInput" class="text-input" placeholder="Dòng phụ" />
+          <div class="cover-ideas" id="coverIdeas"></div>
+          <div class="cover-layouts" id="coverLayouts"></div>
+          <div class="cover-row">
+            <select id="coverRatioSelect" class="select-input" title="Tỉ lệ"><option>9:16</option><option>16:9</option><option>1:1</option><option>4:5</option><option>3:4</option></select>
+            <select id="coverFontSelect" class="select-input" title="Phông chữ"></select>
           </div>
-          <div class="cover-colors" id="coverColorRow">
-            <button type="button" class="cover-color-dot active" data-ccolor="#ffd54f" style="background:#ffd54f;" title="Vàng"></button>
-            <button type="button" class="cover-color-dot" data-ccolor="#00e5ff" style="background:#00e5ff;" title="Xanh ngọc"></button>
-            <button type="button" class="cover-color-dot" data-ccolor="#ffffff" style="background:#ffffff;" title="Trắng"></button>
-            <button type="button" class="cover-color-dot" data-ccolor="#ff5252" style="background:#ff5252;" title="Đỏ"></button>
-          </div>
+          <div class="cover-colors" id="coverColorRow"><input type="color" id="coverColorPick" title="Màu khác" /></div>
+          <div class="cover-row"><button type="button" class="btn-secondary" data-cover-ai="chu">AI viết chữ</button><button type="button" class="btn-secondary" data-cover-ai="ve">AI vẽ nền</button><span class="tool-hint" id="coverNote"></span></div>
         </div>
       </div>
       <div class="modal-footer">
-        <button class="btn-secondary" data-close-modal="coverDesignerModal">Đóng</button>
         <button class="btn-secondary" id="btnApplyCoverProject">Đặt ảnh bìa</button>
-        <button class="btn-primary" id="btnExportCoverPng">Xuất PNG</button>
+        <button class="btn-primary" id="btnExportCoverPng">Xuất ảnh</button>
       </div>
     </div>
   </div>
@@ -1409,6 +1398,9 @@
   <script src="js/gen-list.js"></script>
   <script src="js/gen-panel.js"></script>
   <script src="js/mau-panel.js"></script>
+  <script src="js/slide-panel.js"></script>
+  <script src="js/cover-panel.js"></script>
+  <script src="js/viet-panel.js"></script>
   <script src="js/ai-learn.js"></script>
   <script src="js/lab-bridge.js"></script>
   <script src="js/bridge-scene.js"></script>
